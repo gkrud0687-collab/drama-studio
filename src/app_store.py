@@ -12,6 +12,7 @@ from recovery import RecoveryCatalog
 from protection import ProtectedProject
 from characters import norm, CHO, ROLES
 from works import dump, load
+from relmap import RelMapMixin
 
 MARKER = 'drama-studio.folder'
 MARKER_TEXT = b'drama-studio-folder-v1'
@@ -102,13 +103,18 @@ class StudioCatalog(RecoveryCatalog):
 
     def open(self, id):
         p = super().open(id)
-        return StudioProject(self, id, p.db, p.base)
+        w = StudioProject(self, id, p.db, p.base)
+        try:
+            w._relmap_schema()
+        except Exception:
+            w.close(); raise
+        return w
 
     def create(self, title, kind):
         return super().create(title, kind)
 
 
-class StudioProject(ProtectedProject):
+class StudioProject(RelMapMixin, ProtectedProject):
     # ---------- structure queries ----------
     def episodes(self):
         rows = self.db.execute("SELECT e.id,e.title,e.position,COALESCE(m.data,'{}') FROM episode e LEFT JOIN episode_meta m ON m.id=e.id WHERE COALESCE(m.deleted,0)=0 ORDER BY e.position").fetchall()
