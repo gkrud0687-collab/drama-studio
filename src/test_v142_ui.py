@@ -89,6 +89,13 @@ class UiFlow(unittest.TestCase):
         for k in ['home','episodes','backup','export','settings','relations','records','characters']:
             mw.go(k); shot('page_'+k)
         mw.characters.list.setCurrentRow(0); shot('page_characters_selected')
+        # v1.43 trash views: character trash + restore, works trash toggle
+        cid = mw.characters.cid; mw.characters.trash_btn.setEnabled(True)
+        mw.work.trash_character(cid, confirmed=True); mw.characters.show_trash.setChecked(True); app.processEvents()
+        assert mw.characters.list.count() == 1
+        mw.characters.list.setCurrentRow(0); mw.characters.trash(); mw.characters.show_trash.setChecked(False)
+        assert cid in [c['id'] for c in mw.work.characters()]
+        mw.go('home'); mw.home.show_trash.setChecked(True); app.processEvents(); shot('page_home_trash'); mw.home.show_trash.setChecked(False)
         for th in ['butter_olive','lime_lavender','honey_khaki','butter_slate']:
             for m in ['light','dark']:
                 settings.set('theme',th); settings.set('mode',m); mw.apply_theme(); mw.go('write'); shot(f'theme_{th}_{m}')

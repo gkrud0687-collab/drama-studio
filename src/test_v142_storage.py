@@ -184,6 +184,19 @@ class FinalLayer(Base):
         self.assertIsNone(name_match('ㅎ', '강민'))
 
 
+class TrashRestore(Base):
+    def test_sections_trash_and_restore_keep_text(self):
+        self.w.sync_scene(self.s, [{'id': None, 'kind': 'action', 'body': '가상 본문', 'speaker': None, 'label': ''}])
+        self.w.trash_section('scene', self.s, confirmed=True); self.w.trash_section('episode', self.e, confirmed=True)
+        self.assertEqual({(x['kind'], x['id']) for x in self.w.trashed_sections()}, {('scene', self.s), ('episode', self.e)})
+        self.assertEqual(self.w.episodes(), [])
+        self.w.restore_section('episode', self.e); self.w.restore_section('scene', self.s)
+        self.assertEqual(self.w.trashed_sections(), [])
+        self.assertEqual(self.w.blocks(self.s)[0][4], '가상 본문')
+        self.assertRaises(ValueError, self.w.restore_section, 'scene', self.s)
+        self.w.save()
+
+
 class FolderTests(unittest.TestCase):
     def test_password_marker(self):
         with tempfile.TemporaryDirectory() as t:

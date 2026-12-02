@@ -216,3 +216,14 @@ class StudioProject(ProtectedProject):
                                'homonym': len(names.get(norm(name), [])) > 1, 'note': p['A:한 줄 소개']}))
         out.sort(key=lambda x: x[0])
         return [o for _, o in out[:limit]]
+
+    # ---------- trash (v1.43): list and restore; permanent delete is not offered ----------
+    def trashed_sections(self):
+        eps = self.db.execute("SELECT e.id,e.title FROM episode e JOIN episode_meta m ON m.id=e.id WHERE m.deleted=1 ORDER BY e.position").fetchall()
+        scs = self.db.execute("SELECT s.id,s.heading,e.title FROM scene s JOIN scene_meta m ON m.id=s.id JOIN episode e ON e.id=s.episode_id WHERE m.deleted=1 ORDER BY e.position,s.position").fetchall()
+        return [{'kind': 'episode', 'id': i, 'title': t} for i, t in eps] + [{'kind': 'scene', 'id': i, 'title': f'{h}  ({et})'} for i, h, et in scs]
+
+    def restore_section(self, kind, id):
+        table = {'scene': 'scene_meta', 'episode': 'episode_meta'}[kind]
+        if not self.db.execute(f'SELECT 1 FROM {table} WHERE id=? AND deleted=1', (id,)).fetchone(): raise ValueError('not in trash')
+        self.trash_section(kind, id, confirmed=True, deleted=False)

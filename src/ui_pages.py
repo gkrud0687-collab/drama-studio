@@ -80,7 +80,8 @@ class HomePage(QWidget):
         row = QHBoxLayout(); l.addLayout(row)
         b = QPushButton('새 작품 만들기'); b.setObjectName('Primary'); b.clicked.connect(self.new_work); row.addWidget(b)
         b = QPushButton('선택 작품 열기'); b.clicked.connect(self.open_selected); row.addWidget(b)
-        b = QPushButton('휴지통으로 이동'); b.setObjectName('Danger'); b.clicked.connect(self.trash_selected); row.addWidget(b)
+        self.trash_btn = QPushButton('휴지통으로 이동'); self.trash_btn.setObjectName('Danger'); self.trash_btn.clicked.connect(self.trash_selected); row.addWidget(self.trash_btn)
+        self.show_trash = QCheckBox('휴지통 보기'); self.show_trash.toggled.connect(self.refresh); row.addWidget(self.show_trash)
         # status cards
         w, l = panel(); grid.addWidget(w, 0, 1)
         l.addWidget(label('저장 상태', 'Heading'))
@@ -95,11 +96,15 @@ class HomePage(QWidget):
 
     def refresh(self):
         self.works.clear()
-        rows, errors = self.app.store.listing()
+        trash = self.show_trash.isChecked()
+        self.trash_btn.setText('선택 작품 복원' if trash else '휴지통으로 이동'); self.trash_btn.setObjectName('Primary' if trash else 'Danger'); self.trash_btn.setStyle(self.trash_btn.style())
+        rows, errors = self.app.store.listing(trash=trash)
         for r in rows:
             it = QListWidgetItem(f"{'★ ' if r['favorite'] else ''}{r['title']}   ·  {r['type']}  ·  {r['status']}")
             it.setData(Qt.UserRole, r['id']); self.works.addItem(it)
-        if not rows:
+        if not rows and trash:
+            it = QListWidgetItem('휴지통이 비어 있습니다.'); it.setFlags(Qt.NoItemFlags); self.works.addItem(it)
+        elif not rows:
             it = QListWidgetItem('작품이 없습니다. "새 작품 만들기"를 눌러 가상 작품을 만들어 보세요.'); it.setFlags(Qt.NoItemFlags); self.works.addItem(it)
         if errors:
             it = QListWidgetItem(f'열 수 없는 작품 파일 {len(errors)}개 (비밀번호 불일치 또는 손상). 원본은 변경하지 않았습니다.'); it.setFlags(Qt.NoItemFlags); self.works.addItem(it)
@@ -124,6 +129,11 @@ class HomePage(QWidget):
     def trash_selected(self):
         id = self.selected()
         if not id: return
+        if self.show_trash.isChecked():
+            if not confirm(self, '작품 복원', '선택한 작품을 휴지통에서 복원합니다.'): return
+            self.app.with_work(id, lambda w: (w.trash(False), w.save())); self.refresh(); return
+        if self.app.work and self.app.work.id == id:
+            QMessageBox.information(self, '휴지통으로 이동', '지금 열려 있는 작품입니다. 다른 작품을 열거나 프로그램을 다시 시작한 뒤 이동해 주세요.'); return
         if not confirm(self, '휴지통으로 이동', '선택한 작품을 휴지통으로 옮깁니다. 원고는 삭제되지 않으며 복원할 수 있습니다.'): return
         self.app.with_work(id, lambda w: (w.trash(True), w.save()))
         self.refresh()
@@ -230,7 +240,7 @@ class EpisodesPage(QWidget):
         self.tree.itemDoubleClicked.connect(self.open_in_editor); self.tree.header().setSectionResizeMode(0, QHeaderView.Stretch)
         left.addWidget(self.tree, 1)
         row = QHBoxLayout(); left.addLayout(row)
-        for t, fn in (('회차 추가', self.add_episode), ('씬 추가', self.add_scene), ('씬 복제', self.dup_scene), ('휴지통으로', self.trash)):
+        for t, fn in (('회차 추가', self.add_episode), ('씬 추가', self.add_scene), ('씬 복제', self.dup_scene), ('휴지통으로', self.trash), ('휴지통 보기', self.show_trash)):
             b = QPushButton(t); b.clicked.connect(fn); row.addWidget(b)
             if t == '휴지통으로': b.setObjectName('Danger')
         w, f = panel(QFormLayout); lay.addWidget(w, 1)
@@ -304,6 +314,25 @@ class EpisodesPage(QWidget):
         self.app.editor_flush(); w.trash_section(kind, id, confirmed=True); self.app.changed(); self.refresh()
         if kind == 'scene' and self.app.editor.scene == id: self.app.editor.load_scene(None)
 
+    def show_trash(self):
+        w = self.app.work
+        if not w: return
+        items = w.trashed_sections()
+        d = QDialog(self); d.setWindowTitle('회차·씬 휴지통'); l = QVBoxLayout(d)
+        lst = QListWidget(); l.addWidget(lst)
+        for x in items:
+            it = QListWidgetItem(('회차  ' if x['kind'] == 'episode' else '씬  ') + x['title']); it.setData(Qt.UserRole, x); lst.addItem(it)
+        if not items: l.addWidget(label('휴지통이 비어 있습니다.', 'Muted'))
+        l.addWidget(label('영구 삭제 기능은 없습니다. 복원한 씬이 휴지통에 있는 회차에 속해 있으면 그 회차도 복원해야 보입니다.', 'Muted'))
+        bb = QDialogButtonBox(); rb = bb.addButton('선택 복원', QDialogButtonBox.AcceptRole); bb.addButton('닫기', QDialogButtonBox.RejectRole); l.addWidget(bb)
+        bb.rejected.connect(d.reject)
+        def restore():
+            it = lst.currentItem()
+            if not it: return
+            x = it.data(Qt.UserRole); w.restore_section(x['kind'], x['id']); lst.takeItem(lst.row(it)); self.app.changed(); self.refresh()
+        rb.clicked.connect(restore)
+        d.resize(520, 420); d.exec()
+
     def open_in_editor(self, it):
         if not it: return
         kind, id = it.data(0, Qt.UserRole)
@@ -322,7 +351,8 @@ class CharactersPage(QWidget):
         row = QHBoxLayout(); left.addLayout(row)
         b = QPushButton('인물 추가'); b.setObjectName('Primary'); b.clicked.connect(self.add); row.addWidget(b)
         b = QPushButton('복제'); b.clicked.connect(self.dup); row.addWidget(b)
-        b = QPushButton('휴지통으로'); b.setObjectName('Danger'); b.clicked.connect(self.trash); row.addWidget(b)
+        self.trash_btn = QPushButton('휴지통으로'); self.trash_btn.setObjectName('Danger'); self.trash_btn.clicked.connect(self.trash); row.addWidget(self.trash_btn)
+        self.show_trash = QCheckBox('휴지통 보기'); self.show_trash.toggled.connect(self.refresh); left.addWidget(self.show_trash)
         right = QVBoxLayout(); lay.addLayout(right, 3)
         top = QHBoxLayout(); right.addLayout(top)
         self.photo = QLabel(); self.photo.setFixedSize(110, 110); top.addWidget(self.photo)
@@ -351,8 +381,11 @@ class CharactersPage(QWidget):
         if w:
             q = self.search.text().strip()
             ids = {c['id'] for c in w.speaker_candidates(q, None, 10000)} if q else None
-            for c in w.characters():
-                if ids is not None and c['id'] not in ids: continue
+            trash = self.show_trash.isChecked()
+            self.trash_btn.setText('선택 인물 복원' if trash else '휴지통으로')
+            for c in w.characters(include_deleted=True):
+                if c['deleted'] != trash: continue
+                if ids is not None and c['id'] not in ids and not trash: continue
                 it = QListWidgetItem(f"{c['name']}   ·  {c['role']}"); it.setData(Qt.UserRole, c['id'])
                 it.setForeground(Qt.black) if False else None
                 self.list.addItem(it)
@@ -398,6 +431,13 @@ class CharactersPage(QWidget):
     def trash(self):
         w = self.app.work
         if not w or not self.cid: return
+        if self.show_trash.isChecked():
+            try:
+                w.restore_character(self.cid)
+            except Duplicate:
+                if not confirm(self, '동명이인 확인', '같은 이름의 인물이 이미 있습니다. 그래도 복원할까요? (두 인물은 서로 다른 인물로 유지됩니다)'): return
+                w.restore_character(self.cid, allow_duplicate=True)
+            self.app.changed(); self.refresh(); return
         n, scenes = w.impact(self.cid)
         if not confirm(self, '인물 휴지통 이동', f'이 인물은 대사 {n}개, 씬 {scenes}개에 연결되어 있습니다.\n원고 본문은 바뀌지 않으며 복원할 수 있습니다. 이동할까요?'): return
         w.trash_character(self.cid, confirmed=True); self.cid = None; self.app.changed(); self.refresh()
