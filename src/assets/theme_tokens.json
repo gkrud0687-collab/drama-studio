@@ -1,0 +1,107 @@
+{
+  "source": "12-1/12-2/12-16",
+  "order": [
+    "background",
+    "surface",
+    "primary",
+    "secondary",
+    "text"
+  ],
+  "themes": {
+    "butter_olive": {
+      "light": [
+        "#F6F2E8",
+        "#FFFCF5",
+        "#EED583",
+        "#A1A77B",
+        "#3C3B30"
+      ],
+      "dark": [
+        "#25251F",
+        "#35352C",
+        "#EED583",
+        "#B0B88A",
+        "#F0ECDF"
+      ]
+    },
+    "lime_lavender": {
+      "light": [
+        "#F5F5F0",
+        "#FFFFFF",
+        "#D4F75B",
+        "#C6B5E8",
+        "#25282D"
+      ],
+      "dark": [
+        "#1C1E22",
+        "#292C32",
+        "#D4F75B",
+        "#B6A2E5",
+        "#EDEEF0"
+      ]
+    },
+    "honey_khaki": {
+      "light": [
+        "#F2EFE6",
+        "#FBF9F2",
+        "#D9B45F",
+        "#92947A",
+        "#38382F"
+      ],
+      "dark": [
+        "#22231F",
+        "#30322B",
+        "#DCBA69",
+        "#A0A48A",
+        "#ECE9DE"
+      ]
+    },
+    "butter_slate": {
+      "light": [
+        "#F4F3EF",
+        "#FFFFFF",
+        "#F2D886",
+        "#8195AD",
+        "#303640"
+      ],
+      "dark": [
+        "#20232A",
+        "#2C3039",
+        "#F2D886",
+        "#8EA5C1",
+        "#EBEDF2"
+      ]
+    }
+  },
+  "manual_switch": true,
+  "device_local": true,
+  "button_radius_px": 7,
+  "spacing_px": [
+    4,
+    8,
+    12,
+    16,
+    24,
+    32
+  ],
+  "card_radius_candidates_px": [
+    4,
+    6,
+    8,
+    12
+  ],
+  "design_reference": [
+    1920,
+    1080
+  ],
+  "test_viewport": [
+    1366,
+    768
+  ],
+  "dpi": [
+    100,
+    125,
+    150,
+    200
+  ]
+}

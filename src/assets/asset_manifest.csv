@@ -1,0 +1,129 @@
+﻿category,asset_id,label_ko,path,width,height,origin,usage,svg,dark_png
+menu,menu_home,홈,04_실사용에셋/icons/icon_home.png,128,128,original_vector,기능 아이콘; 배경·선택색은 코드로 렌더링,04_실사용에셋/icons/icon_home.svg,04_실사용에셋/icons/icon_home_dark.png
+menu,menu_write,대본 집필,04_실사용에셋/icons/icon_write.png,128,128,original_vector,기능 아이콘; 배경·선택색은 코드로 렌더링,04_실사용에셋/icons/icon_write.svg,04_실사용에셋/icons/icon_write_dark.png
+menu,menu_episodes,회차·씬,04_실사용에셋/icons/icon_episodes.png,128,128,original_vector,기능 아이콘; 배경·선택색은 코드로 렌더링,04_실사용에셋/icons/icon_episodes.svg,04_실사용에셋/icons/icon_episodes_dark.png
+menu,menu_person,등장인물,04_실사용에셋/icons/icon_person.png,128,128,original_vector,기능 아이콘; 배경·선택색은 코드로 렌더링,04_실사용에셋/icons/icon_person.svg,04_실사용에셋/icons/icon_person_dark.png
+menu,menu_network,관계도,04_실사용에셋/icons/icon_network.png,128,128,original_vector,기능 아이콘; 배경·선택색은 코드로 렌더링,04_실사용에셋/icons/icon_network.svg,04_실사용에셋/icons/icon_network_dark.png
+menu,menu_book,이름 모음집,04_실사용에셋/icons/icon_book.png,128,128,original_vector,기능 아이콘; 배경·선택색은 코드로 렌더링,04_실사용에셋/icons/icon_book.svg,04_실사용에셋/icons/icon_book_dark.png
+menu,menu_plan,작품 기획,04_실사용에셋/icons/icon_plan.png,128,128,original_vector,기능 아이콘; 배경·선택색은 코드로 렌더링,04_실사용에셋/icons/icon_plan.svg,04_실사용에셋/icons/icon_plan_dark.png
+menu,menu_timeline,타임라인,04_실사용에셋/icons/icon_timeline.png,128,128,original_vector,기능 아이콘; 배경·선택색은 코드로 렌더링,04_실사용에셋/icons/icon_timeline.svg,04_실사용에셋/icons/icon_timeline_dark.png
+menu,menu_note,메모·할 일,04_실사용에셋/icons/icon_note.png,128,128,original_vector,기능 아이콘; 배경·선택색은 코드로 렌더링,04_실사용에셋/icons/icon_note.svg,04_실사용에셋/icons/icon_note_dark.png
+menu,menu_chart,집필 기록,04_실사용에셋/icons/icon_chart.png,128,128,original_vector,기능 아이콘; 배경·선택색은 코드로 렌더링,04_실사용에셋/icons/icon_chart.svg,04_실사용에셋/icons/icon_chart_dark.png
+menu,menu_export,내보내기,04_실사용에셋/icons/icon_export.png,128,128,original_vector,기능 아이콘; 배경·선택색은 코드로 렌더링,04_실사용에셋/icons/icon_export.svg,04_실사용에셋/icons/icon_export_dark.png
+menu,menu_sync,백업·동기화,04_실사용에셋/icons/icon_sync.png,128,128,original_vector,기능 아이콘; 배경·선택색은 코드로 렌더링,04_실사용에셋/icons/icon_sync.svg,04_실사용에셋/icons/icon_sync_dark.png
+menu,menu_settings,환경설정,04_실사용에셋/icons/icon_settings.png,128,128,original_vector,기능 아이콘; 배경·선택색은 코드로 렌더링,04_실사용에셋/icons/icon_settings.svg,04_실사용에셋/icons/icon_settings_dark.png
+relationship,relationship_heart,연애,04_실사용에셋/icons/icon_heart.png,128,128,original_vector,기능 아이콘; 배경·선택색은 코드로 렌더링,04_실사용에셋/icons/icon_heart.svg,04_실사용에셋/icons/icon_heart_dark.png
+relationship,relationship_family,가족,04_실사용에셋/icons/icon_family.png,128,128,original_vector,기능 아이콘; 배경·선택색은 코드로 렌더링,04_실사용에셋/icons/icon_family.svg,04_실사용에셋/icons/icon_family_dark.png
+relationship,relationship_friends,친구,04_실사용에셋/icons/icon_friends.png,128,128,original_vector,기능 아이콘; 배경·선택색은 코드로 렌더링,04_실사용에셋/icons/icon_friends.svg,04_실사용에셋/icons/icon_friends_dark.png
+relationship,relationship_briefcase,직장,04_실사용에셋/icons/icon_briefcase.png,128,128,original_vector,기능 아이콘; 배경·선택색은 코드로 렌더링,04_실사용에셋/icons/icon_briefcase.svg,04_실사용에셋/icons/icon_briefcase_dark.png
+relationship,relationship_handshake,협력,04_실사용에셋/icons/icon_handshake.png,128,128,original_vector,기능 아이콘; 배경·선택색은 코드로 렌더링,04_실사용에셋/icons/icon_handshake.svg,04_실사용에셋/icons/icon_handshake_dark.png
+relationship,relationship_shield,보호,04_실사용에셋/icons/icon_shield.png,128,128,original_vector,기능 아이콘; 배경·선택색은 코드로 렌더링,04_실사용에셋/icons/icon_shield.svg,04_실사용에셋/icons/icon_shield_dark.png
+relationship,relationship_star,존경,04_실사용에셋/icons/icon_star.png,128,128,original_vector,기능 아이콘; 배경·선택색은 코드로 렌더링,04_실사용에셋/icons/icon_star.svg,04_실사용에셋/icons/icon_star_dark.png
+relationship,relationship_competition,경쟁,04_실사용에셋/icons/icon_competition.png,128,128,original_vector,기능 아이콘; 배경·선택색은 코드로 렌더링,04_실사용에셋/icons/icon_competition.svg,04_실사용에셋/icons/icon_competition_dark.png
+relationship,relationship_conflict,갈등,04_실사용에셋/icons/icon_conflict.png,128,128,original_vector,기능 아이콘; 배경·선택색은 코드로 렌더링,04_실사용에셋/icons/icon_conflict.svg,04_실사용에셋/icons/icon_conflict_dark.png
+relationship,relationship_breakup,이별,04_실사용에셋/icons/icon_breakup.png,128,128,original_vector,기능 아이콘; 배경·선택색은 코드로 렌더링,04_실사용에셋/icons/icon_breakup.svg,04_실사용에셋/icons/icon_breakup_dark.png
+relationship,relationship_lock,비밀,04_실사용에셋/icons/icon_lock.png,128,128,original_vector,기능 아이콘; 배경·선택색은 코드로 렌더링,04_실사용에셋/icons/icon_lock.svg,04_실사용에셋/icons/icon_lock_dark.png
+relationship,relationship_other,기타,04_실사용에셋/icons/icon_other.png,128,128,original_vector,기능 아이콘; 배경·선택색은 코드로 렌더링,04_실사용에셋/icons/icon_other.svg,04_실사용에셋/icons/icon_other_dark.png
+relationship,relationship_flame,증오,04_실사용에셋/icons/icon_flame.png,128,128,original_vector,기능 아이콘; 배경·선택색은 코드로 렌더링,04_실사용에셋/icons/icon_flame.svg,04_실사용에셋/icons/icon_flame_dark.png
+editor,editor_undo,실행 취소,04_실사용에셋/icons/icon_undo.png,128,128,original_vector,기능 아이콘; 배경·선택색은 코드로 렌더링,04_실사용에셋/icons/icon_undo.svg,04_실사용에셋/icons/icon_undo_dark.png
+editor,editor_redo,다시 실행,04_실사용에셋/icons/icon_redo.png,128,128,original_vector,기능 아이콘; 배경·선택색은 코드로 렌더링,04_실사용에셋/icons/icon_redo.svg,04_실사용에셋/icons/icon_redo_dark.png
+editor,editor_bold,굵게,04_실사용에셋/icons/icon_bold.png,128,128,original_vector,기능 아이콘; 배경·선택색은 코드로 렌더링,04_실사용에셋/icons/icon_bold.svg,04_실사용에셋/icons/icon_bold_dark.png
+editor,editor_italic,기울임,04_실사용에셋/icons/icon_italic.png,128,128,original_vector,기능 아이콘; 배경·선택색은 코드로 렌더링,04_실사용에셋/icons/icon_italic.svg,04_실사용에셋/icons/icon_italic_dark.png
+editor,editor_underline,밑줄,04_실사용에셋/icons/icon_underline.png,128,128,original_vector,기능 아이콘; 배경·선택색은 코드로 렌더링,04_실사용에셋/icons/icon_underline.svg,04_실사용에셋/icons/icon_underline_dark.png
+editor,editor_align_left,왼쪽 정렬,04_실사용에셋/icons/icon_align_left.png,128,128,original_vector,기능 아이콘; 배경·선택색은 코드로 렌더링,04_실사용에셋/icons/icon_align_left.svg,04_실사용에셋/icons/icon_align_left_dark.png
+editor,editor_align_center,가운데 정렬,04_실사용에셋/icons/icon_align_center.png,128,128,original_vector,기능 아이콘; 배경·선택색은 코드로 렌더링,04_실사용에셋/icons/icon_align_center.svg,04_실사용에셋/icons/icon_align_center_dark.png
+editor,editor_align_right,오른쪽 정렬,04_실사용에셋/icons/icon_align_right.png,128,128,original_vector,기능 아이콘; 배경·선택색은 코드로 렌더링,04_실사용에셋/icons/icon_align_right.svg,04_실사용에셋/icons/icon_align_right_dark.png
+editor,editor_indent,들여쓰기,04_실사용에셋/icons/icon_indent.png,128,128,original_vector,기능 아이콘; 배경·선택색은 코드로 렌더링,04_실사용에셋/icons/icon_indent.svg,04_실사용에셋/icons/icon_indent_dark.png
+editor,editor_outdent,내어쓰기,04_실사용에셋/icons/icon_outdent.png,128,128,original_vector,기능 아이콘; 배경·선택색은 코드로 렌더링,04_실사용에셋/icons/icon_outdent.svg,04_실사용에셋/icons/icon_outdent_dark.png
+editor,editor_search,찾기,04_실사용에셋/icons/icon_search.png,128,128,original_vector,기능 아이콘; 배경·선택색은 코드로 렌더링,04_실사용에셋/icons/icon_search.svg,04_실사용에셋/icons/icon_search_dark.png
+editor,editor_replace,바꾸기,04_실사용에셋/icons/icon_replace.png,128,128,original_vector,기능 아이콘; 배경·선택색은 코드로 렌더링,04_실사용에셋/icons/icon_replace.svg,04_실사용에셋/icons/icon_replace_dark.png
+editor,editor_zoom_in,확대,04_실사용에셋/icons/icon_zoom_in.png,128,128,original_vector,기능 아이콘; 배경·선택색은 코드로 렌더링,04_실사용에셋/icons/icon_zoom_in.svg,04_실사용에셋/icons/icon_zoom_in_dark.png
+editor,editor_zoom_out,축소,04_실사용에셋/icons/icon_zoom_out.png,128,128,original_vector,기능 아이콘; 배경·선택색은 코드로 렌더링,04_실사용에셋/icons/icon_zoom_out.svg,04_실사용에셋/icons/icon_zoom_out_dark.png
+editor,editor_focus,집중 모드,04_실사용에셋/icons/icon_focus.png,128,128,original_vector,기능 아이콘; 배경·선택색은 코드로 렌더링,04_실사용에셋/icons/icon_focus.svg,04_실사용에셋/icons/icon_focus_dark.png
+editor,editor_dialogue,대사,04_실사용에셋/icons/icon_dialogue.png,128,128,original_vector,기능 아이콘; 배경·선택색은 코드로 렌더링,04_실사용에셋/icons/icon_dialogue.svg,04_실사용에셋/icons/icon_dialogue_dark.png
+editor,editor_action,지문,04_실사용에셋/icons/icon_action.png,128,128,original_vector,기능 아이콘; 배경·선택색은 코드로 렌더링,04_실사용에셋/icons/icon_action.svg,04_실사용에셋/icons/icon_action_dark.png
+editor,editor_parenthesis,괄호 지문,04_실사용에셋/icons/icon_parenthesis.png,128,128,original_vector,기능 아이콘; 배경·선택색은 코드로 렌더링,04_실사용에셋/icons/icon_parenthesis.svg,04_실사용에셋/icons/icon_parenthesis_dark.png
+editor,editor_cut,전환,04_실사용에셋/icons/icon_cut.png,128,128,original_vector,기능 아이콘; 배경·선택색은 코드로 렌더링,04_실사용에셋/icons/icon_cut.svg,04_실사용에셋/icons/icon_cut_dark.png
+editor,editor_preview,미리보기,04_실사용에셋/icons/icon_preview.png,128,128,original_vector,기능 아이콘; 배경·선택색은 코드로 렌더링,04_실사용에셋/icons/icon_preview.svg,04_실사용에셋/icons/icon_preview_dark.png
+common,common_add,추가,04_실사용에셋/icons/icon_add.png,128,128,original_vector,기능 아이콘; 배경·선택색은 코드로 렌더링,04_실사용에셋/icons/icon_add.svg,04_실사용에셋/icons/icon_add_dark.png
+common,common_edit,수정,04_실사용에셋/icons/icon_edit.png,128,128,original_vector,기능 아이콘; 배경·선택색은 코드로 렌더링,04_실사용에셋/icons/icon_edit.svg,04_실사용에셋/icons/icon_edit_dark.png
+common,common_duplicate,복제,04_실사용에셋/icons/icon_duplicate.png,128,128,original_vector,기능 아이콘; 배경·선택색은 코드로 렌더링,04_실사용에셋/icons/icon_duplicate.svg,04_실사용에셋/icons/icon_duplicate_dark.png
+common,common_delete,삭제,04_실사용에셋/icons/icon_delete.png,128,128,original_vector,기능 아이콘; 배경·선택색은 코드로 렌더링,04_실사용에셋/icons/icon_delete.svg,04_실사용에셋/icons/icon_delete_dark.png
+common,common_restore,복원,04_실사용에셋/icons/icon_restore.png,128,128,original_vector,기능 아이콘; 배경·선택색은 코드로 렌더링,04_실사용에셋/icons/icon_restore.svg,04_실사용에셋/icons/icon_restore_dark.png
+common,common_folder,폴더,04_실사용에셋/icons/icon_folder.png,128,128,original_vector,기능 아이콘; 배경·선택색은 코드로 렌더링,04_실사용에셋/icons/icon_folder.svg,04_실사용에셋/icons/icon_folder_dark.png
+common,common_image,이미지,04_실사용에셋/icons/icon_image.png,128,128,original_vector,기능 아이콘; 배경·선택색은 코드로 렌더링,04_실사용에셋/icons/icon_image.svg,04_실사용에셋/icons/icon_image_dark.png
+common,common_search,검색,04_실사용에셋/icons/icon_search.png,128,128,original_vector,기능 아이콘; 배경·선택색은 코드로 렌더링,04_실사용에셋/icons/icon_search.svg,04_실사용에셋/icons/icon_search_dark.png
+common,common_filter,필터,04_실사용에셋/icons/icon_filter.png,128,128,original_vector,기능 아이콘; 배경·선택색은 코드로 렌더링,04_실사용에셋/icons/icon_filter.svg,04_실사용에셋/icons/icon_filter_dark.png
+common,common_sort,정렬,04_실사용에셋/icons/icon_sort.png,128,128,original_vector,기능 아이콘; 배경·선택색은 코드로 렌더링,04_실사용에셋/icons/icon_sort.svg,04_실사용에셋/icons/icon_sort_dark.png
+common,common_grid,카드 보기,04_실사용에셋/icons/icon_grid.png,128,128,original_vector,기능 아이콘; 배경·선택색은 코드로 렌더링,04_실사용에셋/icons/icon_grid.svg,04_실사용에셋/icons/icon_grid_dark.png
+common,common_list,목록 보기,04_실사용에셋/icons/icon_list.png,128,128,original_vector,기능 아이콘; 배경·선택색은 코드로 렌더링,04_실사용에셋/icons/icon_list.svg,04_실사용에셋/icons/icon_list_dark.png
+common,common_star,즐겨찾기,04_실사용에셋/icons/icon_star.png,128,128,original_vector,기능 아이콘; 배경·선택색은 코드로 렌더링,04_실사용에셋/icons/icon_star.svg,04_실사용에셋/icons/icon_star_dark.png
+common,common_pin,고정,04_실사용에셋/icons/icon_pin.png,128,128,original_vector,기능 아이콘; 배경·선택색은 코드로 렌더링,04_실사용에셋/icons/icon_pin.svg,04_실사용에셋/icons/icon_pin_dark.png
+common,common_check,완료,04_실사용에셋/icons/icon_check.png,128,128,original_vector,기능 아이콘; 배경·선택색은 코드로 렌더링,04_실사용에셋/icons/icon_check.svg,04_실사용에셋/icons/icon_check_dark.png
+common,common_close,닫기,04_실사용에셋/icons/icon_close.png,128,128,original_vector,기능 아이콘; 배경·선택색은 코드로 렌더링,04_실사용에셋/icons/icon_close.svg,04_실사용에셋/icons/icon_close_dark.png
+common,common_chevron,펼치기,04_실사용에셋/icons/icon_chevron.png,128,128,original_vector,기능 아이콘; 배경·선택색은 코드로 렌더링,04_실사용에셋/icons/icon_chevron.svg,04_실사용에셋/icons/icon_chevron_dark.png
+common,common_calendar,달력,04_실사용에셋/icons/icon_calendar.png,128,128,original_vector,기능 아이콘; 배경·선택색은 코드로 렌더링,04_실사용에셋/icons/icon_calendar.svg,04_실사용에셋/icons/icon_calendar_dark.png
+common,common_paperclip,첨부,04_실사용에셋/icons/icon_paperclip.png,128,128,original_vector,기능 아이콘; 배경·선택색은 코드로 렌더링,04_실사용에셋/icons/icon_paperclip.svg,04_실사용에셋/icons/icon_paperclip_dark.png
+common,common_help,도움말,04_실사용에셋/icons/icon_help.png,128,128,original_vector,기능 아이콘; 배경·선택색은 코드로 렌더링,04_실사용에셋/icons/icon_help.svg,04_실사용에셋/icons/icon_help_dark.png
+security,security_save,저장,04_실사용에셋/icons/icon_save.png,128,128,original_vector,기능 아이콘; 배경·선택색은 코드로 렌더링,04_실사용에셋/icons/icon_save.svg,04_실사용에셋/icons/icon_save_dark.png
+security,security_database,백업,04_실사용에셋/icons/icon_database.png,128,128,original_vector,기능 아이콘; 배경·선택색은 코드로 렌더링,04_실사용에셋/icons/icon_database.svg,04_실사용에셋/icons/icon_database_dark.png
+security,security_restore,복원,04_실사용에셋/icons/icon_restore.png,128,128,original_vector,기능 아이콘; 배경·선택색은 코드로 렌더링,04_실사용에셋/icons/icon_restore.svg,04_실사용에셋/icons/icon_restore_dark.png
+security,security_sync,동기화,04_실사용에셋/icons/icon_sync.png,128,128,original_vector,기능 아이콘; 배경·선택색은 코드로 렌더링,04_실사용에셋/icons/icon_sync.svg,04_실사용에셋/icons/icon_sync_dark.png
+security,security_lock,잠금,04_실사용에셋/icons/icon_lock.png,128,128,original_vector,기능 아이콘; 배경·선택색은 코드로 렌더링,04_실사용에셋/icons/icon_lock.svg,04_실사용에셋/icons/icon_lock_dark.png
+security,security_shield,보안,04_실사용에셋/icons/icon_shield.png,128,128,original_vector,기능 아이콘; 배경·선택색은 코드로 렌더링,04_실사용에셋/icons/icon_shield.svg,04_실사용에셋/icons/icon_shield_dark.png
+security,security_check_circle,성공,04_실사용에셋/icons/icon_check_circle.png,128,128,original_vector,기능 아이콘; 배경·선택색은 코드로 렌더링,04_실사용에셋/icons/icon_check_circle.svg,04_실사용에셋/icons/icon_check_circle_dark.png
+security,security_info,정보,04_실사용에셋/icons/icon_info.png,128,128,original_vector,기능 아이콘; 배경·선택색은 코드로 렌더링,04_실사용에셋/icons/icon_info.svg,04_실사용에셋/icons/icon_info_dark.png
+security,security_clock,대기,04_실사용에셋/icons/icon_clock.png,128,128,original_vector,기능 아이콘; 배경·선택색은 코드로 렌더링,04_실사용에셋/icons/icon_clock.svg,04_실사용에셋/icons/icon_clock_dark.png
+security,security_warning,주의,04_실사용에셋/icons/icon_warning.png,128,128,original_vector,기능 아이콘; 배경·선택색은 코드로 렌더링,04_실사용에셋/icons/icon_warning.svg,04_실사용에셋/icons/icon_warning_dark.png
+security,security_error,오류,04_실사용에셋/icons/icon_error.png,128,128,original_vector,기능 아이콘; 배경·선택색은 코드로 렌더링,04_실사용에셋/icons/icon_error.svg,04_실사용에셋/icons/icon_error_dark.png
+security,security_offline,오프라인,04_실사용에셋/icons/icon_offline.png,128,128,original_vector,기능 아이콘; 배경·선택색은 코드로 렌더링,04_실사용에셋/icons/icon_offline.svg,04_실사용에셋/icons/icon_offline_dark.png
+character_placeholder,placeholder_character_01,기본 프로필 1,04_실사용에셋/character_placeholder/placeholder_character_01.png,512,512,generated_sheet_crop,기본 프로필 선택 또는 빈 화면 안내; 문구는 별도 UI 텍스트,,
+character_placeholder,placeholder_character_02,기본 프로필 2,04_실사용에셋/character_placeholder/placeholder_character_02.png,512,512,generated_sheet_crop,기본 프로필 선택 또는 빈 화면 안내; 문구는 별도 UI 텍스트,,
+character_placeholder,placeholder_character_03,기본 프로필 3,04_실사용에셋/character_placeholder/placeholder_character_03.png,512,512,generated_sheet_crop,기본 프로필 선택 또는 빈 화면 안내; 문구는 별도 UI 텍스트,,
+character_placeholder,placeholder_character_04,기본 프로필 4,04_실사용에셋/character_placeholder/placeholder_character_04.png,512,512,generated_sheet_crop,기본 프로필 선택 또는 빈 화면 안내; 문구는 별도 UI 텍스트,,
+empty,empty_works,작품 없음,04_실사용에셋/empty/empty_works.png,512,512,generated_sheet_crop,기본 프로필 선택 또는 빈 화면 안내; 문구는 별도 UI 텍스트,,
+empty,empty_characters,등장인물 없음,04_실사용에셋/empty/empty_characters.png,512,512,generated_sheet_crop,기본 프로필 선택 또는 빈 화면 안내; 문구는 별도 UI 텍스트,,
+empty,empty_episodes,회차 없음,04_실사용에셋/empty/empty_episodes.png,512,512,generated_sheet_crop,기본 프로필 선택 또는 빈 화면 안내; 문구는 별도 UI 텍스트,,
+empty,empty_scenes,씬 없음,04_실사용에셋/empty/empty_scenes.png,512,512,generated_sheet_crop,기본 프로필 선택 또는 빈 화면 안내; 문구는 별도 UI 텍스트,,
+empty,empty_notes,메모 없음,04_실사용에셋/empty/empty_notes.png,512,512,generated_sheet_crop,기본 프로필 선택 또는 빈 화면 안내; 문구는 별도 UI 텍스트,,
+empty,empty_relationships,관계도 없음,04_실사용에셋/empty/empty_relationships.png,512,512,generated_sheet_crop,기본 프로필 선택 또는 빈 화면 안내; 문구는 별도 UI 텍스트,,
+empty,empty_names,이름 모음집 없음,04_실사용에셋/empty/empty_names.png,512,512,generated_sheet_crop,기본 프로필 선택 또는 빈 화면 안내; 문구는 별도 UI 텍스트,,
+empty,empty_materials,설정 자료 없음,04_실사용에셋/empty/empty_materials.png,512,512,generated_sheet_crop,기본 프로필 선택 또는 빈 화면 안내; 문구는 별도 UI 텍스트,,
+app_icon,app_icon_main,프로그램 아이콘,04_실사용에셋/app_icon/app_icon_main.png,1024,1024,original_vector,"앱 창, 작업표시줄, EXE 아이콘",04_실사용에셋/app_icon/app_icon_main.svg,
+work_cover,placeholder_work_cover_01,자동 표지 배경 1,04_실사용에셋/work_cover/placeholder_work_cover_01.png,800,1200,original_vector,제목 및 저자명은 프로그램에서 동적으로 합성; 자동 표지 기본 정책,04_실사용에셋/work_cover/placeholder_work_cover_01.svg,
+work_cover,placeholder_work_cover_02,자동 표지 배경 2,04_실사용에셋/work_cover/placeholder_work_cover_02.png,800,1200,original_vector,제목 및 저자명은 프로그램에서 동적으로 합성; 자동 표지 기본 정책,04_실사용에셋/work_cover/placeholder_work_cover_02.svg,
+work_cover,placeholder_work_cover_03,자동 표지 배경 3,04_실사용에셋/work_cover/placeholder_work_cover_03.png,800,1200,original_vector,제목 및 저자명은 프로그램에서 동적으로 합성; 자동 표지 기본 정책,04_실사용에셋/work_cover/placeholder_work_cover_03.svg,
+decoration,home_studio,시작 화면 작업실 장식,04_실사용에셋/decoration/home_studio.png,1200,600,original_vector,"홈에만 선택 표시, 집중 집필 모드에서는 숨김",04_실사용에셋/decoration/home_studio.svg,
+relationship_frame,frame_production_file,제작 파일형,04_실사용에셋/relationship_frame/frame_production_file.png,512,640,original_vector,"프레임 참고/선택형; 실제 가변 크기 노드는 코드로 재구성, 사진/텍스트 별도",04_실사용에셋/relationship_frame/frame_production_file.svg,
+relationship_frame,frame_character_card,인물 카드형,04_실사용에셋/relationship_frame/frame_character_card.png,512,640,original_vector,"프레임 참고/선택형; 실제 가변 크기 노드는 코드로 재구성, 사진/텍스트 별도",04_실사용에셋/relationship_frame/frame_character_card.svg,
+relationship_frame,frame_polaroid,폴라로이드형,04_실사용에셋/relationship_frame/frame_polaroid.png,512,640,original_vector,"프레임 참고/선택형; 실제 가변 크기 노드는 코드로 재구성, 사진/텍스트 별도",04_실사용에셋/relationship_frame/frame_polaroid.svg,
+relationship_frame,frame_circle,원형,04_실사용에셋/relationship_frame/frame_circle.png,512,640,original_vector,"프레임 참고/선택형; 실제 가변 크기 노드는 코드로 재구성, 사진/텍스트 별도",04_실사용에셋/relationship_frame/frame_circle.svg,
+relationship_frame,frame_name_label,이름 라벨형,04_실사용에셋/relationship_frame/frame_name_label.png,512,640,original_vector,"프레임 참고/선택형; 실제 가변 크기 노드는 코드로 재구성, 사진/텍스트 별도",04_실사용에셋/relationship_frame/frame_name_label.svg,
+relationship_frame,frame_expanded,정보 확장형,04_실사용에셋/relationship_frame/frame_expanded.png,512,640,original_vector,"프레임 참고/선택형; 실제 가변 크기 노드는 코드로 재구성, 사진/텍스트 별도",04_실사용에셋/relationship_frame/frame_expanded.svg,
+scrapbook,decor_tape,마스킹 테이프,04_실사용에셋/scrapbook/decor_tape.png,256,256,original_vector,메모·보드 장식 선택 표시; 원고 편집 영역에는 최소화,04_실사용에셋/scrapbook/decor_tape.svg,
+scrapbook,decor_paperclip,클립,04_실사용에셋/scrapbook/decor_paperclip.png,256,256,original_vector,메모·보드 장식 선택 표시; 원고 편집 영역에는 최소화,04_실사용에셋/scrapbook/decor_paperclip.svg,
+scrapbook,decor_leaf,잎사귀,04_실사용에셋/scrapbook/decor_leaf.png,256,256,original_vector,메모·보드 장식 선택 표시; 원고 편집 영역에는 최소화,04_실사용에셋/scrapbook/decor_leaf.svg,
+scrapbook,decor_pin,압정,04_실사용에셋/scrapbook/decor_pin.png,256,256,original_vector,메모·보드 장식 선택 표시; 원고 편집 영역에는 최소화,04_실사용에셋/scrapbook/decor_pin.svg,
+scrapbook,decor_sticky,포스트잇,04_실사용에셋/scrapbook/decor_sticky.png,256,256,original_vector,메모·보드 장식 선택 표시; 원고 편집 영역에는 최소화,04_실사용에셋/scrapbook/decor_sticky.svg,
+scrapbook,decor_bookmark,책갈피,04_실사용에셋/scrapbook/decor_bookmark.png,256,256,original_vector,메모·보드 장식 선택 표시; 원고 편집 영역에는 최소화,04_실사용에셋/scrapbook/decor_bookmark.svg,
+stamp,stamp_daily,일일 목표 달성,04_실사용에셋/stamp/stamp_daily.png,256,256,original_vector,다이어리 완료 도장만; 축하 팝업·애니메이션 없음,04_실사용에셋/stamp/stamp_daily.svg,
+stamp,stamp_weekly,주간 목표 달성,04_실사용에셋/stamp/stamp_weekly.png,256,256,original_vector,다이어리 완료 도장만; 축하 팝업·애니메이션 없음,04_실사용에셋/stamp/stamp_weekly.svg,
+stamp,stamp_project,작품 목표 달성,04_실사용에셋/stamp/stamp_project.png,256,256,original_vector,다이어리 완료 도장만; 축하 팝업·애니메이션 없음,04_실사용에셋/stamp/stamp_project.svg,
+device,device_desktop,데스크톱,04_실사용에셋/device/device_desktop.png,256,256,original_vector,"등록 기기 카드, 두 기기만 표시",04_실사용에셋/device/device_desktop.svg,
+device,device_laptop,노트북,04_실사용에셋/device/device_laptop.png,256,256,original_vector,"등록 기기 카드, 두 기기만 표시",04_실사용에셋/device/device_laptop.svg,
+sample_character,sample_character_01,가상 인물 1,05_가상시험에셋/sample_character/sample_character_01.png,512,512,synthetic_vector,개발·검수 전용; 배포 자원에 포함하지 않음,05_가상시험에셋/sample_character/sample_character_01.svg,
+sample_character,sample_character_02,가상 인물 2,05_가상시험에셋/sample_character/sample_character_02.png,512,512,synthetic_vector,개발·검수 전용; 배포 자원에 포함하지 않음,05_가상시험에셋/sample_character/sample_character_02.svg,
+sample_character,sample_character_03,가상 인물 3,05_가상시험에셋/sample_character/sample_character_03.png,512,512,synthetic_vector,개발·검수 전용; 배포 자원에 포함하지 않음,05_가상시험에셋/sample_character/sample_character_03.svg,
+sample_character,sample_character_04,가상 인물 4,05_가상시험에셋/sample_character/sample_character_04.png,512,512,synthetic_vector,개발·검수 전용; 배포 자원에 포함하지 않음,05_가상시험에셋/sample_character/sample_character_04.svg,
+sample_character,sample_character_05,가상 인물 5,05_가상시험에셋/sample_character/sample_character_05.png,512,512,synthetic_vector,개발·검수 전용; 배포 자원에 포함하지 않음,05_가상시험에셋/sample_character/sample_character_05.svg,
+sample_character,sample_character_06,가상 인물 6,05_가상시험에셋/sample_character/sample_character_06.png,512,512,synthetic_vector,개발·검수 전용; 배포 자원에 포함하지 않음,05_가상시험에셋/sample_character/sample_character_06.svg,
+sample_character,sample_character_07,가상 인물 7,05_가상시험에셋/sample_character/sample_character_07.png,512,512,synthetic_vector,개발·검수 전용; 배포 자원에 포함하지 않음,05_가상시험에셋/sample_character/sample_character_07.svg,
+sample_character,sample_character_08,가상 인물 8,05_가상시험에셋/sample_character/sample_character_08.png,512,512,synthetic_vector,개발·검수 전용; 배포 자원에 포함하지 않음,05_가상시험에셋/sample_character/sample_character_08.svg,
+sample_cover,sample_cover_01,가상 작품 표지 1,05_가상시험에셋/sample_cover/sample_cover_01.png,800,1200,synthetic_vector,개발·검수 전용,05_가상시험에셋/sample_cover/sample_cover_01.svg,
+sample_cover,sample_cover_02,가상 작품 표지 2,05_가상시험에셋/sample_cover/sample_cover_02.png,800,1200,synthetic_vector,개발·검수 전용,05_가상시험에셋/sample_cover/sample_cover_02.svg,
+sample_cover,sample_cover_03,가상 작품 표지 3,05_가상시험에셋/sample_cover/sample_cover_03.png,800,1200,synthetic_vector,개발·검수 전용,05_가상시험에셋/sample_cover/sample_cover_03.svg,
+sample_location,sample_location_01,가상 장소 1,05_가상시험에셋/sample_location/sample_location_01.png,1024,768,synthetic_vector,개발·검수 전용,05_가상시험에셋/sample_location/sample_location_01.svg,
+sample_location,sample_location_02,가상 장소 2,05_가상시험에셋/sample_location/sample_location_02.png,1024,768,synthetic_vector,개발·검수 전용,05_가상시험에셋/sample_location/sample_location_02.svg,
+sample_location,sample_location_03,가상 장소 3,05_가상시험에셋/sample_location/sample_location_03.png,1024,768,synthetic_vector,개발·검수 전용,05_가상시험에셋/sample_location/sample_location_03.svg,
+sample_location,sample_location_04,가상 장소 4,05_가상시험에셋/sample_location/sample_location_04.png,1024,768,synthetic_vector,개발·검수 전용,05_가상시험에셋/sample_location/sample_location_04.svg,
+sample_location,sample_location_05,가상 장소 5,05_가상시험에셋/sample_location/sample_location_05.png,1024,768,synthetic_vector,개발·검수 전용,05_가상시험에셋/sample_location/sample_location_05.svg,
