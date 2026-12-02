@@ -19,9 +19,10 @@ from app_store import StudioCatalog, FolderPassword, cloud_folder_warning
 from autosave import Autosave
 from device_settings import DeviceSettings
 from ui_theme import palette, stylesheet, MENUS, icon_file, asset_path, APP_VERSION, STATUS
-from ui_pages import (HomePage, EditorPage, EpisodesPage, CharactersPage, BackupPage, ExportPage, SettingsPage,
+from ui_pages import (HomePage, EditorPage, CharactersPage, BackupPage, ExportPage, SettingsPage,
                       NotImplementedPage, NOT_IMPLEMENTED, NamesPage, label, panel)
 from ui_relmap import RelationsPage
+from ui_sections import EpisodesPage
 
 UI_FONTS = ['Pretendard', 'Malgun Gothic', '맑은 고딕', 'Noto Sans CJK KR', 'Noto Sans KR', 'Apple SD Gothic Neo']
 
