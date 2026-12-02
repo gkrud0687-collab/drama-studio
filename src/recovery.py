@@ -7,7 +7,7 @@ msvcrt API but has NOT been executed on Windows yet; see tools/windows_selftest.
 import os, stat
 from contextlib import contextmanager
 from protection import ProtectedCatalog, BusyVault
-from core import checked_id, _hold, _release
+from core import checked_id, _hold, _release, same_root
 from works import LOCK
 
 
@@ -46,7 +46,7 @@ class RecoveryCatalog(ProtectedCatalog):
     def write_guard(self, id):
         checked_id(id)
         with LOCK:
-            if self.root.resolve() != self.root: raise ValueError('linked root')
+            if not same_root(self.root): raise ValueError('linked root')
             legacy = self.root / (id + '.write-lock')
             if legacy.exists() or legacy.is_symlink(): raise BusyVault('legacy lock requires separate review')
             path = self.root / (id + '.guard')

@@ -43,6 +43,22 @@ def require_guard(repo,id):
     if STRICT and (str(repo.root),id) not in _HELD:
         raise PermissionError('write outside OS write guard')
 
+def _is_link(p):
+    if p.is_symlink(): return True
+    j=getattr(p,'is_junction',None)   # Windows directory junction (Python 3.12+)
+    return bool(j and j())
+def safe_root(path):
+    """Absolute folder path with no symlink/junction in any component, returned in its
+    canonical spelling. Windows 8.3 short names (e.g. RUNNER~1) are not links, so the
+    old resolve()!=path comparison wrongly refused them (found by Windows CI, v1.44)."""
+    p=Path(path).absolute()
+    for q in (p,*p.parents):
+        if _is_link(q): raise ValueError('linked root not allowed')
+    return p.resolve()
+def same_root(root):
+    """True if root is still the canonical, link-free folder it was opened as."""
+    try: return safe_root(root)==Path(root)
+    except ValueError: return False
 def _fsync_dir(directory):
     # v1.42 (D8): persist the rename itself. Not available on Windows (no-op there).
     if os.name!='posix': return
@@ -72,10 +88,14 @@ class Repository:
     def __init__(self,root,password):
         if STRICT and not type(self).__dict__.get('_final_layer',False):
             raise PermissionError('only the final storage layer may be used')
-        self.root=Path(root).absolute(); self.password=password
+        self.password=password
         if not password: raise ValueError('password required')
-        self.root.mkdir(parents=True,exist_ok=True)
-        if self.root.resolve()!=self.root: raise ValueError('linked root not allowed')
+        p=Path(root).absolute()
+        if not p.exists():
+            for q in p.parents:
+                if _is_link(q): raise ValueError('linked root not allowed')
+            p.mkdir(parents=True,exist_ok=True)
+        self.root=safe_root(p)
     def path(self,id,backup=False):
         checked_id(id)
         p=self.root/(id+('.backup' if backup else '.vault'))

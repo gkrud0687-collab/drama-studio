@@ -21,6 +21,7 @@ from device_settings import DeviceSettings
 from ui_theme import palette, stylesheet, MENUS, icon_file, asset_path, APP_VERSION, STATUS
 from ui_pages import (HomePage, EditorPage, EpisodesPage, CharactersPage, BackupPage, ExportPage, SettingsPage,
                       NotImplementedPage, NOT_IMPLEMENTED, NamesPage, label, panel)
+from ui_relmap import RelationsPage
 
 UI_FONTS = ['Pretendard', 'Malgun Gothic', '맑은 고딕', 'Noto Sans CJK KR', 'Noto Sans KR', 'Apple SD Gothic Neo']
 
@@ -69,9 +70,9 @@ class MainWindow(QMainWindow):
         # pages
         self.home = HomePage(self); self.home.openWork.connect(self.open_work)
         self.editor = EditorPage(self); self.episodes = EpisodesPage(self); self.characters = CharactersPage(self)
-        self.backup = BackupPage(self); self.export = ExportPage(self); self.settings_page = SettingsPage(self); self.names = NamesPage(self)
+        self.backup = BackupPage(self); self.export = ExportPage(self); self.settings_page = SettingsPage(self); self.names = NamesPage(self); self.relations = RelationsPage(self)
         self.pages = {'home': self.home, 'write': self.editor, 'episodes': self.episodes, 'characters': self.characters,
-                      'backup': self.backup, 'export': self.export, 'settings': self.settings_page, 'names': self.names}
+                      'backup': self.backup, 'export': self.export, 'settings': self.settings_page, 'names': self.names, 'relations': self.relations}
         for key, name, _ in MENUS:
             if key not in self.pages:
                 a, d = NOT_IMPLEMENTED[key]; self.pages[key] = NotImplementedPage(name, a, d, self.mode)

@@ -1,7 +1,7 @@
 """Encrypted editor-buffer checkpoints; synthetic test only, no automatic restore."""
 import hashlib
 import json
-from core import checked_id, encrypt, decrypt, atomic_write
+from core import checked_id, encrypt, decrypt, atomic_write, same_root
 from recovery import RecoveryCatalog
 
 class DraftRecovery:
@@ -15,7 +15,7 @@ class DraftRecovery:
         repo = self.work.repo
         checked_id(self.work.id)
         p = repo.root / (self.work.id + '.draft')
-        if repo.root.resolve() != repo.root or p.is_symlink() or p.resolve().parent != repo.root:
+        if not same_root(repo.root) or p.is_symlink() or p.resolve().parent != repo.root:
             raise ValueError('invalid draft path')
         return p
 

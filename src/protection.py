@@ -5,7 +5,7 @@ import os
 from contextlib import contextmanager
 from writing import WritingCatalog, WritingProject
 from works import LOCK
-from core import checked_id
+from core import checked_id, same_root
 
 class BusyVault(RuntimeError):
     pass
@@ -15,7 +15,7 @@ class ProtectedCatalog(WritingCatalog):
     def write_guard(self, id):
         checked_id(id)
         with LOCK:
-            if self.root.resolve()!=self.root:
+            if not same_root(self.root):
                 raise ValueError('linked root')
             lock=self.root/(id+'.write-lock')
             try:

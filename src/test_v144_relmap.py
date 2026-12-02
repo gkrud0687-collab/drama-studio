@@ -1,5 +1,6 @@
 """v1.44 relationship map data (12-9 / 3-7). Synthetic data only."""
 import tempfile, unittest
+from pathlib import Path
 from app_store import StudioCatalog
 from relmap import NODE_STYLES, LINE_STYLES, ICONS
 
@@ -56,3 +57,27 @@ class RelMapTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class RootSpellingTests(unittest.TestCase):
+    """Windows CI (v1.44 first run) refused C:\\Users\\RUNNER~1\\... because an 8.3 short
+    name is spelled differently after resolve(). Non-canonical but link-free spellings
+    must be accepted; any symlink in the path must still be refused."""
+    def test_noncanonical_spelling_accepted_and_normalised(self):
+        import tempfile, os
+        from app_store import StudioCatalog
+        with tempfile.TemporaryDirectory() as t:
+            odd = os.path.join(t, 'a', '..', 'works')
+            r = StudioCatalog(odd, 'pw-synthetic')
+            self.assertEqual(r.root, Path(t).resolve() / 'works')
+            wid = r.create('가상 작품', '숏드라마'); w = r.open(wid); w.save(); w.close()
+
+    def test_symlinked_parent_refused(self):
+        import tempfile, os
+        from app_store import StudioCatalog
+        with tempfile.TemporaryDirectory() as t:
+            real = Path(t) / 'real'; real.mkdir(); link = Path(t) / 'link'
+            try: os.symlink(real, link, target_is_directory=True)
+            except OSError: self.skipTest('symlink not permitted')
+            with self.assertRaises(ValueError): StudioCatalog(link / 'works', 'pw')
+            with self.assertRaises(ValueError): StudioCatalog(link, 'pw')

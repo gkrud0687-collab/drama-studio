@@ -49,11 +49,10 @@ class NotImplementedPage(QWidget):
         super().__init__()
         lay = QVBoxLayout(self)
         lay.addWidget(label(title, 'Title'))
-        lay.addWidget(EmptyState(asset_id, '아직 구현되지 않은 화면입니다 (v1.42)', detail, mode), 1)
+        lay.addWidget(EmptyState(asset_id, '아직 구현되지 않은 화면입니다', detail, mode), 1)
 
 
 NOT_IMPLEMENTED = {
-    'relations': ('empty_relationships', '관계도(노드 6종·관계선 8종·아이콘 13종, 12-9)는 다음 버전에서 Qt Graphics View로 구현합니다.'),
     'planning': ('empty_materials', '작품 기획·설정 자료(12-12)는 다음 버전에서 구현합니다.'),
     'timeline': ('empty_materials', '타임라인은 다음 버전에서 구현합니다.'),
     'notes': ('empty_notes', '메모·할 일(12-4 C안)은 다음 버전에서 구현합니다.'),
