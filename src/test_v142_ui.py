@@ -95,6 +95,8 @@ class UiFlow(unittest.TestCase):
         assert mw.characters.list.count() == 1
         mw.characters.list.setCurrentRow(0); mw.characters.trash(); mw.characters.show_trash.setChecked(False)
         assert cid in [c['id'] for c in mw.work.characters()]
+        mw.go('names'); mw.names.book.add('가상 후보'); mw.names.book.save(); mw.names.fill(); shot('page_names')
+        assert mw.names.list.count() >= 4
         mw.go('home'); mw.home.show_trash.setChecked(True); app.processEvents(); shot('page_home_trash'); mw.home.show_trash.setChecked(False)
         for th in ['butter_olive','lime_lavender','honey_khaki','butter_slate']:
             for m in ['light','dark']:
