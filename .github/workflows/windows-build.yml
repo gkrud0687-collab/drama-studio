@@ -1,0 +1,79 @@
+# Windows 빌드·시험 (가상 데이터 전용). 비밀값·외부 업로드 없음. 결과물은 이 비공개 저장소의 Actions 아티팩트로만 보관.
+name: windows-build
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          architecture: x64
+      - name: Install pinned dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r build_tools/requirements-build.txt
+          python -m pip freeze > pip_freeze_windows.txt
+      - name: Environment
+        shell: pwsh
+        run: |
+          "OS: $((Get-CimInstance Win32_OperatingSystem).Caption) $((Get-CimInstance Win32_OperatingSystem).Version)" | Tee-Object env_windows.txt
+          python -VV | Tee-Object -Append env_windows.txt
+      - name: Unit and integration tests (Qt offscreen)
+        shell: pwsh
+        env:
+          QT_QPA_PLATFORM: offscreen
+          PYTHONUTF8: '1'
+        run: |
+          cd src
+          python -m unittest discover -v 2>&1 | Tee-Object -FilePath ../windows_test_log.txt
+          if ($LASTEXITCODE -ne 0) { "TESTS FAILED" | Out-File -Append ../windows_test_log.txt; exit 1 }
+      - name: Build onedir EXE
+        if: always()
+        shell: pwsh
+        run: |
+          cd build_tools
+          python -m PyInstaller --clean --noconfirm --distpath ../dist --workpath ../build drama_studio.spec 2>&1 | Tee-Object -FilePath ../pyinstaller_windows.log
+      - name: Self-check of built EXE (temporary folder, synthetic data)
+        if: always()
+        shell: pwsh
+        run: |
+          $report = Join-Path $PWD 'windows_selfcheck.txt'
+          $p = Start-Process -FilePath dist/DramaStudio/DramaStudio.exe -ArgumentList @('--selfcheck', "`"$report`"") -Wait -PassThru
+          Get-Content $report
+          "exit=$($p.ExitCode)" | Out-File -Append $report
+          if ($p.ExitCode -ne 0) { exit 1 }
+      - name: Bundle inventory (hashes, network-related DLLs)
+        if: always()
+        shell: pwsh
+        run: |
+          Get-ChildItem -Recurse -File dist/DramaStudio | Get-FileHash -Algorithm SHA256 | ForEach-Object { "{0}  {1}" -f $_.Hash, ($_.Path.Substring((Resolve-Path dist).Path.Length + 1)) } | Out-File -Encoding utf8 dist_sha256_windows.txt
+          Get-ChildItem -Recurse -File dist/DramaStudio | Where-Object { $_.Name -match 'Network|WebEngine|ssl|crypto' } | ForEach-Object { $_.FullName.Substring((Resolve-Path dist).Path.Length + 1) } | Out-File -Encoding utf8 dist_network_related_files.txt
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-logs
+          retention-days: 30
+          path: |
+            env_windows.txt
+            pip_freeze_windows.txt
+            windows_test_log.txt
+            pyinstaller_windows.log
+            windows_selfcheck.txt
+            dist_sha256_windows.txt
+            dist_network_related_files.txt
+      - name: Upload EXE folder (development build, not for release)
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: DramaStudio-windows-dev-build
+          retention-days: 30
+          path: dist/DramaStudio
