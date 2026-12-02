@@ -25,8 +25,8 @@ def normalize(k,v):
     elif k=='has_original':
         if v is not None and type(v) is not bool: raise ValueError('boolean required')
     elif not isinstance(v,str): raise ValueError('text required')
-    # Cover is a placeholder only; importing actual files is not implemented.
-    if k=='cover' and v: raise ValueError('cover import not implemented')
+    # Cover: '' / auto:1..3 (자동 표지) or 'image' (작품 파일 안에 저장된 사용자 이미지, covers.py).
+    if k=='cover' and v not in ('','auto:1','auto:2','auto:3','image') and not re.fullmatch(r'color:#[0-9A-Fa-f]{6}',v): raise ValueError('invalid cover')
     return v
 
 def migrate(db):
@@ -127,6 +127,7 @@ class Catalog(Repository):
             raw=self.path(id,True).read_bytes()
             with closing(self._validate(id,raw)): pass
             target=self.path(id); self._backup(id,target.read_bytes()); atomic_write(target,raw)
+    def _listing_extra(self,w,info): return {}
     def listing(self,*,trash=False,archived=False,query='',favorite=None):
         rows=[]; errors=[]
         for p in sorted(self.root.iterdir()):
@@ -139,7 +140,7 @@ class Catalog(Repository):
                     if deleted!=trash or (not trash and flags['archived']!=archived) or (favorite is not None and flags['favorite']!=favorite): continue
                     searchable=[info[k] for k in ('title','subtitle','english_title','former_titles','author','coauthors','main_genre','subgenres','tags')]
                     if query.casefold() not in dump(searchable).casefold(): continue
-                    rows.append({'id':id,'title':info['title'],'type':info['type'],'genre':info['main_genre'],**flags})
+                    rows.append({'id':id,'title':info['title'],'type':info['type'],'genre':info['main_genre'],**flags,**self._listing_extra(w,info)})
                 finally: w.close()
             except Exception: errors.append({'id':id,'code':'VAULT_UNREADABLE'})
         return sorted(rows,key=lambda r:r['worked'] or r['modified'] or '',reverse=True),errors

@@ -9,6 +9,7 @@ from pathlib import Path
 from contextlib import closing
 from core import checked_id, encrypt, decrypt, atomic_write, uid, require_guard
 from recovery import RecoveryCatalog
+from covers import CoverMixin
 from protection import ProtectedProject
 from characters import norm, CHO, ROLES
 from works import dump, load
@@ -105,7 +106,7 @@ class StudioCatalog(RecoveryCatalog):
         p = super().open(id)
         w = StudioProject(self, id, p.db, p.base)
         try:
-            w._relmap_schema()
+            w._relmap_schema(); w._cover_schema()
         except Exception:
             w.close(); raise
         return w
@@ -113,8 +114,17 @@ class StudioCatalog(RecoveryCatalog):
     def create(self, title, kind):
         return super().create(title, kind)
 
+    def _listing_extra(self, w, info):
+        """12-5 표시 항목: 표지·저자·소개·회차 수·인물 수·최근 수정. 실패해도 목록은 계속."""
+        try:
+            return {'cover': info['cover'] or 'auto:1', 'cover_png': w.cover_png() if info['cover'] == 'image' else None,
+                    'author': info['author'], 'introduction': info['introduction'], 'target_episodes': info['target_episodes'],
+                    'episodes': len(w.episodes()), 'characters': len(w.characters())}
+        except Exception:
+            return {'cover': 'auto:1', 'cover_png': None}
 
-class StudioProject(RelMapMixin, ProtectedProject):
+
+class StudioProject(CoverMixin, RelMapMixin, ProtectedProject):
     # ---------- structure queries ----------
     def episodes(self):
         rows = self.db.execute("SELECT e.id,e.title,e.position,COALESCE(m.data,'{}') FROM episode e LEFT JOIN episode_meta m ON m.id=e.id WHERE COALESCE(m.deleted,0)=0 ORDER BY e.position").fetchall()

@@ -8,7 +8,7 @@ from PySide6.QtWidgets import (
     QWidget, QLabel, QVBoxLayout, QHBoxLayout, QGridLayout, QPushButton, QListWidget, QListWidgetItem,
     QTreeWidget, QTreeWidgetItem, QLineEdit, QComboBox, QTabWidget, QFormLayout, QScrollArea, QFrame,
     QMessageBox, QInputDialog, QFileDialog, QPlainTextEdit, QTableWidget, QTableWidgetItem, QHeaderView,
-    QCheckBox, QSpinBox, QDialog, QDialogButtonBox, QAbstractItemView)
+    QCheckBox, QSpinBox, QDialog, QDialogButtonBox, QAbstractItemView, QListView)
 from core import TYPES
 from characters import GROUPS, ROLES, Duplicate
 from works import STATES
@@ -73,33 +73,66 @@ class HomePage(QWidget):
         # recent / works list
         w, l = panel(); grid.addWidget(w, 0, 0, 2, 1)
         l.addWidget(label('작품 목록 · 최근 작업 순', 'Heading'))
-        self.works = QListWidget(); self.works.itemDoubleClicked.connect(lambda it: self.openWork.emit(it.data(Qt.UserRole)))
+        self.works = QListWidget(); self.works.itemDoubleClicked.connect(lambda it: it.data(Qt.UserRole) and self.openWork.emit(it.data(Qt.UserRole)))
+        self.works.currentItemChanged.connect(lambda *_: self.show_detail())
         l.addWidget(self.works, 1)
         row = QHBoxLayout(); l.addLayout(row)
         b = QPushButton('새 작품 만들기'); b.setObjectName('Primary'); b.clicked.connect(self.new_work); row.addWidget(b)
         b = QPushButton('선택 작품 열기'); b.clicked.connect(self.open_selected); row.addWidget(b)
         self.trash_btn = QPushButton('휴지통으로 이동'); self.trash_btn.setObjectName('Danger'); self.trash_btn.clicked.connect(self.trash_selected); row.addWidget(self.trash_btn)
         self.show_trash = QCheckBox('휴지통 보기'); self.show_trash.toggled.connect(self.refresh); row.addWidget(self.show_trash)
+        self.view_mode = QComboBox(); self.view_mode.addItem('갤러리 보기', 'gallery'); self.view_mode.addItem('목록 보기', 'list')
+        self.view_mode.setCurrentIndex(1 if app.settings.get('home_view') == 'list' else 0)
+        self.view_mode.currentIndexChanged.connect(self._view_changed); row.addWidget(self.view_mode)
         # status cards
         w, l = panel(); grid.addWidget(w, 0, 1)
         l.addWidget(label('저장 상태', 'Heading'))
         self.save_info = label(''); l.addWidget(self.save_info)
         l.addWidget(label('기기 동기화', 'Heading'))
         l.addWidget(label('꺼짐 · 이 프로그램은 네트워크 통신을 하지 않습니다.\n직접 동기화 기능은 아직 구현되지 않았습니다.'))
-        w, l = panel(); grid.addWidget(w, 1, 1)
-        l.addWidget(label('오늘의 집필량 · 메모 · 할 일', 'Heading'))
-        l.addWidget(label('집필 기록과 메모·할 일 화면은 아직 구현되지 않았습니다 (v1.42).', 'Muted'))
-        l.addStretch()
+        # 12-5 D안 상세 패널 (접기·펼치기)
+        w, l = panel(); grid.addWidget(w, 1, 1); self.detail_panel = w
+        head = QHBoxLayout(); l.addLayout(head)
+        head.addWidget(label('선택 작품 상세', 'Heading'), 1)
+        self.fold = QPushButton('접기'); self.fold.clicked.connect(self._toggle_fold); head.addWidget(self.fold)
+        self.detail_body = QWidget(); db = QHBoxLayout(self.detail_body); db.setContentsMargins(0, 0, 0, 0); l.addWidget(self.detail_body, 1)
+        self.cover_lbl = QLabel(); self.cover_lbl.setFixedSize(120, 180); db.addWidget(self.cover_lbl, 0, Qt.AlignTop)
+        col = QVBoxLayout(); db.addLayout(col, 1)
+        self.detail_text = label('작품을 선택하세요.'); self.detail_text.setTextFormat(Qt.PlainText); col.addWidget(self.detail_text)
+        brow = QHBoxLayout(); col.addLayout(brow)
+        self.info_btn = QPushButton('상세 정보·표지 수정'); self.info_btn.clicked.connect(self.edit_info); brow.addWidget(self.info_btn)
+        self.fav_btn = QPushButton('즐겨찾기'); self.fav_btn.clicked.connect(self.toggle_favorite); brow.addWidget(self.fav_btn)
+        self.status = QComboBox(); self.status.addItems(STATES); self.status.activated.connect(self.change_status); col.addWidget(self.status)
+        col.addStretch()
         grid.setColumnStretch(0, 3); grid.setColumnStretch(1, 2)
+        self._rows = {}; self._view_changed()
+
+    def _view_changed(self, *_):
+        gallery = self.view_mode.currentData() == 'gallery'
+        self.works.setViewMode(QListView.IconMode if gallery else QListView.ListMode)
+        self.works.setIconSize(QSize(120, 180) if gallery else QSize(32, 48))
+        self.works.setResizeMode(QListView.Adjust); self.works.setMovement(QListView.Static); self.works.setWordWrap(True)
+        self.works.setGridSize(QSize(150, 240) if gallery else QSize())
+        if self.app.settings.get('home_view') != self.view_mode.currentData():
+            self.app.settings.set('home_view', self.view_mode.currentData()); self.app.settings.save()
+        self.refresh()
+
+    def _toggle_fold(self):
+        v = not self.detail_body.isVisible(); self.detail_body.setVisible(v); self.fold.setText('접기' if v else '펼치기')
 
     def refresh(self):
-        self.works.clear()
-        trash = self.show_trash.isChecked()
+        from ui_workinfo import render_cover
+        cur = self.selected()
+        self.works.clear(); self._rows = {}
+        trash = self.show_trash.isChecked(); gallery = self.view_mode.currentData() == 'gallery'
         self.trash_btn.setText('선택 작품 복원' if trash else '휴지통으로 이동'); self.trash_btn.setObjectName('Primary' if trash else 'Danger'); self.trash_btn.setStyle(self.trash_btn.style())
         rows, errors = self.app.store.listing(trash=trash)
         for r in rows:
-            it = QListWidgetItem(f"{'★ ' if r['favorite'] else ''}{r['title']}   ·  {r['type']}  ·  {r['status']}")
-            it.setData(Qt.UserRole, r['id']); self.works.addItem(it)
+            self._rows[r['id']] = r
+            text = f"{'★ ' if r['favorite'] else ''}{r['title']}" + ('' if gallery else f"   ·  {r['type']}  ·  {r.get('genre') or '장르 미정'}  ·  {r['status']}")
+            it = QListWidgetItem(QIcon(render_cover({'title': r['title'], 'author': r.get('author', ''), 'cover': r.get('cover')}, r.get('cover_png'), QSize(120, 180))), text)
+            it.setData(Qt.UserRole, r['id']); it.setToolTip(f"{r['title']} · {r['type']} · {r['status']}"); self.works.addItem(it)
+            if r['id'] == cur: self.works.setCurrentItem(it)
         if not rows and trash:
             it = QListWidgetItem('휴지통이 비어 있습니다.'); it.setFlags(Qt.NoItemFlags); self.works.addItem(it)
         elif not rows:
@@ -107,6 +140,59 @@ class HomePage(QWidget):
         if errors:
             it = QListWidgetItem(f'열 수 없는 작품 파일 {len(errors)}개 (비밀번호 불일치 또는 손상). 원본은 변경하지 않았습니다.'); it.setFlags(Qt.NoItemFlags); self.works.addItem(it)
         self.save_info.setText(self.app.save_status_text())
+        self.show_detail()
+
+    def show_detail(self):
+        """12-5 표시 항목: 제목·장르·진행 상태·전체 및 현재 회차·최근 수정일·즐겨찾기·작품 소개·등장인물 수. 원고 본문은 보이지 않는다."""
+        from ui_workinfo import render_cover
+        r = self._rows.get(self.selected())
+        for b in (self.info_btn, self.fav_btn, self.status): b.setEnabled(bool(r) and not self.show_trash.isChecked())
+        if not r:
+            self.detail_text.setText('작품을 선택하세요.'); self.cover_lbl.clear(); return
+        self.cover_lbl.setPixmap(render_cover({'title': r['title'], 'author': r.get('author', ''), 'cover': r.get('cover')}, r.get('cover_png'), QSize(120, 180)))
+        mod = (r.get('modified') or '')[:16].replace('T', ' ')
+        target = r.get('target_episodes'); eps = r.get('episodes', 0)
+        self.detail_text.setText('\n'.join([
+            r['title'], f"{r['type']} · {r.get('genre') or '장르 미정'}", f"진행 상태: {r['status']}",
+            f"회차: 현재 {eps}개 / 전체 목표 {target if target is not None else '미정'}", f"최근 수정(UTC): {mod or '-'}",
+            f"즐겨찾기: {'예' if r['favorite'] else '아니요'} · 등장인물 {r.get('characters', 0)}명", '',
+            (r.get('introduction') or '작품 소개 없음')[:300]]))
+        self.fav_btn.setText('즐겨찾기 해제' if r['favorite'] else '즐겨찾기')
+        self.status.setCurrentText(r['status'])
+
+    def _apply(self, fn):
+        id = self.selected()
+        if not id: return
+        if self.app.work and self.app.work.id == id:
+            fn(self.app.work); self.app.changed(); self.app.work_label.setText(self.app.work.info()['title'])
+        else:
+            self.app.with_work(id, lambda w: (fn(w), w.save()))
+        self.refresh()
+
+    def toggle_favorite(self):
+        r = self._rows.get(self.selected())
+        if r: self._apply(lambda w: w.set_favorite(not r['favorite']))
+
+    def change_status(self, *_):
+        v = self.status.currentText(); r = self._rows.get(self.selected())
+        if r and r['status'] != v: self._apply(lambda w: w.set_status(v))
+
+    def edit_info(self):
+        from ui_workinfo import WorkInfoDialog
+        id = self.selected()
+        if not id: return
+        holder = {}
+        def run(w):
+            d = WorkInfoDialog(self, w); holder['ok'] = d.exec() == QDialog.Accepted
+        if self.app.work and self.app.work.id == id:
+            run(self.app.work)
+            if holder['ok']: self.app.changed(); self.app.work_label.setText(self.app.work.info()['title'])
+        else:
+            def other(w):
+                run(w)
+                if holder['ok']: w.save()
+            self.app.with_work(id, other)
+        self.refresh()
 
     def selected(self):
         it = self.works.currentItem(); return it.data(Qt.UserRole) if it else None

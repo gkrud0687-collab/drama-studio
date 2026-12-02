@@ -8,7 +8,7 @@ DEFAULTS = {
     'theme': 'butter_olive', 'mode': 'light', 'data_folder': '',
     'menu_order': [], 'menu_hidden': [], 'menu_collapsed': False,
     'show_detail': True, 'show_reference': True, 'last_menu': 'home',
-    'last_work': '', 'editor_font_pt': 13, 'editor_zoom': 100, 'ui_font_px': 14,
+    'last_work': '', 'editor_font_pt': 13, 'editor_zoom': 100, 'ui_font_px': 14, 'home_view': 'gallery',
 }
 ALLOWED_TYPES = {k: type(v) for k, v in DEFAULTS.items()}
 
