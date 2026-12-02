@@ -28,18 +28,50 @@ def decrypt(data,password):
     key=Scrypt(salt=salt,length=32,n=2**15,r=8,p=1).derive(password.encode('utf-8'))
     return AESGCM(key).decrypt(nonce,data[36:],data[:36])
 
+# --- v1.42: strict single-API mode (fixes D3: lower layers bypassing the write lock) ---
+# The real application calls enable_strict() at startup. In strict mode only the final
+# storage layer may be constructed and every write must run inside its OS write guard.
+# Legacy unit tests run with strict mode off to keep exercising the old layers.
+STRICT=False
+_HELD=set()
+def enable_strict():
+    global STRICT
+    STRICT=True
+def _hold(root,id): _HELD.add((str(root),id))
+def _release(root,id): _HELD.discard((str(root),id))
+def require_guard(repo,id):
+    if STRICT and (str(repo.root),id) not in _HELD:
+        raise PermissionError('write outside OS write guard')
+
+def _fsync_dir(directory):
+    # v1.42 (D8): persist the rename itself. Not available on Windows (no-op there).
+    if os.name!='posix': return
+    fd=os.open(directory,os.O_RDONLY)
+    try: os.fsync(fd)
+    finally: os.close(fd)
+
 def atomic_write(path,data):
     fd,temp=tempfile.mkstemp(prefix='.encrypted-',dir=path.parent)
     try:
         with os.fdopen(fd,'wb') as f:
             f.write(data); f.flush(); os.fsync(f.fileno())
-        os.replace(temp,path)
+        # v1.42 (D8): on Windows another program (for example antivirus) may briefly hold
+        # the target open; retry a few times, then fail without touching the original.
+        for attempt in range(5):
+            try:
+                os.replace(temp,path); break
+            except PermissionError:
+                if os.name=='posix' or attempt==4: raise
+                import time; time.sleep(0.1*(attempt+1))
+        _fsync_dir(path.parent)
     finally:
         if os.path.exists(temp): os.unlink(temp)
 
 class Repository:
     """Single-process prototype; no network, no file picker, no real data."""
     def __init__(self,root,password):
+        if STRICT and not type(self).__dict__.get('_final_layer',False):
+            raise PermissionError('only the final storage layer may be used')
         self.root=Path(root).absolute(); self.password=password
         if not password: raise ValueError('password required')
         self.root.mkdir(parents=True,exist_ok=True)
@@ -64,6 +96,7 @@ class Repository:
             return Work(self,id,db,raw)
         except Exception: db.close(); raise
     def restore(self,id):
+        require_guard(self,id)
         raw=self.path(id,True).read_bytes(); db=sqlite3.connect(':memory:')
         try:
             db.deserialize(decrypt(raw,self.password)); db.execute('PRAGMA foreign_keys=ON')
@@ -77,6 +110,7 @@ class Work:
     def __init__(self,repo,id,db,base): self.repo,self.id,self.db,self.base=repo,id,db,base
     def close(self): self.db.close()
     def save(self):
+        require_guard(self.repo,self.id)
         p=self.repo.path(self.id)
         if p.read_bytes()!=self.base: raise RuntimeError('stale revision')
         self.db.commit()

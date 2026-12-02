@@ -20,7 +20,8 @@ class TestWorks(unittest.TestCase):
  def test_archive_trash(self):
   self.w.set_archived(True); self.w.save(); self.assertFalse(self.r.listing()[0]); self.assertEqual(len(self.r.listing(archived=True)[0]),1); self.w.trash(); self.w.save(); self.assertEqual(len(self.r.listing(trash=True)[0]),1); self.assertIsNotNone(self.w.flags()['trashed_at']); self.w.trash(False); self.w.save(); self.assertIsNone(self.w.flags()['trashed_at']); self.assertEqual(len(self.r.listing(archived=True)[0]),1)
  def test_backups(self):
-  self.w.rename('가상 둘'); self.w.save(); first=self.r.backups(self.id)[0]; self.w.rename('가상 셋'); self.w.save(); self.assertEqual(len(self.r.backups(self.id)),2); self.r.restore_snapshot(self.id,first); self.w.discard(); self.assertEqual(self.w.info()['title'],'가상 작품'); self.assertEqual(len(self.r.backups(self.id)),3)
+  self.w.rename('가상 둘'); self.w.save(); first=self.r.backups(self.id)[0]; self.w.rename('가상 셋'); self.w.save(); self.assertEqual(len(self.r.backups(self.id)),1)  # v1.42: one auto backup per day (D1)
+  self.r.restore_snapshot(self.id,first); self.w.discard(); self.assertEqual(self.w.info()['title'],'가상 작품'); self.assertEqual(len(self.r.backups(self.id)),2)
  def test_restore_invalid(self):
   self.w.save(); name=self.r.backups(self.id)[0]; p=Path(self.tmp.name)/name; p.write_bytes(b'bad'); before=self.r.path(self.id).read_bytes(); self.assertRaises(Exception,self.r.restore_snapshot,self.id,name); self.assertEqual(self.r.path(self.id).read_bytes(),before); self.assertRaises(ValueError,self.r.restore_snapshot,self.id,'../bad')
  def test_save_failure(self):

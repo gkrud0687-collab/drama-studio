@@ -2,7 +2,7 @@
 import json, sqlite3, threading, re
 from datetime import datetime, timezone
 from contextlib import closing
-from core import Repository, Work, SCHEMA, TYPES, uid, checked_id, encrypt, decrypt, atomic_write
+from core import Repository, Work, SCHEMA, TYPES, uid, checked_id, encrypt, decrypt, atomic_write, require_guard
 
 FIELDS=('title','type','subtitle','english_title','former_titles','cover','author','coauthors','main_genre','subgenres','tags','introduction','logline','has_original','original_title','original_author','rating','target_episodes','episode_runtime','total_runtime','start_date','target_date','producer','memo')
 LISTS={'former_titles','coauthors','subgenres','tags'}
@@ -67,11 +67,53 @@ class Catalog(Repository):
         checked_id(id); p=self.root/(id+'.snapshot-'+uid())
         if p.exists() or p.is_symlink(): raise ValueError('backup collision')
         atomic_write(p,raw); return p.name
+    # v1.42 (D1): backup kinds. "snapshot" = safety copy before a restore (v1.41 name kept
+    # for compatibility), "auto" = at most one per local day when the work changed,
+    # "manual" = user-requested, never deleted automatically.
+    BACKUP_RE=r'\.(?:snapshot-[0-9a-f]{32}|auto-[0-9]{8}-[0-9a-f]{32}|manual-[0-9a-f]{32})'
+    AUTO_KEEP=10
+    def _backup_kind(self,id,name):
+        rest=name[len(id)+1:]
+        return rest.split('-',1)[0]
     def backups(self,id):
-        checked_id(id); return sorted(p.name for p in self.root.iterdir() if re.fullmatch(id+r'\.snapshot-[0-9a-f]{32}',p.name) and p.is_file() and not p.is_symlink())
-    def restore_snapshot(self,id,name):
         checked_id(id)
-        if not re.fullmatch(id+r'\.snapshot-[0-9a-f]{32}',name): raise ValueError('invalid snapshot')
+        items=[p for p in self.root.iterdir() if re.fullmatch(id+self.BACKUP_RE,p.name) and p.is_file() and not p.is_symlink()]
+        return [p.name for p in sorted(items,key=lambda p:(p.stat().st_mtime_ns,p.name))]
+    def backup_details(self,id):
+        rows=[]
+        for name in self.backups(id):
+            p=self.root/name; st=p.stat()
+            rows.append({'name':name,'kind':self._backup_kind(id,name),'size':st.st_size,'mtime':st.st_mtime})
+        return rows
+    def _daily_backup(self,id,raw):
+        """Keep the previous saved revision once per local day (11단계: 하루 1회 변경 시)."""
+        checked_id(id); day=datetime.now().astimezone().strftime('%Y%m%d')
+        if any(n.startswith(id+'.auto-'+day+'-') for n in self.backups(id)): return None
+        p=self.root/(id+'.auto-'+day+'-'+uid())
+        atomic_write(p,raw); return p.name
+    def manual_backup(self,id):
+        require_guard(self,id)
+        with LOCK:
+            raw=self.path(id).read_bytes()
+            with closing(self._validate(id,raw)): pass
+            p=self.root/(id+'.manual-'+uid()); atomic_write(p,raw); return p.name
+    def auto_backups_over_limit(self,id):
+        """Auto backups beyond the most recent AUTO_KEEP. Reported only; deleting them
+        requires an explicit user setting/confirmation (11단계), so nothing is removed here."""
+        autos=[n for n in self.backups(id) if self._backup_kind(id,n)=='auto']
+        return autos[:-self.AUTO_KEEP] if len(autos)>self.AUTO_KEEP else []
+    def prune_auto_backups(self,id,*,confirmed=False):
+        require_guard(self,id)
+        if not confirmed: raise ValueError('confirmation required')
+        removed=[]
+        for n in self.auto_backups_over_limit(id):
+            p=self.root/n
+            if p.is_symlink() or p.resolve().parent!=self.root: continue
+            p.unlink(); removed.append(n)
+        return removed
+    def restore_snapshot(self,id,name):
+        checked_id(id); require_guard(self,id)
+        if not re.fullmatch(id+self.BACKUP_RE,name): raise ValueError('invalid snapshot')
         with LOCK:
             p=self.root/name
             if p.is_symlink() or p.resolve().parent!=self.root: raise ValueError('linked snapshot')
@@ -80,6 +122,7 @@ class Catalog(Repository):
             target=self.path(id); self._backup(id,target.read_bytes()); atomic_write(target,raw)
     def restore(self,id):
         # Legacy 15-1 backup, not arbitrary path.
+        require_guard(self,id)
         with LOCK:
             raw=self.path(id,True).read_bytes()
             with closing(self._validate(id,raw)): pass
@@ -148,13 +191,15 @@ class Project(Work):
         if bool(self.db.execute('SELECT deleted FROM work').fetchone()[0])!=deleted:
             super().trash(deleted); self._flag('trashed_at',now() if deleted else None)
     def save(self):
+        require_guard(self.repo,self.id)
         with LOCK:
             p=self.repo.path(self.id)
             if p.read_bytes()!=self.base: raise RuntimeError('stale revision')
             self._flag('modified',now()); self.db.commit()
             if self.db.execute('PRAGMA foreign_key_check').fetchone(): raise ValueError('invalid reference')
             raw=encrypt(self.db.serialize(),self.repo.password)
-            self.repo._backup(self.id,self.base); atomic_write(p,raw); self.base=raw
+            # v1.42 (D1): was one snapshot per save (unbounded); now one auto backup per day.
+            self.repo._daily_backup(self.id,self.base); atomic_write(p,raw); self.base=raw
     def discard(self):
         # Reopen last saved revision, including changes committed to memory only.
         new=self.repo.open(self.id); self.db.close(); self.db,self.base=new.db,new.base

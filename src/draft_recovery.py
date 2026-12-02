@@ -63,3 +63,18 @@ class DraftRecovery:
             obj = self._decode(p)
             current = hashlib.sha256(self.work.repo.path(self.work.id).read_bytes()).hexdigest()
             return {'buffer':obj,'same_revision':obj['base']==current}
+
+    # v1.42 (D2): after an abnormal exit the old draft blocked all new checkpoints forever.
+    # The user now reviews it (inspect) and explicitly chooses to discard it. The original
+    # manuscript is never modified by this call; only the separate draft file is removed.
+    def discard(self, *, confirmed=False):
+        if not confirmed:
+            raise ValueError('confirmation required')
+        with self.work.repo.write_guard(self.work.id):
+            p = self._path()
+            if not p.exists():
+                return False
+            self._decode(p)  # refuse to delete a file that is not our encrypted draft
+            p.unlink()
+            self._last_write = None
+            return True
