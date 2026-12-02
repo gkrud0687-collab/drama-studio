@@ -11,6 +11,7 @@ from core import checked_id, encrypt, decrypt, atomic_write, uid, require_guard
 from recovery import RecoveryCatalog
 from covers import CoverMixin
 from sections import SectionsMixin
+from findreplace import FindReplaceMixin
 from protection import ProtectedProject
 from characters import norm, CHO, ROLES
 from works import dump, load
@@ -125,7 +126,7 @@ class StudioCatalog(RecoveryCatalog):
             return {'cover': 'auto:1', 'cover_png': None}
 
 
-class StudioProject(SectionsMixin, CoverMixin, RelMapMixin, ProtectedProject):
+class StudioProject(FindReplaceMixin, SectionsMixin, CoverMixin, RelMapMixin, ProtectedProject):
     # ---------- structure queries ----------
     def episodes(self):
         rows = self.db.execute("SELECT e.id,e.title,e.position,COALESCE(m.data,'{}') FROM episode e LEFT JOIN episode_meta m ON m.id=e.id WHERE COALESCE(m.deleted,0)=0 ORDER BY e.position").fetchall()

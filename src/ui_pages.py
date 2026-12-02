@@ -232,6 +232,7 @@ class EditorPage(QWidget):
         col = QVBoxLayout(); head.addLayout(col, 1)
         self.title = label('씬을 선택하세요', 'Title'); col.addWidget(self.title)
         col.addWidget(label('전문 편집기 · 모든 보기는 같은 원고를 참조합니다', 'Muted'))
+        fr = QPushButton('찾기·바꾸기'); fr.setToolTip('Ctrl+F / Ctrl+H'); fr.clicked.connect(app.find_replace); head.addWidget(fr)
         self.focus_btn = QPushButton('집중 모드'); self.focus_btn.setObjectName('Primary'); self.focus_btn.clicked.connect(app.toggle_focus); head.addWidget(self.focus_btn)
         bar = QHBoxLayout(); lay.addLayout(bar)
         self.kind = QComboBox(); self.kind.addItems([KIND_NAMES[k] for k in ('action', 'speaker', 'parenthetical', 'transition', 'other')])
@@ -302,7 +303,7 @@ class EditorPage(QWidget):
         if self.editor.composing: self.sync_timer.start(400); return False
         try:
             ids = self.app.work.sync_scene(self.scene, self.editor.rows())
-            self.editor.apply_ids(ids); self.app.autosave.changed(); self.app.update_status()
+            self.editor.apply_ids(ids); self.app.autosave.changed(); self.app.update_status(); self.app.schedule_draft()
             return True
         except Exception as ex:
             self.app.set_save_state('원고 반영 실패 · 입력 내용은 화면에 유지됨', error=True)

@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QHBoxLayout, 
                                QLineEdit, QTabWidget, QListWidget, QTreeWidget, QTreeWidgetItem, QPlainTextEdit)
 from app_store import StudioCatalog, FolderPassword, cloud_folder_warning
 from autosave import Autosave
+from draft_recovery import DraftRecovery
 from device_settings import DeviceSettings
 from ui_theme import palette, stylesheet, MENUS, icon_file, asset_path, APP_VERSION, STATUS
 from ui_pages import (HomePage, EditorPage, CharactersPage, BackupPage, ExportPage, SettingsPage,
@@ -86,9 +87,13 @@ class MainWindow(QMainWindow):
         # shortcuts (후보 — 12-6/12-7: 단축키 배정은 미확정)
         QShortcut(QKeySequence('Ctrl+S'), self, activated=self.manual_save)
         QShortcut(QKeySequence('F11'), self, activated=self.toggle_focus)
+        QShortcut(QKeySequence('Ctrl+H'), self, activated=self.find_replace)
+        QShortcut(QKeySequence('Ctrl+F'), self, activated=self.find_replace)
         QShortcut(QKeySequence('Ctrl+['), self, activated=lambda: self.toggle_panel('detail'))
         QShortcut(QKeySequence('Ctrl+]'), self, activated=lambda: self.toggle_panel('reference'))
         self.timer = QTimer(self); self.timer.timeout.connect(self.tick); self.timer.start(250)
+        self.draft = None; self.draft_paused = False
+        self.draft_timer = QTimer(self); self.draft_timer.setSingleShot(True); self.draft_timer.timeout.connect(self.write_draft)
         self.focus_mode = False
         self.apply_theme(); self.apply_menu()
         if settings.get('menu_collapsed'): self.toggle_collapse()
@@ -155,6 +160,7 @@ class MainWindow(QMainWindow):
     def open_work(self, id, go_editor=True):
         if self.work and not self.close_work(): return
         self.work = self.store.open(id); self.autosave = Autosave(self.work)
+        self.draft = DraftRecovery(self.work); self.draft_paused = False
         self._char_cache = {}
         self.work_label.setText(self.work.info()['title'])
         self.settings.set('last_work', id); self.settings.save()
@@ -163,6 +169,7 @@ class MainWindow(QMainWindow):
         if first: self.editor.load_scene(first)
         self.set_save_state('저장됨')
         if go_editor: self.go('write' if first else 'episodes')
+        self.check_recovery()
 
     def reopen_work(self):
         id = self.work.id; self.work.close(); self.work = None; self.autosave = None
@@ -170,8 +177,9 @@ class MainWindow(QMainWindow):
 
     def close_work(self):
         if not self.flush_all(ask=True): return False
+        self.draft_timer.stop()
         if self.work: self.work.close()
-        self.work = None; self.autosave = None; return True
+        self.work = None; self.autosave = None; self.draft = None; self.draft_paused = False; return True
 
     def with_work(self, id, fn):
         if self.work and self.work.id == id: fn(self.work); return
@@ -200,7 +208,7 @@ class MainWindow(QMainWindow):
             if ask: QMessageBox.warning(self, '입력 반영 대기', '한글 입력이 아직 조합 중입니다. 입력을 마친 뒤 다시 시도해 주세요.')
             return False
         try:
-            self.autosave.flush(); self.set_save_state('저장됨'); return True
+            self.autosave.flush(); self.after_save(); self.set_save_state('저장됨'); return True
         except Exception:
             self.set_save_state('저장 실패 · 수정 내용은 화면에 유지됨', error=True)
             if ask:
@@ -211,10 +219,47 @@ class MainWindow(QMainWindow):
     def manual_save(self):
         if self.flush_all(): self.toast('저장 완료')
 
+    def find_replace(self):
+        if not self.work: return
+        from ui_findreplace import FindReplaceDialog
+        FindReplaceDialog(self).exec()
+
+    # ---------------------------------------------------------------- crash recovery (11단계)
+    def schedule_draft(self):
+        if self.draft and not self.draft_paused: self.draft_timer.start(1500)
+
+    def write_draft(self):
+        """편집 중인 씬 버퍼를 암호화 복구본으로 기록. 조합 중 글자는 넣지 않는다. 실패해도 원고는 그대로."""
+        ed = self.editor
+        if not self.work or not self.draft or self.draft_paused or not ed.scene: return
+        if ed.editor.composing: self.draft_timer.start(800); return
+        if not (self.autosave and self.autosave.dirty): return   # 이미 저장된 내용이면 복구본 불필요
+        try:
+            heading = self.work.db.execute('SELECT heading FROM scene WHERE id=?', (ed.scene,)).fetchone()[0]
+            self.draft.checkpoint_scene(ed.scene, ed.editor.rows(), heading)
+        except Exception:
+            self.set_save_state('복구본 기록 실패 · 원고는 화면과 작품 데이터에 유지됨', error=True)
+
+    def after_save(self):
+        if self.draft:
+            try: self.draft.clear_own()
+            except Exception: pass
+
+    def check_recovery(self):
+        if not self.draft: return
+        try:
+            found = self.draft.inspect()
+        except Exception:
+            QMessageBox.warning(self, '복구본 확인', '복구본 파일을 읽을 수 없습니다 (손상 또는 다른 비밀번호). 파일은 그대로 두었습니다.')
+            self.draft_paused = True; return
+        if not found: return
+        from ui_recovery import RecoveryDialog
+        RecoveryDialog(self, found).exec()
+
     def tick(self):
         if not self.autosave: return
         try:
-            if self.autosave.tick(): self.set_save_state('자동 저장 완료')
+            if self.autosave.tick(): self.after_save(); self.set_save_state('자동 저장 완료')
         except Exception:
             self.set_save_state('자동 저장 실패 · Ctrl+S로 다시 시도하세요', error=True)
 
