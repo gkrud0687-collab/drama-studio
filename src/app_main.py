@@ -311,6 +311,10 @@ def make_app(argv=None):
 
 
 def main():
+    if '--selfcheck' in sys.argv:
+        import selfcheck
+        i = sys.argv.index('--selfcheck')
+        return selfcheck.run(sys.argv[i + 1] if len(sys.argv) > i + 1 else None)
     app = make_app()
     settings = DeviceSettings()
     picked = choose_folder(settings)

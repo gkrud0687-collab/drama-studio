@@ -3,6 +3,12 @@ from pathlib import Path
 from unittest.mock import patch
 from cryptography.exceptions import InvalidTag
 import core
+
+def make_link(test, link, target):
+    """v1.42: Windows without Developer Mode/admin cannot create symlinks; skip rather than fail."""
+    try: link.symlink_to(target)
+    except OSError: test.skipTest('symlink creation not permitted on this OS account')
+
 class Tests(unittest.TestCase):
     def setUp(self):
         self.temp=tempfile.TemporaryDirectory(); self.r=core.Repository(self.temp.name,'가상 시험 암호'); self.id=self.r.create('가상 작품','숏드라마'); self.w=self.r.open(self.id)
@@ -43,6 +49,6 @@ class Tests(unittest.TestCase):
     def test_path(self):
         with self.assertRaises(ValueError): self.r.path('../outside')
     def test_link(self):
-        p=self.r.path(self.id); p.unlink(); p.symlink_to(self.r.root/'other');
+        p=self.r.path(self.id); p.unlink(); make_link(self,p,self.r.root/'other');
         with self.assertRaises(ValueError): self.r.open(self.id)
 if __name__=='__main__': unittest.main(verbosity=2)

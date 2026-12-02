@@ -1,0 +1,61 @@
+"""Self-check for a built program (`DramaStudio --selfcheck REPORT.txt`).
+
+Runs only on synthetic data inside a new temporary folder, which is deleted afterwards.
+Intended for the first Windows run: verifies the OS write lock, encrypted save/reopen,
+backup policy and Korean text round-trip on the real target OS. No network access."""
+import os, platform, sys, tempfile, traceback
+from pathlib import Path
+
+
+def run(report_path):
+    lines, ok = [], True
+    def check(name, fn):
+        nonlocal ok
+        try:
+            fn(); lines.append(f'PASS  {name}')
+        except Exception as e:
+            ok = False; lines.append(f'FAIL  {name}: {type(e).__name__}: {e}')
+            lines.append(''.join(traceback.format_exception(e)).replace('\n', '\n      '))
+    import core
+    from app_store import StudioCatalog, FolderPassword
+    from protection import BusyVault
+    lines.append(f'드라마 집필실 selfcheck · {platform.platform()} · Python {platform.python_version()} · frozen={getattr(sys, "frozen", False)}')
+    with tempfile.TemporaryDirectory(prefix='drama-selfcheck-') as t:
+        PW = 'synthetic-selfcheck-pw'
+        st = {}
+        def init():
+            FolderPassword.initialise(t, PW); assert FolderPassword.verify(t, PW) and not FolderPassword.verify(t, 'x')
+            st['r'] = StudioCatalog(t, PW); st['id'] = st['r'].create('가상 점검 작품', '숏드라마')
+        check('폴더 비밀번호 및 작품 생성', init)
+        def save_reopen():
+            r, id = st['r'], st['id']; w = r.open(id)
+            e = w.add_episode('가상 1회'); s = w.add_scene(e, 'S#1. 가상')
+            c = w.add_character('가상인물 가')
+            w.sync_scene(s, [{'id': None, 'kind': 'dialogue', 'body': '한글 대사 😀\n둘째 줄', 'speaker': c, 'label': ''}])
+            w.save(); w.close(); w = r.open(id)
+            assert w.blocks(s)[0][4] == '한글 대사 😀\n둘째 줄'; w.close()
+            assert all('한글 대사'.encode() not in p.read_bytes() for p in Path(t).iterdir() if p.is_file())
+        check('암호화 저장 및 다시 열기 (평문 미노출)', save_reopen)
+        def lock():
+            r, id = st['r'], st['id']
+            with r.write_guard(id):
+                other = StudioCatalog(t, PW)
+                try:
+                    with other.write_guard(id): raise AssertionError('second writer was not blocked')
+                except BusyVault:
+                    pass
+            with r.write_guard(id): pass  # released correctly
+        check('운영체제 저장 잠금 (두 번째 쓰기 차단 및 해제)', lock)
+        def backups():
+            r, id = st['r'], st['id']; w = r.open(id)
+            for i in range(5): w.rename(f'가상 {i}'); w.save()
+            w.close(); kinds = [d['kind'] for d in r.backup_details(id)]
+            assert kinds.count('auto') == 1, kinds
+        check('자동 백업 하루 1회 정책', backups)
+    lines.append('RESULT ' + ('PASS' if ok else 'FAIL'))
+    text = '\n'.join(lines) + '\n'
+    if report_path:
+        Path(report_path).write_text(text, encoding='utf-8')
+    try: print(text)
+    except Exception: pass
+    return 0 if ok else 1

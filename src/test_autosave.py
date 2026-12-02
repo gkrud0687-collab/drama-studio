@@ -3,7 +3,7 @@ from unittest.mock import patch
 from autosave import Autosave
 from recovery import RecoveryCatalog
 
-@unittest.skipUnless(os.name=='posix','validated prototype only')
+# v1.42: Windows lock implemented; these tests now also run on Windows (previously skipped).
 class AutosaveTests(unittest.TestCase):
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory(); self.r=RecoveryCatalog(self.tmp.name,'synthetic-password'); self.id=self.r.create('가상 작품','숏드라마'); self.w=self.r.open(self.id); self.t=0; self.a=Autosave(self.w,lambda:self.t)

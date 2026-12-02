@@ -1,0 +1,6 @@
+# Exact versions used for the v1.42 Linux verification (2026-12-02). Install only in a
+# dedicated development virtual environment. Check each package's licence before release.
+PySide6==6.10.3
+cryptography==50.0.1
+python-docx==1.2.0
+pyinstaller==6.22.3

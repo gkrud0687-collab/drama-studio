@@ -4,7 +4,7 @@ from recovery import RecoveryCatalog
 from autosave import Autosave
 from session import EditingSession
 
-@unittest.skipUnless(os.name == 'posix', 'validated prototype only')
+# v1.42: Windows lock implemented; these tests now also run on Windows (previously skipped).
 class SessionTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
