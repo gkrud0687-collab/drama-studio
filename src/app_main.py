@@ -1,0 +1,324 @@
+"""드라마 집필실 v1.42 application entry point (Qt Widgets, offline).
+
+Security notes:
+* core.enable_strict(): only the final storage layer, writes only under the OS lock.
+* No network modules are imported by the application (see test_v142_security).
+* Files are read/written only inside the user-chosen data folder, the bundled assets
+  folder, the per-device settings file, and export paths the user picks in a dialog.
+"""
+import os, sys
+from pathlib import Path
+import core
+core.enable_strict()
+from PySide6.QtCore import Qt, QTimer, QSize
+from PySide6.QtGui import QIcon, QFont, QKeySequence, QShortcut, QFontDatabase
+from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QHBoxLayout, QVBoxLayout, QFrame, QToolButton,
+                               QStackedWidget, QSplitter, QLabel, QStatusBar, QMessageBox, QFileDialog, QInputDialog,
+                               QLineEdit, QTabWidget, QListWidget, QTreeWidget, QTreeWidgetItem, QPlainTextEdit)
+from app_store import StudioCatalog, FolderPassword, cloud_folder_warning
+from autosave import Autosave
+from device_settings import DeviceSettings
+from ui_theme import palette, stylesheet, MENUS, icon_file, asset_path, APP_VERSION, STATUS
+from ui_pages import (HomePage, EditorPage, EpisodesPage, CharactersPage, BackupPage, ExportPage, SettingsPage,
+                      NotImplementedPage, NOT_IMPLEMENTED, label, panel)
+
+UI_FONTS = ['Pretendard', 'Malgun Gothic', '맑은 고딕', 'Noto Sans CJK KR', 'Noto Sans KR', 'Apple SD Gothic Neo']
+
+
+class MainWindow(QMainWindow):
+    def __init__(self, store, settings):
+        super().__init__()
+        self.store, self.settings = store, settings
+        self.work = None; self.autosave = None; self.zoom = 100; self._char_cache = {}
+        self.setWindowTitle(f'드라마 집필실 {APP_VERSION} — 가상 데이터 전용 개발 버전')
+        ic = asset_path('app_icon') or (Path(__file__).resolve().parent / 'assets' / 'app_icon' / 'app_icon_main.png')
+        if ic and Path(ic).exists(): self.setWindowIcon(QIcon(str(ic)))
+        self.resize(1600, 900)
+        root = QWidget(); self.setCentralWidget(root)
+        h = QHBoxLayout(root); h.setContentsMargins(12, 12, 12, 0); h.setSpacing(10)
+        # first sidebar: 13 common menus (12-6)
+        self.menu_panel = QFrame(); self.menu_panel.setObjectName('Panel'); mv = QVBoxLayout(self.menu_panel); mv.setContentsMargins(8, 10, 8, 10); mv.setSpacing(2)
+        self.collapse_btn = QToolButton(); self.collapse_btn.setObjectName('Menu'); self.collapse_btn.setText('≡  메뉴 접기'); self.collapse_btn.clicked.connect(self.toggle_collapse); mv.addWidget(self.collapse_btn)
+        self.menu_buttons = {}
+        for key, name, _ in MENUS:
+            b = QToolButton(); b.setObjectName('Menu'); b.setCheckable(True); b.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
+            b.setIconSize(QSize(22, 22)); b.setText('  ' + name); b.setToolTip(name); b.setSizePolicy(b.sizePolicy().horizontalPolicy().Expanding, b.sizePolicy().verticalPolicy())
+            b.clicked.connect(lambda _=False, k=key: self.go(k)); mv.addWidget(b); self.menu_buttons[key] = b
+        mv.addStretch()
+        self.work_label = label('작품 없음', 'Muted'); mv.addWidget(self.work_label)
+        h.addWidget(self.menu_panel)
+        # splitter: detail sidebar | centre | reference panel
+        self.split = QSplitter(Qt.Horizontal); h.addWidget(self.split, 1)
+        self.detail, dl = panel(); self.detail.setMinimumWidth(200)
+        dl.addWidget(label('회차 · 씬', 'Heading'))
+        self.scene_tree = QTreeWidget(); self.scene_tree.setHeaderHidden(True); self.scene_tree.itemClicked.connect(self._tree_clicked); dl.addWidget(self.scene_tree, 1)
+        self.split.addWidget(self.detail)
+        self.center_frame, cl = panel(); self.stack = QStackedWidget(); cl.addWidget(self.stack)
+        self.split.addWidget(self.center_frame)
+        self.reference, rl = panel(); self.reference.setMinimumWidth(240)
+        rl.addWidget(label('참고 · 상세 정보', 'Heading'))
+        self.ref_tabs = QTabWidget(); rl.addWidget(self.ref_tabs, 1)
+        self.ref_chars = QListWidget(); self.ref_scene = QLabel(); self.ref_scene.setWordWrap(True); self.ref_scene.setAlignment(Qt.AlignTop)
+        self.ref_lines = QListWidget()
+        self.ref_tabs.addTab(self.ref_chars, '등장인물'); self.ref_tabs.addTab(self.ref_scene, '씬 정보')
+        for t in ('설정', '메모', '호칭'):
+            l = QLabel(f'{t} 참고 자료는 아직 구현되지 않았습니다.'); l.setWordWrap(True); l.setAlignment(Qt.AlignTop); self.ref_tabs.addTab(l, t)
+        self.ref_tabs.addTab(self.ref_lines, '대사 기록')
+        self.split.addWidget(self.reference)
+        self.split.setSizes([260, 1000, 320]); self.split.setCollapsible(1, False)
+        # pages
+        self.home = HomePage(self); self.home.openWork.connect(self.open_work)
+        self.editor = EditorPage(self); self.episodes = EpisodesPage(self); self.characters = CharactersPage(self)
+        self.backup = BackupPage(self); self.export = ExportPage(self); self.settings_page = SettingsPage(self)
+        self.pages = {'home': self.home, 'write': self.editor, 'episodes': self.episodes, 'characters': self.characters,
+                      'backup': self.backup, 'export': self.export, 'settings': self.settings_page}
+        for key, name, _ in MENUS:
+            if key not in self.pages:
+                a, d = NOT_IMPLEMENTED[key]; self.pages[key] = NotImplementedPage(name, a, d, self.mode)
+            self.stack.addWidget(self.pages[key])
+        # status bar (12-7: 저장·동기화·글자 수·현재 씬·확대율)
+        sb = QStatusBar(); self.setStatusBar(sb)
+        self.st_save = QLabel('저장: -'); self.st_sync = QLabel('동기화: 꺼짐 · 통신 없음'); self.st_count = QLabel(''); self.st_scene = QLabel(''); self.st_zoom = QLabel('')
+        for w in (self.st_save, self.st_sync, self.st_count, self.st_scene, self.st_zoom): sb.addWidget(w)
+        self.toast_label = QLabel(''); sb.addPermanentWidget(self.toast_label)
+        # shortcuts (후보 — 12-6/12-7: 단축키 배정은 미확정)
+        QShortcut(QKeySequence('Ctrl+S'), self, activated=self.manual_save)
+        QShortcut(QKeySequence('F11'), self, activated=self.toggle_focus)
+        QShortcut(QKeySequence('Ctrl+['), self, activated=lambda: self.toggle_panel('detail'))
+        QShortcut(QKeySequence('Ctrl+]'), self, activated=lambda: self.toggle_panel('reference'))
+        self.timer = QTimer(self); self.timer.timeout.connect(self.tick); self.timer.start(250)
+        self.focus_mode = False
+        self.apply_theme(); self.apply_menu()
+        if settings.get('menu_collapsed'): self.toggle_collapse()
+        self.detail.setVisible(settings.get('show_detail')); self.reference.setVisible(settings.get('show_reference'))
+        last = settings.get('last_work')
+        if last and self._exists(last):
+            try: self.open_work(last, go_editor=False)
+            except Exception: pass
+        self.go(settings.get('last_menu') if settings.get('last_menu') in self.pages else 'home')
+
+    # ---------------------------------------------------------------- theme / menu
+    @property
+    def mode(self): return self.settings.get('mode')
+
+    def apply_theme(self):
+        p = palette(self.settings.get('theme'), self.settings.get('mode'))
+        QApplication.instance().setStyleSheet(stylesheet(p, self.settings.get('ui_font_px')))
+        for key, name, _ in MENUS:
+            f = icon_file({'home': 'home', 'write': 'write', 'episodes': 'episodes', 'characters': 'person', 'relations': 'network', 'names': 'book', 'planning': 'plan',
+                           'timeline': 'timeline', 'notes': 'note', 'records': 'chart', 'export': 'export', 'backup': 'sync', 'settings': 'settings'}[key], self.mode)
+            if f: self.menu_buttons[key].setIcon(QIcon(str(f)))
+        from PySide6.QtGui import QColor
+        self.editor.editor.muted = QColor(p['secondary']); self.editor.apply_icons(self.mode)
+
+    def apply_menu(self):
+        hidden = set(self.settings.get('menu_hidden'))
+        for k, b in self.menu_buttons.items(): b.setVisible(k not in hidden)
+
+    def toggle_collapse(self):
+        c = not getattr(self, '_collapsed', False); self._collapsed = c
+        for key, name, _ in MENUS:
+            b = self.menu_buttons[key]; b.setText('' if c else '  ' + name)
+            b.setToolButtonStyle(Qt.ToolButtonIconOnly if c else Qt.ToolButtonTextBesideIcon)
+        self.collapse_btn.setText('≡' if c else '≡  메뉴 접기'); self.work_label.setVisible(not c)
+        self.settings.set('menu_collapsed', c); self.settings.save()
+
+    def toggle_panel(self, which):
+        w = self.detail if which == 'detail' else self.reference
+        w.setVisible(not w.isVisible())
+        self.settings.set('show_detail' if which == 'detail' else 'show_reference', w.isVisible()); self.settings.save()
+
+    def toggle_focus(self):
+        """12-7 집중 집필 모드: 좌우 패널 및 메뉴 숨김, 자동완성 유지."""
+        self.focus_mode = not self.focus_mode
+        for w in (self.menu_panel, self.detail, self.reference): w.setVisible(not self.focus_mode)
+        if not self.focus_mode:
+            self.detail.setVisible(self.settings.get('show_detail')); self.reference.setVisible(self.settings.get('show_reference'))
+        self.editor.focus_btn.setText('집중 모드 종료' if self.focus_mode else '집중 모드')
+        if self.focus_mode: self.go('write')
+
+    def go(self, key):
+        if key not in self.pages: return
+        if key != 'write': self.editor_flush()
+        for k, b in self.menu_buttons.items(): b.setChecked(k == key)
+        page = self.pages[key]; self.stack.setCurrentWidget(page)
+        if hasattr(page, 'refresh'): page.refresh()
+        self.settings.set('last_menu', key); self.settings.save()
+
+    # ---------------------------------------------------------------- work handling
+    def _exists(self, id):
+        try: return self.store.path(id).is_file()
+        except Exception: return False
+
+    def open_work(self, id, go_editor=True):
+        if self.work and not self.close_work(): return
+        self.work = self.store.open(id); self.autosave = Autosave(self.work)
+        self._char_cache = {}
+        self.work_label.setText(self.work.info()['title'])
+        self.settings.set('last_work', id); self.settings.save()
+        self.refresh_tree(); self.editor.load_scene(None)
+        first = next((s['id'] for e in self.work.episodes() for s in self.work.scenes(e['id'])), None)
+        if first: self.editor.load_scene(first)
+        self.set_save_state('저장됨')
+        if go_editor: self.go('write' if first else 'episodes')
+
+    def reopen_work(self):
+        id = self.work.id; self.work.close(); self.work = None; self.autosave = None
+        self.open_work(id, go_editor=False); self.go(self.settings.get('last_menu'))
+
+    def close_work(self):
+        if not self.flush_all(ask=True): return False
+        if self.work: self.work.close()
+        self.work = None; self.autosave = None; return True
+
+    def with_work(self, id, fn):
+        if self.work and self.work.id == id: fn(self.work); return
+        w = self.store.open(id)
+        try: fn(w)
+        finally: w.close()
+
+    def char_name(self, sid):
+        if not self.work or not sid: return ''
+        if sid not in self._char_cache:
+            row = self.work.db.execute('SELECT name FROM character WHERE id=?', (sid,)).fetchone()
+            self._char_cache[sid] = row[0] if row else '(삭제된 인물)'
+        return self._char_cache[sid]
+
+    def changed(self):
+        self._char_cache = {}
+        if self.autosave: self.autosave.changed(); self.set_save_state('수정됨 · 자동 저장 대기')
+        self.refresh_tree(); self.refresh_reference(); self.editor.editor.viewport().update()
+
+    def editor_flush(self):
+        return self.editor.flush() if self.work else True
+
+    def flush_all(self, ask=False):
+        if not self.work: return True
+        if not self.editor_flush():
+            if ask: QMessageBox.warning(self, '입력 반영 대기', '한글 입력이 아직 조합 중입니다. 입력을 마친 뒤 다시 시도해 주세요.')
+            return False
+        try:
+            self.autosave.flush(); self.set_save_state('저장됨'); return True
+        except Exception:
+            self.set_save_state('저장 실패 · 수정 내용은 화면에 유지됨', error=True)
+            if ask:
+                return QMessageBox.question(self, '저장 실패', '저장하지 못했습니다. 저장하지 않고 닫을까요?\n(마지막 정상 저장본은 보존되어 있습니다)',
+                                            QMessageBox.Discard | QMessageBox.Cancel, QMessageBox.Cancel) == QMessageBox.Discard
+            return False
+
+    def manual_save(self):
+        if self.flush_all(): self.toast('저장 완료')
+
+    def tick(self):
+        if not self.autosave: return
+        try:
+            if self.autosave.tick(): self.set_save_state('자동 저장 완료')
+        except Exception:
+            self.set_save_state('자동 저장 실패 · Ctrl+S로 다시 시도하세요', error=True)
+
+    # ---------------------------------------------------------------- tree / reference / status
+    def refresh_tree(self):
+        self.scene_tree.clear()
+        if not self.work: return
+        for e in self.work.episodes():
+            ei = QTreeWidgetItem([e['title']]); ei.setData(0, Qt.UserRole, None); self.scene_tree.addTopLevelItem(ei)
+            for s in self.work.scenes(e['id']):
+                si = QTreeWidgetItem([s['heading']]); si.setData(0, Qt.UserRole, s['id']); ei.addChild(si)
+                if s['id'] == self.editor.scene: self.scene_tree.setCurrentItem(si)
+            ei.setExpanded(True)
+
+    def _tree_clicked(self, it):
+        sid = it.data(0, Qt.UserRole)
+        if sid: self.open_scene(sid)
+
+    def open_scene(self, sid):
+        if self.editor.load_scene(sid): self.go('write'); self.refresh_tree()
+
+    def refresh_reference(self):
+        self.ref_chars.clear(); self.ref_lines.clear()
+        if not self.work: self.ref_scene.setText(''); return
+        for c in self.work.characters(): self.ref_chars.addItem(f"{c['name']} · {c['role']}")
+        sc = self.editor.scene
+        if sc:
+            m = self.work.scene_meta(sc)
+            self.ref_scene.setText('\n'.join(f'{k}: {m.get(v) or "-"}' for k, v in (('장소', 'place'), ('시간대', 'time'), ('내·외부', 'io'), ('요약', 'summary'))))
+            for b in self.work.blocks(sc):
+                if b[1] == 'dialogue': self.ref_lines.addItem(f'{b[3]}: {b[4][:40]}')
+
+    def set_save_state(self, text, error=False):
+        self.st_save.setText(('⚠ ' if error else '') + '저장: ' + text)
+        self.st_save.setStyleSheet(f"color: {STATUS['error']}; font-weight: 700;" if error else '')
+
+    def save_status_text(self):
+        return self.st_save.text() if self.work else '열린 작품 없음'
+
+    def update_status(self):
+        if not self.work or not self.editor.scene:
+            self.st_count.setText(''); self.st_scene.setText(''); return
+        text = self.editor.editor.toPlainText()
+        self.st_count.setText(f'글자 수 {len(text.replace(chr(0x2029), "").replace(chr(0x2028), ""))} (공백 제외 {sum(not c.isspace() for c in text)})')
+        self.st_scene.setText('현재 씬: ' + self.editor.title.text()); self.st_zoom.setText(f'확대 {self.zoom}%')
+
+    def toast(self, text):
+        self.toast_label.setText(text); QTimer.singleShot(4000, lambda: self.toast_label.setText(''))
+
+    def closeEvent(self, e):
+        if self.close_work(): self.timer.stop(); e.accept()
+        else: e.ignore()
+
+
+# ==================================================================== startup
+def choose_folder(settings, parent=None):
+    """Returns (folder, password) or None. Only the folder the user picks is used."""
+    folder = settings.get('data_folder')
+    while True:
+        if not folder or not Path(folder).is_dir():
+            QMessageBox.information(parent, '데이터 폴더 선택', '작품을 저장할 전용 폴더를 선택해 주세요.\n실제 창작 자료가 들어 있는 폴더가 아닌, 비어 있는 새 폴더를 권장합니다.')
+            folder = QFileDialog.getExistingDirectory(parent, '데이터 폴더 선택')
+            if not folder: return None
+        if cloud_folder_warning(folder):
+            if QMessageBox.warning(parent, '클라우드 동기화 폴더 경고', '선택한 폴더가 OneDrive/Dropbox 등 클라우드 동기화 폴더로 보입니다.\n이 경우 원고가 그 서비스로 전송될 수 있습니다. 로컬 폴더 사용을 권장합니다.\n그래도 이 폴더를 사용할까요?',
+                                   QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
+                folder = ''; continue
+        if FolderPassword.exists(folder):
+            pw, ok = QInputDialog.getText(parent, '비밀번호', '데이터 폴더 비밀번호', QLineEdit.Password)
+            if not ok: return None
+            if FolderPassword.verify(folder, pw):
+                settings.set('data_folder', folder); settings.save(); return folder, pw
+            QMessageBox.warning(parent, '비밀번호 불일치', '비밀번호가 맞지 않습니다.'); continue
+        try:
+            empty = not any(Path(folder).iterdir())
+        except OSError:
+            empty = False
+        if not empty:
+            QMessageBox.warning(parent, '폴더 선택', '이 폴더는 비어 있지 않습니다. 기존 파일 보호를 위해 비어 있는 새 폴더를 선택해 주세요.'); folder = ''; continue
+        QMessageBox.information(parent, '저장 암호화 (검증 전 후보 기능)', '새 데이터 폴더의 비밀번호를 정합니다.\n비밀번호를 잃어버리면 원고를 복구할 수 없습니다 (복구 기능 없음).\n이 암호화는 아직 최종 보안 검증을 받지 않은 후보 기능입니다.')
+        pw, ok = QInputDialog.getText(parent, '비밀번호 설정', '새 비밀번호 (8자 이상)', QLineEdit.Password)
+        if not ok: return None
+        pw2, ok = QInputDialog.getText(parent, '비밀번호 확인', '비밀번호 다시 입력', QLineEdit.Password)
+        if not ok: return None
+        if pw != pw2 or len(pw) < 8:
+            QMessageBox.warning(parent, '비밀번호', '두 입력이 다르거나 8자 미만입니다.'); continue
+        FolderPassword.initialise(folder, pw); settings.set('data_folder', folder); settings.save(); return folder, pw
+
+
+def make_app(argv=None):
+    app = QApplication.instance() or QApplication(argv or sys.argv)
+    fams = set(QFontDatabase.families())
+    for f in UI_FONTS:
+        if f in fams: app.setFont(QFont(f, 10)); break
+    return app
+
+
+def main():
+    app = make_app()
+    settings = DeviceSettings()
+    picked = choose_folder(settings)
+    if not picked: return 0
+    folder, pw = picked
+    w = MainWindow(StudioCatalog(folder, pw), settings); w.show()
+    return app.exec()
+
+
+if __name__ == '__main__':
+    sys.exit(main())

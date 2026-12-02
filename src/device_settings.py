@@ -1,0 +1,58 @@
+"""Per-device display settings (12-2, 12-6: 기기별 저장). Never synced, never contains
+manuscript text. Stored beside the portable program in `user_settings/device.json`
+(무설치 폴더형). For tests the folder can be overridden with DRAMA_STUDIO_SETTINGS_DIR."""
+import json, os, sys, tempfile
+from pathlib import Path
+
+DEFAULTS = {
+    'theme': 'butter_olive', 'mode': 'light', 'data_folder': '',
+    'menu_order': [], 'menu_hidden': [], 'menu_collapsed': False,
+    'show_detail': True, 'show_reference': True, 'last_menu': 'home',
+    'last_work': '', 'editor_font_pt': 13, 'editor_zoom': 100, 'ui_font_px': 14,
+}
+ALLOWED_TYPES = {k: type(v) for k, v in DEFAULTS.items()}
+
+
+def settings_dir():
+    env = os.environ.get('DRAMA_STUDIO_SETTINGS_DIR')
+    if env: return Path(env)
+    base = Path(sys.executable).resolve().parent if getattr(sys, 'frozen', False) else Path(__file__).resolve().parent
+    return base / 'user_settings'
+
+
+class DeviceSettings:
+    def __init__(self, folder=None):
+        self.folder = Path(folder) if folder else settings_dir()
+        self.path = self.folder / 'device.json'
+        self.values = dict(DEFAULTS)
+        self.load_error = False
+        try:
+            if self.path.is_file() and not self.path.is_symlink():
+                data = json.loads(self.path.read_text(encoding='utf-8'))
+                for k, v in data.items():
+                    if k in DEFAULTS and isinstance(v, ALLOWED_TYPES[k]): self.values[k] = v
+        except Exception:
+            # 12-15 (30): 저장 실패 시 정상 설정 보호 — broken file is left untouched, defaults used.
+            self.load_error = True
+
+    def get(self, k): return self.values[k]
+
+    def set(self, k, v):
+        if k not in DEFAULTS or not isinstance(v, ALLOWED_TYPES[k]): raise ValueError('invalid setting')
+        self.values[k] = v
+
+    def save(self):
+        try:
+            self.folder.mkdir(parents=True, exist_ok=True)
+            fd, tmp = tempfile.mkstemp(dir=self.folder, prefix='.device-')
+            with os.fdopen(fd, 'w', encoding='utf-8') as f:
+                json.dump(self.values, f, ensure_ascii=False, indent=1)
+            os.replace(tmp, self.path)
+            return True
+        except OSError:
+            return False  # read-only program folder: keep settings in memory only
+
+    def reset_display(self):
+        """12-15 (27,28): 설정 초기화는 창작 데이터와 무관. data_folder is kept."""
+        keep = self.values['data_folder']
+        self.values = dict(DEFAULTS); self.values['data_folder'] = keep
