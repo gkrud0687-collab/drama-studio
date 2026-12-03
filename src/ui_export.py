@@ -110,6 +110,15 @@ class ExportPage(QWidget):
     def _check_all(self, on):
         for i in range(self.tree.topLevelItemCount()): self.tree.topLevelItem(i).setCheckState(0, Qt.Checked if on else Qt.Unchecked)
 
+    def select_scenes(self, ids):
+        """주어진 씬만 체크 (편집기 '출력 미리보기'에서 사용)."""
+        self.tree.blockSignals(True)
+        for i in range(self.tree.topLevelItemCount()):
+            ei = self.tree.topLevelItem(i)
+            for j in range(ei.childCount()):
+                ch = ei.child(j); ch.setCheckState(0, Qt.Checked if ch.data(0, Qt.UserRole)[1] in ids else Qt.Unchecked)
+        self.tree.blockSignals(False); self.lay = None
+
     def selection(self):
         """(episodes, scenes) — 모두 선택이면 (None, None) = 작품 전체."""
         scenes, total = set(), 0

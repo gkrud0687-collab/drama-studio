@@ -75,6 +75,10 @@ class ScriptEditor(QTextEdit):
         self.document().contentsChanged.connect(self._changed)
         self.cursorPositionChanged.connect(self._cursor_moved)
         self.muted = QColor('#8A8778')
+        # 12-7 표시 설정 (기기별, 원고에는 저장하지 않음)
+        self.kind_tint = True; self.line_highlight = False; self.line_numbers = False; self.line_spacing = 100
+        self.tint = QColor(158, 173, 197, 28); self.hl = QColor(201, 186, 120, 45)
+        self.cursorPositionChanged.connect(self.refresh_extras); self.document().contentsChanged.connect(self.refresh_extras)
 
     # ---------- state ----------
     @property
@@ -95,7 +99,32 @@ class ScriptEditor(QTextEdit):
         f.setTopMargin(6)
         f.setLeftMargin({'dialogue': NAME_COL, 'parenthetical': NAME_COL + 24}.get(kind, 0))
         f.setAlignment(Qt.AlignRight if kind == 'transition' else Qt.AlignLeft)
+        if getattr(self, 'line_spacing', 100) != 100: f.setLineHeight(self.line_spacing, 1)   # 1 = 비율(ProportionalHeight)
         return f
+
+    def apply_display(self, kind_tint=None, line_highlight=None, line_numbers=None, line_spacing=None):
+        """화면 표시만 바꾼다. 줄 간격은 다음에 씬을 불러올 때 적용된다(원고 글자·서식 저장 없음)."""
+        if kind_tint is not None: self.kind_tint = kind_tint
+        if line_highlight is not None: self.line_highlight = line_highlight
+        if line_numbers is not None:
+            self.line_numbers = line_numbers; self.document().setDocumentMargin(44 if line_numbers else 24)
+        if line_spacing is not None: self.line_spacing = line_spacing
+        self.refresh_extras(); self.viewport().update()
+
+    def refresh_extras(self):
+        """대사·지문 구분 표시와 현재 줄 강조 — 화면 표시 전용(ExtraSelection), 문서·실행 취소 기록에 남지 않음."""
+        sels = []
+        if self.kind_tint:
+            b = self.document().begin()
+            while b.isValid():
+                if self.block_kind(b) in ('dialogue', 'parenthetical'):
+                    sel = QTextEdit.ExtraSelection(); sel.format.setBackground(self.tint); sel.format.setProperty(QTextFormat.FullWidthSelection, True)
+                    c = QTextCursor(b); sel.cursor = c; sels.append(sel)
+                b = b.next()
+        if self.line_highlight:
+            sel = QTextEdit.ExtraSelection(); sel.format.setBackground(self.hl); sel.format.setProperty(QTextFormat.FullWidthSelection, True)
+            c = self.textCursor(); c.clearSelection(); sel.cursor = c; sels.append(sel)
+        self.setExtraSelections(sels)
 
     # ---------- load / serialise ----------
     def set_rows(self, rows):
@@ -264,12 +293,15 @@ class ScriptEditor(QTextEdit):
         layout = self.document().documentLayout()
         off_x = self.horizontalScrollBar().value(); off_y = self.verticalScrollBar().value()
         margin = int(self.document().documentMargin())
-        b = self.document().begin()
+        b = self.document().begin(); n = 0
         while b.isValid():
-            kind = self.block_kind(b)
+            kind = self.block_kind(b); n += 1
             r = layout.blockBoundingRect(b).translated(-off_x, -off_y)
             if r.bottom() >= 0 and r.top() <= self.viewport().height():
                 top = int(r.top() + b.blockFormat().topMargin())
+                if self.line_numbers:      # 12-7 줄 번호 (블록 번호, 화면 표시 전용)
+                    p.save(); nf = QFont(self.font()); nf.setBold(False); p.setFont(nf); p.setPen(self.muted)
+                    p.drawText(QRect(2, top, margin - 8, fm.height()), Qt.AlignRight, str(n)); p.restore()
                 if kind == 'dialogue':
                     sid = b.blockFormat().property(P_SPEAKER)
                     name = self.name_of(sid) if sid else (b.blockFormat().property(P_LABEL) or '')

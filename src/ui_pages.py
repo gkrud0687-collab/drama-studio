@@ -684,10 +684,29 @@ class EditorPage(QWidget):
         col = QVBoxLayout(); head.addLayout(col, 1)
         self.title = label('씬을 선택하세요', 'Title'); col.addWidget(self.title)
         col.addWidget(label('전문 편집기 · 모든 보기는 같은 원고를 참조합니다', 'Muted'))
+        from ui_editorviews import VIEWS, SCOPES
+        self.view_mode = QComboBox(); [self.view_mode.addItem(n, k) for k, n in VIEWS]; self.view_mode.setToolTip('보기 전환 (원고는 그대로)')
+        self.scope_mode = QComboBox(); [self.scope_mode.addItem(n, k) for k, n in SCOPES]; self.scope_mode.setToolTip('문서형·씬 카드형에서 보여 줄 범위')
+        self.view_mode.setCurrentIndex(max(0, self.view_mode.findData(app.settings.get('editor_view'))))
+        self.scope_mode.setCurrentIndex(max(0, self.scope_mode.findData(app.settings.get('editor_scope'))))
+        self.view_mode.currentIndexChanged.connect(self.change_view); self.scope_mode.currentIndexChanged.connect(self.change_view)
+        vrow = QHBoxLayout(); vrow.setContentsMargins(0, 0, 0, 0); self._view_row = vrow
+        vrow.addWidget(label('보기', 'Muted')); vrow.addWidget(self.view_mode); vrow.addWidget(self.scope_mode)
+        pv = QPushButton('출력 미리보기'); pv.clicked.connect(self.output_preview); vrow.addWidget(pv)
+        from PySide6.QtWidgets import QMenu, QToolButton
+        ds = QToolButton(); ds.setText('보기 설정'); ds.setPopupMode(QToolButton.InstantPopup); dm = QMenu(ds); self.disp_actions = {}
+        for key, name in (('editor_kind_tint', '대사·지문 구분 표시'), ('editor_line_highlight', '현재 줄 강조'), ('editor_line_numbers', '줄 번호'), ('editor_toolbar', '도구 모음 펼치기')):
+            a = dm.addAction(name); a.setCheckable(True); a.setChecked(app.settings.get(key)); a.toggled.connect(lambda on, k=key: self.set_display(k, on)); self.disp_actions[key] = a
+        sm = dm.addMenu('줄 간격'); self.spacing_actions = {}
+        for v in (100, 130, 160, 200):
+            a = sm.addAction(f'{v}%'); a.setCheckable(True); a.setChecked(app.settings.get('editor_line_spacing') == v); a.triggered.connect(lambda _=False, v=v: self.set_display('editor_line_spacing', v)); self.spacing_actions[v] = a
+        ds.setMenu(dm); vrow.addWidget(ds); self.display_btn = ds
+        self.full_btn = QPushButton('전체 화면'); self.full_btn.setToolTip('창을 전체 화면으로 바꾸고 집중 모드로 집필 (다시 누르면 원래대로)'); self.full_btn.clicked.connect(self.toggle_fullscreen); vrow.addWidget(self.full_btn); vrow.addStretch(1)
         fr = QPushButton('찾기·바꾸기'); fr.setToolTip('Ctrl+F / Ctrl+H'); fr.clicked.connect(app.find_replace); head.addWidget(fr)
         vb = QPushButton('원고 버전'); vb.setToolTip('이름을 붙여 원고 상태를 저장하고 비교·씬 복원'); vb.clicked.connect(lambda: app.open_versions()); head.addWidget(vb)
         self.focus_btn = QPushButton('집중 모드'); self.focus_btn.setObjectName('Primary'); self.focus_btn.clicked.connect(app.toggle_focus); head.addWidget(self.focus_btn)
-        bar = QHBoxLayout(); lay.addLayout(bar)
+        lay.addLayout(self._view_row)
+        self.toolbar = QWidget(); bar = QHBoxLayout(self.toolbar); bar.setContentsMargins(0, 0, 0, 0); lay.addWidget(self.toolbar)
         self.kind = QComboBox(); self.kind.addItems([KIND_NAMES[k] for k in ('action', 'speaker', 'parenthetical', 'transition', 'other')])
         self.kind.setToolTip('블록 유형 (Ctrl+1 지문 · Ctrl+2 화자 · Ctrl+3 괄호 지문 · Ctrl+4 전환 · Ctrl+5 기타)')
         self.kind.activated.connect(lambda i: self.editor.set_kind(['action', 'speaker', 'parenthetical', 'transition', 'other'][i]))
@@ -709,7 +728,14 @@ class EditorPage(QWidget):
         self.editor.committed.connect(self.schedule_sync)
         self.editor.kindChanged.connect(self.kind_changed)
         self.editor.cursorPositionChanged.connect(self.app.update_status)
-        lay.addWidget(self.editor, 1)
+        from PySide6.QtWidgets import QStackedWidget
+        from ui_editorviews import DocView, SceneCards
+        self.doc_view = DocView(); self.cards_view = SceneCards()
+        for v in (self.doc_view, self.cards_view): v.openScene.connect(self.open_in_script)
+        self.views = QStackedWidget(); self.views.addWidget(self.editor); self.views.addWidget(self.doc_view); self.views.addWidget(self.cards_view)
+        lay.addWidget(self.views, 1)
+        self.toolbar.setVisible(app.settings.get('editor_toolbar'))
+        self.editor.apply_display(app.settings.get('editor_kind_tint'), app.settings.get('editor_line_highlight'), app.settings.get('editor_line_numbers'), app.settings.get('editor_line_spacing'))
         self.sync_timer = QTimer(self); self.sync_timer.setSingleShot(True); self.sync_timer.timeout.connect(self.sync_now)
         self.empty = EmptyState('empty_scenes', '씬이 없습니다', '회차·씬 화면에서 회차와 씬을 먼저 만들어 주세요.', app.mode)
         lay.addWidget(self.empty); self.empty.hide()
@@ -740,6 +766,64 @@ class EditorPage(QWidget):
     def zoom(self, d):
         self.app.zoom = max(50, min(300, self.app.zoom + 10 * d)); self.app.apply_editor_settings(); self.app.update_status()
 
+    # ------------------------------------------------------------ 12-7 보기 전환·표시 설정
+    def change_view(self, *_):
+        """보기를 바꿔도 원고는 그대로. 바꾸기 전에 편집 중인 내용을 먼저 반영한다."""
+        view = self.view_mode.currentData(); st = self.app.settings
+        if view != 'script' and not self.flush():
+            self.view_mode.blockSignals(True); self.view_mode.setCurrentIndex(0); self.view_mode.blockSignals(False); return
+        st.set('editor_view', view); st.set('editor_scope', self.scope_mode.currentData()); st.save()
+        self.scope_mode.setEnabled(view != 'script'); self.toolbar.setEnabled(view == 'script')
+        self.views.setCurrentIndex({'script': 0, 'doc': 1, 'cards': 2}[view]); self.refresh_view()
+
+    def refresh_view(self):
+        from ui_editorviews import scene_ids
+        view = self.view_mode.currentData(); w = self.app.work
+        if view == 'script' or not w: return
+        ids = scene_ids(w, self.scope_mode.currentData(), self.scene)
+        if view == 'doc':
+            from ui_theme import palette
+            p = palette(self.app.settings.get('theme'), self.app.mode)
+            self.doc_view.show_scenes(w, ids, {'heading_bg': p.get('primary_soft', p.get('surface', '#F2EBC8')), 'text': p.get('text', '#3C3B30'), 'muted': p.get('secondary', '#8A8778')})
+        else: self.cards_view.show_scenes(w, ids, self.scene)
+
+    def open_in_script(self, sid):
+        self.view_mode.setCurrentIndex(0); self.app.open_scene(sid)
+
+    def set_display(self, key, value):
+        st = self.app.settings; st.set(key, value); st.save()
+        if key == 'editor_toolbar': self.toolbar.setVisible(value); return
+        if key == 'editor_line_spacing':
+            for v, a in self.spacing_actions.items(): a.setChecked(v == value)
+        self.editor.apply_display(st.get('editor_kind_tint'), st.get('editor_line_highlight'), st.get('editor_line_numbers'), st.get('editor_line_spacing'))
+        if key == 'editor_line_spacing' and self.scene: self.reload_scene()
+
+    def reload_scene(self):
+        """줄 간격 같은 표시 설정을 다시 적용 (먼저 반영, 커서 위치 유지)."""
+        if not self.flush(): return
+        pos = self.editor.textCursor().position(); self.editor.set_rows(self.app.work.blocks(self.scene))
+        from PySide6.QtGui import QTextCursor
+        c = self.editor.textCursor(); c.setPosition(min(pos, self.editor.document().characterCount() - 1)); self.editor.setTextCursor(c)
+
+    def toggle_fullscreen(self):
+        """12-7 전체 화면 집필: 창 전체 화면 + 집중 모드(자동완성 유지)."""
+        win = self.app
+        if win.isFullScreen():
+            win.showNormal(); self.full_btn.setText('전체 화면')
+            if win.focus_mode: win.toggle_focus()
+        else:
+            if not win.focus_mode: win.toggle_focus()
+            win.showFullScreen(); self.full_btn.setText('전체 화면 종료')
+
+    def output_preview(self):
+        """12-7 출력 미리보기: 현재 회차(없으면 작품 전체)를 대본 출력 화면에서 미리 본다. 원고는 바뀌지 않는다."""
+        if not self.app.work or not self.flush(): return
+        from ui_editorviews import scene_ids
+        ids = set(scene_ids(self.app.work, 'episode', self.scene)) if self.scene else None
+        self.app.go('export'); ex = self.app.pages['export']; ex.tabs.setCurrentIndex(0)
+        if ids: ex.select_scenes(ids)
+        ex.preview()
+
     def load_scene(self, scene):
         if not self.flush(): return False
         self.scene = scene
@@ -749,6 +833,7 @@ class EditorPage(QWidget):
         heading = w.db.execute('SELECT heading FROM scene WHERE id=?', (scene,)).fetchone()[0]
         self.title.setText(heading); self.editor.set_rows(w.blocks(scene)); self.set_enabled(True)
         self.editor.setFocus(); self.app.refresh_reference(); self.app.update_status()
+        if self.view_mode.currentData() != 'script': self.refresh_view()
         return True
 
     def schedule_sync(self):
