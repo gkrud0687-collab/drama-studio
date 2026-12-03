@@ -57,19 +57,36 @@ class CardDelegate(QStyledItemDelegate):
         p.drawText(QRectF(r.left() + 14, r.top() + 8, r.width() - tw - 30, 22), Qt.AlignLeft | Qt.AlignVCenter,
                    fm.elidedText(f"{d['number']}. {d['title']}", Qt.ElideRight, int(r.width() - tw - 30)))
         y = r.top() + 34
+        img = d.get('image'); right = r.right()
+        if img:     # 12-11 (17): 등록한 참고 이미지만 표시 (숨긴 이미지·미등록이면 영역 없음)
+            from ui_charimages import source_pixmap, fitted
+            ir = QRectF(r.right() - 66, r.top() + 32, 58, 44)
+            p.drawPixmap(ir.toRect(), fitted(source_pixmap(img[1], 'scene:' + img[0]), 58, 44)); right = ir.left() - 4
         # colour tags (place / time / io) for scenes (14, 15)
         x = r.left() + 14; f.setBold(False); f.setPixelSize(11); p.setFont(f); fm = QFontMetrics(f)
         for t in d.get('tags', []):
             if not t: continue
             w = fm.horizontalAdvance(t) + 12
-            if x + w > r.right() - 8: break
+            if x + w > right - 8: break
             p.setPen(Qt.NoPen); p.setBrush(QColor(tag_color(t))); p.drawRoundedRect(QRectF(x, y, w, 18), 9, 9)
             p.setPen(QColor('#3C3B30')); p.drawText(QRectF(x, y, w, 18), Qt.AlignCenter, t); x += w + 4
         if d.get('tags'): y += 22
         p.setPen(QColor(pal['text']))
+        faces = d.get('faces') or []
+        bottom_gap = 34 if faces else (26 if d.get('memo') else 6)
         for line in d.get('lines', []):
-            if y + 16 > r.bottom() - (26 if d.get('memo') else 6): break
-            p.drawText(QRectF(r.left() + 14, y, r.width() - 22, 16), Qt.AlignLeft | Qt.AlignVCenter, fm.elidedText(line, Qt.ElideRight, int(r.width() - 22))); y += 17
+            if y + 16 > r.bottom() - bottom_gap: break
+            lw = (right if y < r.top() + 78 else r.right()) - r.left() - 22
+            p.drawText(QRectF(r.left() + 14, y, lw, 16), Qt.AlignLeft | Qt.AlignVCenter, fm.elidedText(line, Qt.ElideRight, int(lw))); y += 17
+        if faces:   # 12-11 (12)(13): 등장인물 대표 이미지. 예정 인물은 흐리게 + 점선 테두리
+            memo_w = min(150, r.width() * 0.6) + 10 if d.get('memo') else 0
+            x = r.left() + 14; fy = r.bottom() - 32
+            for cid, actual in faces:
+                if x + 22 > r.right() - 8 - memo_w: break
+                pm = self.page.app.char_icon(cid, QSize(22, 28)).pixmap(QSize(22, 28))
+                p.setOpacity(1.0 if actual else 0.45); p.drawPixmap(int(x), int(fy), pm); p.setOpacity(1.0)
+                if not actual: p.setPen(QPen(QColor(pal['text']), 1, Qt.DashLine)); p.setBrush(Qt.NoBrush); p.drawRect(QRectF(x, fy, 22, 28))
+                x += 25
         if d.get('memo'):   # 19: 포스트잇 메모
             m = QRectF(r.right() - min(150, r.width() * 0.6) - 6, r.bottom() - 26, min(150, r.width() * 0.6), 20)
             p.setPen(Qt.NoPen); p.setBrush(QColor('#F6E7A6')); p.drawRect(m)
@@ -175,6 +192,13 @@ class EpisodesPage(QWidget):
         self.f_target = QSpinBox(); self.f_target.setRange(0, 10_000_000); self.f_target.setSpecialValueText('미정'); f.addRow('목표 글자 수', self.f_target)
         self.f_planned = QListWidget(); self.f_planned.setMaximumHeight(120); f.addRow('예정 등장인물', self.f_planned)
         self.f_actual = QLabel(''); self.f_actual.setWordWrap(True); f.addRow('실제 등장(원고)', self.f_actual)
+        iw = QWidget(); il = QVBoxLayout(iw); il.setContentsMargins(0, 0, 0, 0)
+        self.f_imgs = QListWidget(); self.f_imgs.setViewMode(QListView.IconMode); self.f_imgs.setIconSize(QSize(72, 54)); self.f_imgs.setMaximumHeight(110)
+        self.f_imgs.setToolTip('체크를 끄면 카드에서 숨깁니다. 두 번 누르면 크게 봅니다.'); self.f_imgs.itemChanged.connect(self._img_hidden); self.f_imgs.itemDoubleClicked.connect(self._img_view)
+        il.addWidget(self.f_imgs); ir = QHBoxLayout(); il.addLayout(ir)
+        self.img_add = QPushButton('이미지 추가…'); self.img_add.clicked.connect(self.add_scene_image); ir.addWidget(self.img_add)
+        self.img_del = QPushButton('삭제'); self.img_del.clicked.connect(self.del_scene_image); ir.addWidget(self.img_del); ir.addStretch()
+        f.addRow('씬 참고 이미지', iw)
         self.f_sum = QPlainTextEdit(); self.f_sum.setPlaceholderText('직접 입력하는 요약'); self.f_sum.setFixedHeight(80); f.addRow('요약', self.f_sum)
         self.f_memo = QPlainTextEdit(); self.f_memo.setPlaceholderText('포스트잇 메모'); self.f_memo.setFixedHeight(60); f.addRow('메모', self.f_memo)
         self.f_stats = QLabel(''); self.f_stats.setObjectName('Muted'); self.f_stats.setWordWrap(True); f.addRow(self.f_stats)
@@ -242,6 +266,7 @@ class EpisodesPage(QWidget):
         match = set(w.search_sections(q, status=stf)) if filtering else None
         nums, warn = w.numbering(self.episode); num = {i: n for i, n, *_ in nums}
         colors = w.status_colors(); names = {c['id']: c['name'] for c in w.characters(include_deleted=True)}
+        alive = {c['id'] for c in w.characters()}; covers = w.scene_cover_map()
         cur = getattr(self.app.editor, 'scene', None)
         shown = 0
         for s in w.scenes(self.episode):
@@ -251,7 +276,9 @@ class EpisodesPage(QWidget):
             people = ', '.join(actual) + (f" (예정: {', '.join(planned)})" if planned else '')
             d = {'number': num[s['id']], 'title': s['heading'], 'status': st, 'color': colors.get(st, '#C9C5BB'), 'current': s['id'] == cur,
                  'tags': [m.get('place', ''), m.get('time', ''), m.get('io', ''), m.get('special', '')],
-                 'lines': [f"{ss['chars']:,}자 · 대사 {ss['dialogues']}", people or '등장인물 없음', m.get('summary', '')], 'memo': m.get('memo', '')}
+                 'lines': [f"{ss['chars']:,}자 · 대사 {ss['dialogues']}", people or '등장인물 없음', m.get('summary', '')], 'memo': m.get('memo', ''),
+                 'image': covers.get(s['id']),
+                 'faces': [(c, True) for c in ss['actual'] if c in alive] + [(c, False) for c in m.get('planned', []) if c not in ss['actual'] and c in alive]}
             it = QListWidgetItem(); it.setData(Qt.UserRole, s['id']); it.setData(DATA, d); it.setToolTip(s['heading']); self.sc_cards.addItem(it)
             li = QListWidgetItem(f"{num[s['id']]}. {s['heading']}   [{st}]  {ss['chars']:,}자"); li.setData(Qt.UserRole, s['id']); self.sc_list.addItem(li)
             r = self.sc_table.rowCount(); self.sc_table.insertRow(r)
@@ -279,7 +306,8 @@ class EpisodesPage(QWidget):
         self._loading = True
         try:
             scene = kind == 'scene'
-            for wd in (self.f_place, self.f_io, self.f_time, self.f_date, self.f_special, self.f_planned): wd.setEnabled(scene)
+            for wd in (self.f_place, self.f_io, self.f_time, self.f_date, self.f_special, self.f_planned, self.f_imgs, self.img_add, self.img_del): wd.setEnabled(scene)
+            self.fill_scene_images(id if scene else None)
             self.f_target.setEnabled(not scene)
             self.f_status.clear(); self.f_status.addItems(SCENE_STATES if scene else EP_STATES)
             if scene:
@@ -309,6 +337,40 @@ class EpisodesPage(QWidget):
             self.f_sum.setPlainText(m.get('summary', '')); self.f_memo.setPlainText(m.get('memo', ''))
         finally:
             self._loading = False
+
+    # ------------------------------------------------------------------ 씬 참고 이미지 (17)
+    def fill_scene_images(self, scene):
+        from ui_charimages import source_pixmap, fitted
+        from PySide6.QtGui import QIcon
+        self.f_imgs.blockSignals(True); self.f_imgs.clear()
+        if scene and self.app.work:
+            for x in self.app.work.scene_images(scene, with_png=True):
+                it = QListWidgetItem(QIcon(fitted(source_pixmap(x['png'], 'scene:' + x['sha256']), 72, 54)), x['title'] or '이미지')
+                it.setData(Qt.UserRole, x['id']); it.setFlags(it.flags() | Qt.ItemIsUserCheckable); it.setCheckState(Qt.Unchecked if x['hidden'] else Qt.Checked)
+                self.f_imgs.addItem(it)
+        self.f_imgs.blockSignals(False)
+
+    def add_scene_image(self):
+        from ui_charimages import pick_image, REF_LONG_SIDE
+        kind, id = self.sel; w = self.app.work
+        if kind != 'scene' or not w: return
+        data = pick_image(self, REF_LONG_SIDE)
+        if not data: return
+        try: w.add_scene_image(id, data)
+        except ValueError: QMessageBox.warning(self, '씬 참고 이미지', '한 씬에 10장, 한 작품에 400장까지 등록할 수 있습니다.'); return
+        self.app.changed(); self.fill_scene_images(id); self.fill_scenes()
+
+    def del_scene_image(self):
+        it = self.f_imgs.currentItem(); kind, id = self.sel
+        if not it or kind != 'scene' or not _confirm(self, '씬 참고 이미지 삭제', '이 이미지를 작품에서 지웁니다. 원본 파일은 그대로입니다.'): return
+        self.app.work.delete_scene_image(it.data(Qt.UserRole), confirmed=True); self.app.changed(); self.fill_scene_images(id); self.fill_scenes()
+
+    def _img_hidden(self, it):
+        self.app.work.set_scene_image(it.data(Qt.UserRole), hidden=it.checkState() != Qt.Checked); self.app.changed(); self.fill_scenes()
+
+    def _img_view(self, it):
+        from ui_charimages import ImageViewer
+        ImageViewer(self.app.work.scene_image_png(it.data(Qt.UserRole)), it.text(), self).exec()
 
     def apply(self):
         kind, id = self.sel; w = self.app.work
