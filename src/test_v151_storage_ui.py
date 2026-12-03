@@ -54,7 +54,7 @@ class StorageUi(unittest.TestCase):
             mw = app_main.MainWindow(r, settings); mw.resize(1600, 1000); mw.show(); app.processEvents()
             mw.open_work(a, go_editor=False); mw.go('backup'); app.processEvents(); pg = mw.backup
             self.assertEqual(pg.tabs.currentIndex(), 0, 'C안 안전 관리 기본')
-            self.assertIn('꺼짐', pg.cards['sync'].text()); self.assertIn('1개', pg.cards['trash'].text()); self.assertIn(str(data), pg.cards['folder'].text())
+            self.assertIn('꺼짐', pg.cards['sync'].text()); self.assertIn('1개', pg.cards['trash'].text()); self.assertEqual(Path(pg.cards['folder'].text()).resolve(), data.resolve(), 'Windows 짧은 이름(8.3)도 같은 폴더')
             self.assertTrue(pg.advice.text())
             mw.grab().save(os.path.join(out, 'backup_dashboard.png'))
             # manual backup -> detail table with tag, verify, restore
