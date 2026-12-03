@@ -43,11 +43,11 @@ def _mix(a, b, r):
     return '#' + ''.join(f'{round(x * (1 - r) + y * r):02X}' for x, y in zip(a, b))
 
 
-def stylesheet(p, ui_font_px=14):
-    border = _mix(p['surface'], p['text'], 0.16)
-    muted = _mix(p['surface'], p['text'], 0.55)
-    hover = _mix(p['surface'], p['primary'], 0.35)
-    sel_text = '#3C3B30'  # 버터 옐로 위 글자는 어두운 색으로 고정 (다크 모드 포함)
+def stylesheet(p, ui_font_px=14, strong=False):
+    import contrast                                   # strong: 12-1 '글자 대비 높이기' (기본 꺼짐, 승인 기본색은 그대로)
+    d = contrast.derived(p, strong)
+    border, muted, hover = d['border'], d['muted'], d['hover']
+    sel_text = d['sel_text']  # 버터 옐로 위 글자는 어두운 색으로 고정 (다크 모드 포함)
     return f"""
     QWidget {{ background: {p['bg']}; color: {p['text']}; font-size: {ui_font_px}px; }}
     QFrame#Panel, QWidget#Panel {{ background: {p['surface']}; border: 1px solid {border}; border-radius: 8px; }}
@@ -55,14 +55,14 @@ def stylesheet(p, ui_font_px=14):
     QLabel#Title {{ font-size: 26px; font-weight: 700; }}
     QLabel#Heading {{ font-size: 20px; font-weight: 700; }}
     QLabel#Muted {{ color: {muted}; font-size: 12px; }}
-    QLabel#Badge {{ background: {p['secondary']}; color: {sel_text}; border-radius: 7px; padding: 2px 8px; font-size: 12px; }}
+    QLabel#Badge {{ background: {p['secondary']}; color: {d['badge_text']}; border-radius: 7px; padding: 2px 8px; font-size: 12px; }}
     QToolButton#Menu {{ background: transparent; border: none; border-radius: 7px; padding: 8px 10px; text-align: left; }}
     QToolButton#Menu:hover {{ background: {hover}; }}
     QToolButton#Menu:checked {{ background: {p['primary']}; color: {sel_text}; font-weight: 700; }}
     QPushButton {{ background: {p['surface']}; border: 1px solid {border}; border-radius: 7px; padding: 7px 14px; }}
     QPushButton:hover {{ background: {hover}; }}
     QPushButton#Primary {{ background: {p['primary']}; color: {sel_text}; border: none; font-weight: 700; }}
-    QPushButton#Danger {{ color: {STATUS['error']}; }}
+    QPushButton#Danger {{ color: {d['danger']}; }}
     QPushButton:disabled {{ color: {muted}; }}
     QLineEdit, QPlainTextEdit, QTextEdit, QComboBox, QSpinBox, QListWidget, QTreeWidget, QTableWidget {{
         background: {p['surface']}; border: 1px solid {border}; border-radius: 7px; padding: 5px; selection-background-color: {p['primary']}; selection-color: {sel_text}; }}

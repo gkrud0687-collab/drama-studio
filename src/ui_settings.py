@@ -14,7 +14,7 @@ from notify import SOUND_CATEGORIES, SOUND_DEFAULTS, DURATIONS
 CATS = ('일반 설정', '화면 및 테마', '화면 배치', '대본 편집기', '단축키', '인물 및 관계도', '집필 목표 및 통계', '알림', '저장 및 백업',
         '기기 및 동기화', '보안 및 개인정보', '내보내기', '프로그램 정보')
 KEYS = {  # 분류별 초기화 대상 (기기 화면 설정만)
-    '일반 설정': ('open_last_work', 'last_menu', 'open_target', 'work_open_target', 'window_geom'), '화면 및 테마': ('theme', 'mode', 'ui_font_px'),
+    '일반 설정': ('open_last_work', 'last_menu', 'open_target', 'work_open_target', 'window_geom'), '화면 및 테마': ('theme', 'mode', 'ui_font_px', 'theme_strong'),
     '화면 배치': ('menu_hidden', 'menu_order', 'menu_collapsed', 'show_detail', 'show_reference', 'home_hidden', 'board_hide_empty', 'board_show_progress', 'board_sort', 'board_hidden_states', 'home_view', 'home_size', 'home_fields', 'shelf_fields', 'home_recent_count', 'home_recent_hidden', 'recent_opened'),
     '대본 편집기': ('editor_font_pt', 'editor_zoom', 'autocomplete', 'editor_view', 'editor_scope', 'editor_kind_tint', 'editor_line_highlight', 'editor_line_numbers', 'editor_line_spacing', 'editor_toolbar'), '단축키': ('shortcuts',), '인물 및 관계도': ('char_thumb_size', 'char_image_ratio', 'char_archived_autocomplete', 'char_required', 'char_view', 'char_tab', 'char_recent', 'char_last', 'char_display', 'char_group', 'char_search_scope', 'char_search_exact', 'char_sort', 'char_sort_desc', 'char_group_collapsed', 'role_colors', 'char_table_cols'),
     '집필 목표 및 통계': ('records_unit', 'records_stamp', 'records_range', 'records_hidden', 'records_order', 'records_view'),
@@ -86,7 +86,12 @@ class SettingsPage(QWidget):
             row('색상 테마', self.theme); row('화면 모드', self.mode, '라이트 다크'); row('UI 글자 크기', self.font, '글꼴 크기')
             for wdg in (self.theme, self.mode): wdg.currentIndexChanged.connect(self.apply_theme)
             self.font.valueChanged.connect(self.apply_theme)
+            self.strong = row('글자 대비', QCheckBox('글자 대비 높이기'), '고대비 명도 대비 가독성')
+            self.strong.setChecked(bool(s.get('theme_strong'))); self.strong.toggled.connect(self.apply_theme)
+            b = QPushButton('색 대비 점검…'); b.clicked.connect(self.contrast_report); l.addWidget(b); words += ['색 대비 점검', '명도 대비']
             note('바꾸면 바로 반영됩니다. 테마는 이 기기에만 저장되며 작품 데이터는 바뀌지 않습니다.')
+            note('글자 대비 높이기: 작은 안내 글자·삭제 단추·테두리·태그 글자만 진하게 합니다.')
+            note('승인된 기본 색 5가지(배경·패널·메인·서브·글자)는 바뀌지 않습니다.')
         elif c == '화면 배치':
             l.addWidget(label('메뉴 표시와 순서 (숨김은 데이터 삭제가 아닙니다)', 'Heading')); words += ['메뉴 표시 숨김', '메뉴 순서']
             from app_menu import menu_order
@@ -210,8 +215,13 @@ class SettingsPage(QWidget):
         self.s.set(k, v); self.save()
 
     def apply_theme(self, *_):
-        self.s.set('theme', self.theme.currentData()); self.s.set('mode', self.mode.currentData()); self.s.set('ui_font_px', self.font.value()); self.save()
-        self.app.apply_theme()
+        self.s.set('theme', self.theme.currentData()); self.s.set('mode', self.mode.currentData()); self.s.set('ui_font_px', self.font.value())
+        if hasattr(self, 'strong'): self.s.set('theme_strong', self.strong.isChecked())
+        self.save(); self.app.apply_theme()
+
+    def contrast_report(self):
+        from ui_contrast import ContrastDialog
+        self._contrast = ContrastDialog(self, self.s.get('theme'), self.s.get('mode'), bool(self.s.get('theme_strong'))); self._contrast.exec()
 
     def _menu_keys(self):
         return [self.menu_list.item(i).data(Qt.UserRole) for i in range(self.menu_list.count())]

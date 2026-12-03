@@ -162,7 +162,7 @@ class MainWindow(QMainWindow):
 
     def apply_theme(self):
         p = palette(self.settings.get('theme'), self.settings.get('mode'))
-        QApplication.instance().setStyleSheet(stylesheet(p, self.settings.get('ui_font_px')))
+        QApplication.instance().setStyleSheet(stylesheet(p, self.settings.get('ui_font_px'), bool(self.settings.get('theme_strong'))))
         for key, name, _ in MENUS:
             f = icon_file({'home': 'home', 'write': 'write', 'episodes': 'episodes', 'characters': 'person', 'relations': 'network', 'names': 'book', 'planning': 'plan',
                            'timeline': 'timeline', 'notes': 'note', 'records': 'chart', 'export': 'export', 'backup': 'sync', 'settings': 'settings'}[key], self.mode)
