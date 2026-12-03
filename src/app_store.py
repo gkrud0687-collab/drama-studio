@@ -4,6 +4,7 @@
 * All writes run inside RecoveryCatalog.write_guard (OS lock).
 * No network, no AI, no file access outside the user-chosen data folder.
 """
+import dialogue_types
 import hashlib, json, os, unicodedata
 from pathlib import Path
 from contextlib import closing
@@ -181,7 +182,8 @@ class StudioProject(SpeechMixin, CharExtrasMixin, CharImagesMixin, VersionsMixin
     def sync_scene(self, scene, rows):
         """Make the stored blocks of `scene` equal `rows` (editor = view, DB = canonical).
 
-        rows: list of dict(id|None, kind, body, speaker|None, label). Existing IDs are
+        rows: list of dict(id|None, kind, body, speaker|None, label, dtype?). dtype(대사 유형)이
+        없으면 기존 값을 그대로 둔다. Existing IDs are
         kept; rows without a usable ID get a new one. Blocks no longer present are removed
         from this scene only. Everything happens in one savepoint (all-or-nothing).
         Returns the list of IDs in order."""
@@ -192,6 +194,7 @@ class StudioProject(SpeechMixin, CharExtrasMixin, CharImagesMixin, VersionsMixin
             if r.get('kind') not in KINDS or not isinstance(r.get('body'), str) or not isinstance(r.get('label', ''), str): raise ValueError('invalid row')
             sp = r.get('speaker')
             if r['kind'] != 'dialogue' and (sp or r.get('label')): raise ValueError('non-dialogue speaker')
+            if 'dtype' in r and (not dialogue_types.valid(r['dtype']) or (r['dtype'] and r['kind'] != 'dialogue')): raise ValueError('invalid dialogue type')
             if sp is not None:
                 checked_id(sp)
                 if not self.db.execute('SELECT 1 FROM character WHERE id=?', (sp,)).fetchone(): raise ValueError('invalid speaker')
@@ -202,11 +205,13 @@ class StudioProject(SpeechMixin, CharExtrasMixin, CharImagesMixin, VersionsMixin
                 base_kind = 'dialogue' if r['kind'] == 'dialogue' else 'action'
                 if bid in current and bid not in seen:
                     self.db.execute('UPDATE block SET kind=?,speaker=?,body=?,position=? WHERE id=?', (base_kind, r.get('speaker'), r['body'], pos, bid))
-                    self.db.execute('INSERT INTO block_extra(id,kind,label,style) VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET kind=excluded.kind,label=excluded.label', (bid, r['kind'], r.get('label', ''), ''))
+                    self.db.execute('INSERT INTO block_extra(id,kind,label,style) VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET kind=excluded.kind,label=excluded.label', (bid, r['kind'], r.get('label', ''), r.get('dtype', '')))
+                    if 'dtype' in r: self.db.execute('UPDATE block_extra SET style=? WHERE id=?', (r['dtype'], bid))
+                    elif r['kind'] != 'dialogue': self.db.execute("UPDATE block_extra SET style='' WHERE id=?", (bid,))      # 대사가 아니게 되면 유형도 비움
                 else:
                     bid = uid()
                     self.db.execute('INSERT INTO block VALUES(?,?,?,?,?,?)', (bid, scene, base_kind, r.get('speaker'), r['body'], pos))
-                    self.db.execute('INSERT INTO block_extra VALUES(?,?,?,?)', (bid, r['kind'], r.get('label', ''), ''))
+                    self.db.execute('INSERT INTO block_extra VALUES(?,?,?,?)', (bid, r['kind'], r.get('label', ''), r.get('dtype', '')))
                 seen.add(bid); ids.append(bid)
             for gone in current - seen:
                 self.db.execute('DELETE FROM block_extra WHERE id=?', (gone,))

@@ -9,6 +9,7 @@
 * 대사 보관: 대표 대사·대체 대사를 작가가 직접 적거나 원고 대사를 골라 보관(원문 연결 선택). 보관을 지워도 원고는 그대로.
   대체 대사로 원고를 바꾸는 것은 미리보기 → 승인 → 실행이며, 바꾼 기록으로 실행 취소할 수 있다.
 """
+import dialogue_types
 import json, re
 from datetime import date, datetime, timezone
 from core import uid, checked_id
@@ -282,13 +283,18 @@ class SpeechMixin:
         return [(live[x['src']], live[x['dst']], x['term'], self.scope_text(x), x['note']) for x in self.addresses() if x['src'] in live and x['dst'] in live]
 
     # ------------------------------------------------------------ dialogue list & line archive (3-6)
-    def dialogues(self, cid, query=''):
-        """기존 대사 읽기·검색(작가가 입력한 글자 그대로 찾기만 함)."""
+    def dialogues(self, cid, query='', episode=None, dtype=None):
+        """기존 대사 읽기·검색·필터(작가가 입력한 글자 그대로 찾기만 함). episode: 회차 ID, dtype: 대사 유형 키('' = 일반)."""
         _t(query, 200)
-        rows = self.db.execute('SELECT b.id,b.body,sc.id,sc.heading,e.title FROM block b JOIN scene sc ON sc.id=b.scene_id JOIN episode e ON e.id=sc.episode_id '
-                               'WHERE b.speaker=? ORDER BY e.position,sc.position,b.position', (cid,)).fetchall()
-        q = query.strip()
-        return [{'block': i, 'body': body, 'scene': s, 'heading': h, 'episode': et} for i, body, s, h, et in rows if not q or q in body]
+        if dtype is not None and not dialogue_types.valid(dtype): raise ValueError('invalid dialogue type')
+        rows = self.db.execute('SELECT b.id,b.body,sc.id,sc.heading,e.title,e.id,COALESCE(x.style,\'\') FROM block b JOIN scene sc ON sc.id=b.scene_id JOIN episode e ON e.id=sc.episode_id '
+                               'LEFT JOIN block_extra x ON x.id=b.id WHERE b.speaker=? ORDER BY e.position,sc.position,b.position', (cid,)).fetchall()
+        q = query.strip(); out = []
+        for i, body, s, h, et, eid, st in rows:
+            dt = dialogue_types.clean(st)
+            if (q and q not in body) or (episode and eid != episode) or (dtype is not None and dt != dtype): continue
+            out.append({'block': i, 'body': body, 'scene': s, 'heading': h, 'episode': et, 'episode_id': eid, 'dtype': dt})
+        return out
 
     def block_context(self, block, around=2):
         row = self.db.execute('SELECT scene_id,position FROM block WHERE id=?', (block,)).fetchone()

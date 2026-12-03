@@ -353,6 +353,11 @@ class EditorPage(QWidget):
         self.kind.setToolTip('블록 유형 (Ctrl+1 지문 · Ctrl+2 화자 · Ctrl+3 괄호 지문 · Ctrl+4 전환 · Ctrl+5 기타)')
         self.kind.activated.connect(lambda i: self.editor.set_kind(['action', 'speaker', 'parenthetical', 'transition', 'other'][i]))
         bar.addWidget(self.kind)
+        import dialogue_types
+        self.dtype = QComboBox(); [self.dtype.addItem(n, k) for k, n in dialogue_types.DTYPES]
+        self.dtype.setToolTip('대사 유형 (대사 줄에서만, 작가가 직접 지정 · 원고 글자는 바뀌지 않음)'); self.dtype.setAccessibleName('대사 유형')
+        self.dtype.activated.connect(lambda i: self.editor.set_dtype(self.dtype.itemData(i)))
+        bar.addWidget(self.dtype)
         self.tool_buttons = []
         for name, tip, fn in (('undo', '실행 취소', lambda: self.editor.undo()), ('redo', '다시 실행', lambda: self.editor.redo()),
                               ('zoom_in', '확대', lambda: self.zoom(1)), ('zoom_out', '축소', lambda: self.zoom(-1))):
@@ -390,6 +395,7 @@ class EditorPage(QWidget):
         idx = ['action', 'speaker', 'parenthetical', 'transition', 'other']
         k = 'speaker' if kind == 'dialogue' else kind
         if k in idx: self.kind.setCurrentIndex(idx.index(k))
+        self.dtype.setEnabled(kind == 'dialogue'); self.dtype.setCurrentIndex(max(0, self.dtype.findData(self.editor.dtype())))
         self.app.update_status()
 
     def zoom(self, d):

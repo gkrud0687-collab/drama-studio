@@ -6,6 +6,7 @@ Security notes:
 * Files are read/written only inside the user-chosen data folder, the bundled assets
   folder, the per-device settings file, and export paths the user picks in a dialog.
 """
+import dialogue_types
 import os, sys
 from pathlib import Path
 import core
@@ -358,7 +359,7 @@ class MainWindow(QMainWindow):
             m = self.work.scene_meta(sc)
             self.ref_scene.setText('\n'.join(f'{k}: {m.get(v) or "-"}' for k, v in (('장소', 'place'), ('시간대', 'time'), ('내·외부', 'io'), ('요약', 'summary'))))
             for b in self.work.blocks(sc):
-                if b[1] == 'dialogue': self.ref_lines.addItem(f'{self.char_name(b[2]) if b[2] else b[3]}: {b[4][:40]}')
+                if b[1] == 'dialogue': self.ref_lines.addItem(f'{self.char_name(b[2]) if b[2] else b[3]}{dialogue_types.mark(b[5])}: {b[4][:40]}')
             try: self._fill_ref_extras(sc)
             except Exception: pass       # 참고 패널 오류가 집필을 막지 않게
 

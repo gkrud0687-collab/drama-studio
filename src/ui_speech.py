@@ -6,6 +6,7 @@ from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushB
                                QSplitter, QTextBrowser)
 from PySide6.QtGui import QBrush, QColor
 from speech import SCOPES, SCOPE_NAMES, LINE_KINDS
+import dialogue_types
 
 
 def wl(text, muted=False):
@@ -265,6 +266,9 @@ class LinesTab(QWidget):
         super().__init__(); self.page = page; self.last_swap = None; v = QVBoxLayout(self)
         r = QHBoxLayout(); v.addLayout(r)
         self.q = QLineEdit(); self.q.setPlaceholderText('이 인물의 대사에서 찾기'); self.q.setClearButtonEnabled(True); self.q.textChanged.connect(self.fill_dialogues); r.addWidget(self.q, 1)
+        self.ep = QComboBox(); self.ep.setToolTip('회차로 거르기'); self.ep.activated.connect(self.fill_dialogues); r.addWidget(self.ep)
+        self.dt = QComboBox(); self.dt.addItem('모든 유형', None); [self.dt.addItem(n, k) for k, n in dialogue_types.DTYPES]
+        self.dt.setToolTip('작가가 지정한 대사 유형으로 거르기'); self.dt.activated.connect(self.fill_dialogues); r.addWidget(self.dt)
         self.count = QLabel(''); r.addWidget(self.count)
         sp = QSplitter(Qt.Vertical); v.addWidget(sp, 1)
         self.list = QListWidget(); self.list.currentItemChanged.connect(self.show_context); self.list.itemDoubleClicked.connect(lambda _: self.go()); sp.addWidget(self.list)
@@ -290,14 +294,19 @@ class LinesTab(QWidget):
     def _w(self): return self.page.app.work
 
     def fill(self):
+        w = self._w(); keep = self.ep.currentData()
+        self.ep.blockSignals(True); self.ep.clear(); self.ep.addItem('모든 회차', None)
+        if w:
+            for e in w.episodes(): self.ep.addItem(e['title'], e['id'])
+        self.ep.setCurrentIndex(max(0, self.ep.findData(keep)) if keep else 0); self.ep.blockSignals(False)
         self.fill_dialogues(); self.fill_kept()
 
     def fill_dialogues(self, *_):
         w = self._w(); cid = self.page.cid; self.list.clear(); self.ctx.clear()
         if not (w and cid): self.count.setText(''); return
-        rows = w.dialogues(cid, self.q.text()[:200])
+        rows = w.dialogues(cid, self.q.text()[:200], self.ep.currentData(), self.dt.currentData())
         for d in rows:
-            it = QListWidgetItem(f"{d['episode']} · {d['heading']}   {d['body'][:60]}"); it.setData(Qt.UserRole, (d['block'], d['scene'])); self.list.addItem(it)
+            it = QListWidgetItem(f"{d['episode']} · {d['heading']}{dialogue_types.mark(d['dtype'])}   {d['body'][:60]}"); it.setData(Qt.UserRole, (d['block'], d['scene'])); self.list.addItem(it)
         self.count.setText(f'대사 {len(rows)}개')
 
     def fill_kept(self):

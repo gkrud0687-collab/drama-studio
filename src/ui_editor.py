@@ -13,10 +13,12 @@ from PySide6.QtCore import Qt, Signal, QTimer, QRect, QSize
 from PySide6.QtGui import (QTextBlockFormat, QTextFormat, QTextCursor, QPainter, QFont,
                            QColor, QFontMetrics, QTextBlockUserData, QIcon, QPixmap)
 from PySide6.QtWidgets import QTextEdit, QListWidget, QListWidgetItem, QAbstractItemView
+import dialogue_types
 
 P_KIND = QTextFormat.UserProperty + 1
 P_SPEAKER = QTextFormat.UserProperty + 2
 P_LABEL = QTextFormat.UserProperty + 3
+P_DTYPE = QTextFormat.UserProperty + 4      # 대사 유형(작가 지정, dialogue_types 키)
 KIND_NAMES = {'action': '지문', 'dialogue': '대사', 'parenthetical': '괄호 지문', 'transition': '전환', 'other': '기타', 'speaker': '화자 입력'}
 NAME_COL = 150
 SOFT_BREAK = ' '
@@ -84,9 +86,10 @@ class ScriptEditor(QTextEdit):
         k = b.blockFormat().property(P_KIND)
         return k if k in KIND_NAMES else 'action'
 
-    def _fmt(self, kind, speaker=None, label=''):
+    def _fmt(self, kind, speaker=None, label='', dtype=''):
         f = QTextBlockFormat()
         f.setProperty(P_KIND, kind)
+        f.setProperty(P_DTYPE, dtype if kind == 'dialogue' else '')
         f.setProperty(P_SPEAKER, speaker or '')
         f.setProperty(P_LABEL, label or '')
         f.setTopMargin(6)
@@ -102,9 +105,9 @@ class ScriptEditor(QTextEdit):
         try:
             self.clear()
             cur = QTextCursor(doc)
-            for i, (bid, kind, speaker, label, body, _style) in enumerate(rows):
+            for i, (bid, kind, speaker, label, body, style) in enumerate(rows):
                 stored_label = '' if speaker else label
-                fmt = self._fmt(kind if kind in KIND_NAMES else 'other', speaker, stored_label)
+                fmt = self._fmt(kind if kind in KIND_NAMES else 'other', speaker, stored_label, dialogue_types.clean(style))
                 if i == 0: cur.setBlockFormat(fmt)
                 else: cur.insertBlock(fmt)
                 cur.insertText(body.replace('\n', SOFT_BREAK))
@@ -127,13 +130,13 @@ class ScriptEditor(QTextEdit):
             bid = data.id if isinstance(data, _Id) else None
             if kind == 'speaker':
                 if text.strip():  # unconfirmed name is kept as an unregistered speaker label
-                    out.append({'id': bid, 'kind': 'dialogue', 'body': '', 'speaker': None, 'label': text}); blocks.append(b)
+                    out.append({'id': bid, 'kind': 'dialogue', 'body': '', 'speaker': None, 'label': text, 'dtype': ''}); blocks.append(b)
             else:
                 sp = b.blockFormat().property(P_SPEAKER) or None
                 lab = b.blockFormat().property(P_LABEL) or ''
                 if kind != 'dialogue': sp, lab = None, ''
                 elif not sp and not lab.strip(): lab = '(화자 미지정)'
-                out.append({'id': bid, 'kind': kind, 'body': text, 'speaker': sp, 'label': lab}); blocks.append(b)
+                out.append({'id': bid, 'kind': kind, 'body': text, 'speaker': sp, 'label': lab, 'dtype': self.dtype(b) if kind == 'dialogue' else ''}); blocks.append(b)
             b = b.next()
         self._last_blocks = blocks
         return out
@@ -149,9 +152,20 @@ class ScriptEditor(QTextEdit):
         old = cur.block().blockFormat()
         sp = old.property(P_SPEAKER) if kind == 'dialogue' else ''
         lab = old.property(P_LABEL) if kind == 'dialogue' else ''
-        cur.setBlockFormat(self._fmt(kind, sp, lab)); cur.endEditBlock()
+        cur.setBlockFormat(self._fmt(kind, sp, lab, (old.property(P_DTYPE) or '') if kind == 'dialogue' else '')); cur.endEditBlock()
         self.kindChanged.emit(kind); self._update_popup(); self.viewport().update()
         return True
+
+    def dtype(self, block=None):
+        b = block if block is not None else self.textCursor().block()
+        return dialogue_types.clean(b.blockFormat().property(P_DTYPE) or '') if self.block_kind(b) == 'dialogue' else ''
+
+    def set_dtype(self, key):
+        """대사 유형 수동 지정(04-2). 대사 블록에서만, 글자는 바꾸지 않음. 실행 취소 한 단계."""
+        if self.composing or self.block_kind() != 'dialogue' or not dialogue_types.valid(key): return False
+        cur = self.textCursor(); cur.beginEditBlock()
+        f = cur.block().blockFormat(); f.setProperty(P_DTYPE, key); cur.setBlockFormat(f); cur.endEditBlock()
+        self.viewport().update(); self._changed(); return True
 
     def confirm_candidate(self, cand):
         """화자 확정 + 서식 + ID 연결 = one undo step (13-3)."""
@@ -260,7 +274,19 @@ class ScriptEditor(QTextEdit):
                     sid = b.blockFormat().property(P_SPEAKER)
                     name = self.name_of(sid) if sid else (b.blockFormat().property(P_LABEL) or '')
                     p.setPen(self.palette().text().color())
-                    p.drawText(QRect(margin, top, NAME_COL - 16, fm.height()), Qt.AlignLeft, fm.elidedText(name, Qt.ElideRight, NAME_COL - 16))
+                    mk = dialogue_types.mark(b.blockFormat().property(P_DTYPE) or '').strip()
+                    room = NAME_COL - 16
+                    if mk:      # 유형 표시는 이름 뒤에 작게·흐리게 (원고 글자 아님). 자리가 모자라면 이름을 줄임
+                        sf = QFont(self.font()); sf.setBold(False)
+                        if sf.pixelSize() > 0: sf.setPixelSize(max(9, int(sf.pixelSize() * 0.85)))
+                        elif sf.pointSizeF() > 0: sf.setPointSizeF(max(7.0, sf.pointSizeF() * 0.85))
+                        p.save(); p.setFont(sf); sfm = p.fontMetrics()
+                        mw = min(sfm.horizontalAdvance(mk) + 2, room // 2); shown = fm.elidedText(name, Qt.ElideRight, room - mw - 4)
+                        p.restore(); p.drawText(QRect(margin, top, room, fm.height()), Qt.AlignLeft, shown)
+                        p.save(); p.setFont(sf); p.setPen(self.muted)
+                        p.drawText(QRect(margin + fm.horizontalAdvance(shown) + 4, top, mw, fm.height()), Qt.AlignLeft | Qt.AlignVCenter, sfm.elidedText(mk, Qt.ElideRight, mw)); p.restore()
+                    else:
+                        p.drawText(QRect(margin, top, room, fm.height()), Qt.AlignLeft, fm.elidedText(name, Qt.ElideRight, room))
                 elif kind == 'speaker' and not b.text() and not (self.composing and b == self.textCursor().block()):
                     p.setPen(self.muted)
                     p.drawText(QRect(margin, top, 600, fm.height()), Qt.AlignLeft, '화자 이름 입력 · Enter 확정 · 빈 줄 Enter = 지문')

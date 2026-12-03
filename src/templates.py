@@ -4,6 +4,7 @@
 * 출력 양식을 바꿔도 원고는 바뀌지 않는다. 양식은 출력할 때만 쓰인다.
 * 양식 파일(.dstemplate)은 JSON 글자 파일이며 허용 항목·범위만 받아들인다 (경로·실행 코드·외부 주소 없음).
 """
+import dialogue_types
 import copy, json, re
 from io import BytesIO
 from core import uid
@@ -199,7 +200,8 @@ class TemplatesMixin:
             elif ei > 0 and t['episode_page_break']: items.append(('pagebreak', '', '', False))
             for si, (sid, n, h) in enumerate(sc):
                 items.append(('heading', heading_text(t, n, h), '', si > 0 and t['scene_page_break']))
-                for _id, kind, _sp, label, body, _st in self.blocks(sid):
+                for _id, kind, _sp, label, body, st in self.blocks(sid):
+                    if kind == 'dialogue': label += dialogue_types.mark(st)      # 작가가 지정한 대사 유형만 (원고 글자는 그대로)
                     items.append((kind if kind in BLOCK_KINDS else 'other', body, label, False))
                 for _ in range(int(t['scene_gap'])): items.append(('gap', '', '', False))
         return items
