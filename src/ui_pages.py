@@ -458,9 +458,20 @@ class CharactersPage(QWidget):
         self.ratio = QComboBox(); [self.ratio.addItem(n, k) for k, n in RATIO_NAMES.items()]; self.ratio.setCurrentIndex(max(0, self.ratio.findData(app.settings.get('char_image_ratio'))))
         vrow.addWidget(QLabel('크기')); vrow.addWidget(self.thumb); vrow.addWidget(QLabel('비율')); vrow.addWidget(self.ratio)
         self.thumb.currentIndexChanged.connect(self._view_changed); self.ratio.currentIndexChanged.connect(self._view_changed)
+        from ui_charlist import DISPLAYS, GROUPINGS, CharTable
+        drow = QHBoxLayout(); left.addLayout(drow)
+        self.display = QComboBox(); [self.display.addItem(n, k) for k, n in DISPLAYS]; self.display.setCurrentIndex(max(0, self.display.findData(app.settings.get('char_display'))))
+        self.group = QComboBox(); [self.group.addItem(n, k) for k, n in GROUPINGS]; self.group.setCurrentIndex(max(0, self.group.findData(app.settings.get('char_group'))))
+        drow.addWidget(QLabel('표시')); drow.addWidget(self.display, 1); drow.addWidget(QLabel('묶기')); drow.addWidget(self.group, 1)
+        self.display.currentIndexChanged.connect(self._display_changed); self.group.currentIndexChanged.connect(self._display_changed)
         self.list = QListWidget(); self.list.setSelectionMode(QAbstractItemView.ExtendedSelection); self.list.currentItemChanged.connect(self.select)
         self.list.itemSelectionChanged.connect(self._sel_count); self.list.setContextMenuPolicy(Qt.CustomContextMenu); self.list.customContextMenuRequested.connect(self.context_menu)
-        left.addWidget(self.list, 1)
+        self.list.itemClicked.connect(self._header_clicked)
+        self.table = CharTable(self); self.table.itemSelectionChanged.connect(self._table_sel); self.table.doubleClicked.connect(lambda _: self.open_detail())
+        self.table.customContextMenuRequested.connect(self.context_menu)
+        from PySide6.QtWidgets import QStackedWidget
+        self.list_stack = QStackedWidget(); self.list_stack.addWidget(self.list); self.list_stack.addWidget(self.table)
+        left.addWidget(self.list_stack, 1)
         self.count = label('', 'Muted'); left.addWidget(self.count)
         row = QHBoxLayout(); left.addLayout(row)
         from PySide6.QtWidgets import QMenu, QToolButton
@@ -475,6 +486,7 @@ class CharactersPage(QWidget):
         b = QToolButton(); b.setText('도구'); b.setPopupMode(QToolButton.InstantPopup); m = QMenu(b)
         m.addAction('선택 인물을 템플릿으로 저장…', self.save_template); m.addAction('템플릿 지우기…', self.delete_template); m.addSeparator()
         m.addAction('개별 백업 파일로 저장…', self.export_backup); m.addAction('개별 백업 불러오기…', self.import_backup); m.addSeparator()
+        m.addAction('역할 색…', self.edit_role_colors); self.cols_menu = m.addMenu('표형 열 고르기'); self.cols_menu.aboutToShow.connect(self._fill_cols_menu); m.addSeparator()
         self.arch_ac = m.addAction('보관함 인물도 화자 자동완성에 포함'); self.arch_ac.setCheckable(True); self.arch_ac.setChecked(app.settings.get('char_archived_autocomplete'))
         self.arch_ac.toggled.connect(self._arch_ac)
         b.setMenu(m); row2.addWidget(b); self.tools_btn = b; row2.addStretch()
@@ -525,7 +537,7 @@ class CharactersPage(QWidget):
         for key, fn in (('Ctrl+N', self.add), ('Ctrl+D', self.dup), ('F2', self.rename_focus), ('F5', self.refresh)):
             QShortcut(QKeySequence(key), self, activated=fn, context=Qt.WidgetWithChildrenShortcut)
         for key, fn in (('Delete', self.trash), ('Return', self.open_detail), ('Enter', self.open_detail), ('Escape', self.clear_filter)):
-            QShortcut(QKeySequence(key), self.list, activated=fn, context=Qt.WidgetShortcut)
+            QShortcut(QKeySequence(key), self.list, activated=fn, context=Qt.WidgetShortcut); QShortcut(QKeySequence(key), self.table, activated=fn, context=Qt.WidgetShortcut)
         self.show_photo()
 
     # ---------------------------------------------------------- helpers
@@ -561,7 +573,7 @@ class CharactersPage(QWidget):
         s = self.app.settings; s.set('char_archived_autocomplete', bool(v)); s.save()
 
     def _sel_count(self):
-        n = len(self.list.selectedItems()); total = self.list.count()
+        n = len(self.list.selectedItems()); total = getattr(self, '_total', self.list.count())
         self.count.setText(f'인물 {total}명' + (f' · {n}명 선택 (우클릭: 한꺼번에 바꾸기)' if n > 1 else ''))
 
     def _remember(self, cid):
@@ -646,20 +658,109 @@ class CharactersPage(QWidget):
                 key = (recent.index(c['id']),) if view == 'recent' else (not f.get('pinned'), not f.get('favorite'), c['name'], c['id'])
                 rows.append((key, c, f))
             rows.sort(key=lambda r: r[0])
-            for _k, c, f in rows:
-                tags = [t for t, on in (('고정', f.get('pinned')), ('즐겨찾기', f.get('favorite')), ('임시', f.get('temporary')), ('보관함', f.get('archived'))) if on]
-                it = QListWidgetItem(QIcon(char_pixmap(imgs.get(c['id'], (None, None))[1], size, ratio, imgs.get(c['id'], (None, None))[0])),
-                                     f"{c['name']}   ·  {c['role']}" + (f"   [{' · '.join(tags)}]" if tags else ''))
-                it.setData(Qt.UserRole, c['id'])
-                self.list.addItem(it)
-                if c['id'] == self.cid: self.list.setCurrentItem(it)
+            self._fill_items(w, rows, flags, imgs, size, ratio, grouped=view != 'recent' and not trash)
         self.list.blockSignals(False)
         cur = self.list.currentItem()
         if cur is None and self.cid: self.cid = None
         self._sel_count(); self.select(cur, remember=False)
 
+    # ---------------------------------------------------------- 3-4·12-8 보기 방식
+    def _fill_items(self, w, rows, flags, imgs, size, ratio, grouped):
+        from ui_charimages import char_pixmap
+        from ui_charlist import role_color, with_role_bar, swatch as swatch_pm
+        from PySide6.QtGui import QColor
+        self._total = len(rows)
+        from characters import ROLES
+        mode = self.display.currentData(); card = mode == 'card'; st = self.app.settings
+        self.list.setViewMode(QListWidget.IconMode if card else QListWidget.ListMode)
+        self.list.setFlow(QListWidget.LeftToRight if card else QListWidget.TopToBottom); self.list.setWrapping(card)
+        self.list.setResizeMode(QListWidget.Adjust); self.list.setMovement(QListWidget.Static); self.list.setWordWrap(card); self.list.setSpacing(4 if card else 0)
+        profiles = {c['id']: w.profile(c['id']) for _k, c, _f in rows}
+        def icon(cid, role):
+            im = imgs.get(cid, (None, None)); return QIcon(with_role_bar(char_pixmap(im[1], size, ratio, im[0]), role_color(st, role)))
+        def item(c, f):
+            tags = [t for t, on in (('고정', f.get('pinned')), ('즐겨찾기', f.get('favorite')), ('임시', f.get('temporary')), ('보관함', f.get('archived'))) if on]
+            p = profiles[c['id']]
+            if card:
+                extra = ' · '.join(x for x in (p.get('A:나이', ''), p.get('C:직업', '')) if x)
+                text = '\n'.join(x for x in (c['name'], p.get('A:표시명', ''), c['role'] + (f' · {extra}' if extra else ''), ('[' + ' · '.join(tags) + ']') if tags else '') if x)
+            else:
+                text = f"{c['name']}   ·  {c['role']}" + (f"   [{' · '.join(tags)}]" if tags else '')
+            it = QListWidgetItem(icon(c['id'], c['role']), text); it.setData(Qt.UserRole, c['id'])
+            if card:
+                it.setTextAlignment(Qt.AlignHCenter | Qt.AlignTop); fm = self.list.fontMetrics()
+                it.setSizeHint(QSize(max(size.width() + 24, 132), size.height() + fm.height() * text.count('\n') + fm.height() + 18))
+            return it
+        groups = []
+        if grouped and self.group.currentData() == 'role':
+            by = {}
+            for r in rows: by.setdefault('임시' if r[2].get('temporary') else r[1]['role'], []).append(r)
+            groups = [(g, by[g]) for g in list(ROLES) + ['임시'] if g in by]          # 빈 묶음 숨김, 임시 분리
+        else:
+            groups = [(None, rows)]
+        collapsed = set(st.get('char_group_collapsed'))
+        for g, rs in groups:
+            if g is not None:
+                h = QListWidgetItem(f"{'▸' if g in collapsed else '▾'}  {g}  ({len(rs)})"); h.setFlags(Qt.ItemIsEnabled); h.setData(Qt.UserRole + 1, g)
+                f = h.font(); f.setBold(True); h.setFont(f)
+                if card:      # 카드형: 제목 줄은 한 줄 전체, 아이콘 없이 역할 색 글자
+                    h.setForeground(role_color(st, g).darker(160) if g in ROLES else QColor('#5E5B50')); h.setTextAlignment(Qt.AlignLeft | Qt.AlignVCenter)
+                    h.setSizeHint(QSize(max(200, self.list.viewport().width() - 16), self.list.fontMetrics().height() + 10))
+                else: h.setIcon(QIcon(swatch_pm(role_color(st, g) if g in ROLES else QColor('#8A8778'))))
+                self.list.addItem(h)
+                if g in collapsed: continue
+            for _k, c, f in rs:
+                it = item(c, f); self.list.addItem(it)
+                if c['id'] == self.cid: self.list.setCurrentItem(it)
+        self.list_stack.setCurrentWidget(self.table if mode == 'table' else self.list)
+        if mode == 'table':
+            usage = w.char_usage()
+            self.table.fill([(c['id'], c['name'], c['role'], profiles[c['id']], f) for _k, c, f in rows], usage, lambda cid: self.app.char_icon(cid))
+            if self.cid: self.table.select_ids({self.cid})
+
+    def _display_changed(self, *_):
+        s = self.app.settings; s.set('char_display', self.display.currentData()); s.set('char_group', self.group.currentData()); s.save(); self.refresh()
+
+    def _header_clicked(self, it):
+        g = it.data(Qt.UserRole + 1) if it else None
+        if not g: return
+        s = self.app.settings; col = list(s.get('char_group_collapsed'))
+        col = [x for x in col if x != g] if g in col else col + [g]
+        s.set('char_group_collapsed', col); s.save(); self.refresh()
+
+    def _table_sel(self):
+        ids = self.table.ids()
+        if not ids: return
+        r = self.table.currentRow(); cur = self.table.item(r, 0).data(Qt.UserRole) if r >= 0 and self.table.item(r, 0) else ids[0]
+        if cur not in ids: cur = ids[0]
+        items = {self.list.item(i).data(Qt.UserRole): self.list.item(i) for i in range(self.list.count()) if self.list.item(i).data(Qt.UserRole)}
+        if cur in items: self.list.setCurrentItem(items[cur])
+        self.list.blockSignals(True)
+        for cid, it in items.items(): it.setSelected(cid in ids)
+        self.list.blockSignals(False); self._sel_count()
+
+    def edit_role_colors(self):
+        from ui_charlist import RoleColorDialog
+        d = RoleColorDialog(self.app.settings, self)
+        if d.exec() != QDialog.Accepted: return
+        self.app.settings.set('role_colors', d.values()); self.app.settings.save(); self.refresh()
+
+    def _fill_cols_menu(self):
+        from ui_charlist import TABLE_COLS
+        m = self.cols_menu; m.clear(); cur = self.table.columns()
+        for k, n in TABLE_COLS:
+            a = m.addAction(n); a.setCheckable(True); a.setChecked(k in cur); a.setEnabled(k != 'name')
+            a.toggled.connect(lambda on, k=k: self.set_table_col(k, on))
+
+    def set_table_col(self, k, on):
+        from ui_charlist import TABLE_COLS
+        cur = self.table.columns(); cur = [x for x in cur if x != k] + ([k] if on else [])
+        order = [x for x, _ in TABLE_COLS]; cur = sorted(set(cur) | {'name'}, key=order.index)
+        self.app.settings.set('char_table_cols', cur); self.app.settings.save(); self.refresh()
+
     def select(self, it, _prev=None, remember=True):
         w = self.app.work
+        if it is not None and it.data(Qt.UserRole) is None and it.data(Qt.UserRole + 1): return      # 묶음 제목 줄
         if not it or not w:
             self.cid = None; self.name.clear(); self.period = None; self.refresh_periods()
             for e in self.fields.values(): e.clear()

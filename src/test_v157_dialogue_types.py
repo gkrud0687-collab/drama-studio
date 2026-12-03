@@ -88,7 +88,7 @@ class EditorUi(unittest.TestCase):
                           {'kind': 'dialogue', 'body': '가상 나야.', 'speaker': b}])
         w.sync_scene(s2, [{'kind': 'dialogue', 'body': '가상 오늘의 소식입니다.', 'speaker': a}])
         w.save(); w.close()
-        st = DeviceSettings(); st.set('data_folder', d); st.set('last_work', wid)
+        st = DeviceSettings(); st.set('data_folder', d); st.set('char_display', 'list'); st.set('char_group', 'none'); st.set('last_work', wid)
         mw = app_main.MainWindow(r, st); mw.resize(1600, 1000); mw.show(); app.processEvents()
         try:
             mw.open_scene(s1); pe = mw.editor; ed = pe.editor

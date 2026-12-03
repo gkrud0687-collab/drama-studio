@@ -41,7 +41,7 @@ class CharactersUi(unittest.TestCase):
             m = w.add_rel_map('가상 관계도'); w.add_node(m, a); w.add_node(m, b); w.add_edge(m, a, b)
             w.update_profile(a, {'A:나이': '30', 'A:성별': '여', 'C:직업': '가상 작가'}); w.update_profile(b, {'A:나이': '30', 'A:성별': '남'})
             w.save(); w.close()
-            settings = DeviceSettings(); settings.set('data_folder', data); settings.set('last_work', wid)
+            settings = DeviceSettings(); settings.set('data_folder', data); settings.set('char_display', 'list'); settings.set('char_group', 'none'); settings.set('last_work', wid)
             mw = app_main.MainWindow(r, settings); mw.resize(1600, 1000); mw.show(); app.processEvents()
             mw.go('characters'); pg = mw.characters; app.processEvents()
             names = lambda: [pg.list.item(i).text().split('   ')[0] for i in range(pg.list.count())]

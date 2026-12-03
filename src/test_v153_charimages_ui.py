@@ -41,7 +41,7 @@ class CharImagesUi(unittest.TestCase):
             c1 = w.add_character('가상인물 가람'); c2 = w.add_character('가상인물 가온'); e = w.add_episode('1회'); s = w.add_scene(e, 'S#1')
             m = w.add_rel_map('가상 관계도'); w.add_node(m, c1, 0, 0, style='polaroid')
             w.save(); w.close()
-            settings = DeviceSettings(); settings.set('data_folder', data)
+            settings = DeviceSettings(); settings.set('data_folder', data); settings.set('char_display', 'list'); settings.set('char_group', 'none')
             mw = app_main.MainWindow(r, settings); mw.resize(1600, 1000); mw.show(); app.processEvents()
             mw.open_work(wid, go_editor=False); mw.go('characters'); app.processEvents(); pg = mw.characters
             pg.list.setCurrentRow(0); app.processEvents(); cid = pg.cid

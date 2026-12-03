@@ -445,7 +445,8 @@ class MainWindow(QMainWindow):
         self.apply_theme(); self.apply_menu(); self.apply_shortcuts(); self.apply_editor_settings()
         if bool(getattr(self, '_collapsed', False)) != s.get('menu_collapsed'): self.toggle_collapse()
         if not self.focus_mode: self.detail.setVisible(s.get('show_detail')); self.reference.setVisible(s.get('show_reference'))
-        for combo, key in ((self.characters.thumb, 'char_thumb_size'), (self.characters.ratio, 'char_image_ratio'), (self.records.unit, 'records_unit')):
+        for combo, key in ((self.characters.thumb, 'char_thumb_size'), (self.characters.ratio, 'char_image_ratio'), (self.records.unit, 'records_unit'),
+                           (self.characters.display, 'char_display'), (self.characters.group, 'char_group')):
             combo.blockSignals(True); combo.setCurrentIndex(max(0, combo.findData(s.get(key)))); combo.blockSignals(False)
         self.records.stamp.blockSignals(True); self.records.stamp.setChecked(s.get('records_stamp')); self.records.stamp.blockSignals(False)
         for w, v in ((self.characters.arch_ac, s.get('char_archived_autocomplete')),):

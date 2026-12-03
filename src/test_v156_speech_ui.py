@@ -37,7 +37,7 @@ class SpeechUi(unittest.TestCase):
             w.update_scene(s2, meta={'story_date': '2026-07-01'})
             w.update_profile(a, {'A:생일': '1996-06-01', 'C:직업': '가상 작가'})
             w.save(); w.close()
-            settings = DeviceSettings(); settings.set('data_folder', data); settings.set('last_work', wid)
+            settings = DeviceSettings(); settings.set('data_folder', data); settings.set('char_display', 'list'); settings.set('char_group', 'none'); settings.set('last_work', wid)
             mw = app_main.MainWindow(r, settings); mw.resize(1600, 1000); mw.show(); app.processEvents()
             mw.go('characters'); pg = mw.characters; app.processEvents()
             pg.list.setCurrentRow(0); self.assertEqual(pg.cid, a)

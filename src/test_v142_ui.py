@@ -51,7 +51,7 @@ class UiFlow(unittest.TestCase):
          {'id':None,'kind':'parenthetical','body':'(고개를 들며)','speaker':None,'label':''},
          {'id':None,'kind':'dialogue','body':'그래, 천천히 정리하자.','speaker':b,'label':''}])
         w.save(); w.close()
-        settings=DeviceSettings(); settings.set('data_folder',data)
+        settings=DeviceSettings(); settings.set('data_folder',data); settings.set('char_display','list'); settings.set('char_group','none')   # v1.58: 기존 시험은 목록형·묶지 않음 기준
         mw=app_main.MainWindow(st,settings); mw.resize(1920,1080); mw.show(); app.processEvents()
         mw.open_work(id); app.processEvents()
         def shot(name):
