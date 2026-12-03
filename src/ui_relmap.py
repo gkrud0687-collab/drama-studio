@@ -56,7 +56,10 @@ class NodeItem(QGraphicsObject):
         def photo(rect, circle=False):
             if circle:
                 path = QPainterPath(); path.addEllipse(rect); p.save(); p.setClipPath(path)
-            p.drawPixmap(rect.toRect(), self.photo)
+            from ui_charimages import fitted
+            rr = rect.toRect(); key = (rr.width(), rr.height(), self.photo.cacheKey())
+            if getattr(self, '_fit_key', None) != key: self._fit_key, self._fit = key, fitted(self.photo, max(1, rr.width()), max(1, rr.height()))
+            p.drawPixmap(rr, self._fit)   # 12-9: 사진 비율 유지·가운데 맞춤
             if circle: p.restore()
         if st == 'polaroid':
             p.setPen(pen); p.setBrush(QBrush(QColor('#FFFFFF') if self.pal['mode'] == 'light' else surface.lighter(130)))
@@ -291,10 +294,13 @@ class RelationsPage(QWidget):
         if not w or not self.map_id: return
         m = next(x for x in w.rel_maps() if x['id'] == self.map_id)
         self.view.background = m['data'].get('background', 'dots'); self.view.viewport().update()
-        chars = {c['id']: c for c in w.characters(include_deleted=True)}
+        chars = {c['id']: c for c in w.characters(include_deleted=True)}; imgs = w.main_image_map()
         for n in w.nodes(self.map_id):
             c = chars.get(n['cid']); pr = w.profile(n['cid'])
             item = NodeItem(n['cid'], c['name'] + (' (삭제됨)' if c['deleted'] else ''), c['role'], pr['A:한 줄 소개'], n, self.view.pal)
+            if n['cid'] in imgs:
+                from ui_charimages import source_pixmap
+                item.photo = source_pixmap(imgs[n['cid']][1], imgs[n['cid']][0])
             item.setPos(n['x'], n['y']); item.moved.connect(self.node_moved); self.scene.addItem(item); self.nodes[n['cid']] = item
         for e in w.edges(self.map_id):
             if e['a'] in self.nodes and e['b'] in self.nodes:

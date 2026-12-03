@@ -72,7 +72,7 @@ def render_cover(info, png=None, size=QSize(240, 360)):
     p.end(); return img
 
 
-def import_cover_image(path):
+def import_cover_image(path, long_side=None):
     """사용자가 고른 파일 1개를 읽어 PNG로 다시 그린 사본을 돌려준다. 원본 파일은 바꾸지 않는다.
     다시 그리기 때문에 EXIF·위치 정보 같은 메타데이터는 사본에 남지 않는다."""
     reader = QImageReader(path); reader.setAutoTransform(True)
@@ -81,8 +81,9 @@ def import_cover_image(path):
     if not sz.isValid() or sz.width() > 12000 or sz.height() > 12000: raise ValueError('이미지 크기를 확인할 수 없거나 너무 큽니다.')
     img = reader.read()
     if img.isNull(): raise ValueError('이미지를 읽을 수 없습니다.')
-    if max(img.width(), img.height()) > STORE_LONG_SIDE:
-        img = img.scaled(STORE_LONG_SIDE, STORE_LONG_SIDE, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+    long_side = long_side or STORE_LONG_SIDE
+    if max(img.width(), img.height()) > long_side:
+        img = img.scaled(long_side, long_side, Qt.KeepAspectRatio, Qt.SmoothTransformation)
     # 픽셀만 새 이미지에 옮겨 그린다. convertToFormat/copy는 텍스트 메타데이터(EXIF 설명·위치 등)를 그대로 넘기므로 쓰지 않는다.
     clean = QImage(img.size(), QImage.Format_RGB32); clean.fill(QColor('#FFFFFF'))
     p = QPainter(clean); p.drawImage(0, 0, img); p.end(); img = clean

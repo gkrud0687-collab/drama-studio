@@ -44,7 +44,8 @@ class CompletionPopup(QListWidget):
             if c.get('homonym'):
                 extra += ' · 동명이인' + (f" · {c['note']}" if c.get('note') else ' · ID ' + c['id'][:6])
             it = QListWidgetItem(f"{c['name']}   {extra}")
-            if icon: it.setIcon(icon)
+            ic = icon(c) if callable(icon) else icon
+            if ic: it.setIcon(ic)
             it.setData(Qt.UserRole, c)
             self.addItem(it)
         if cands: self.setCurrentRow(0)

@@ -361,7 +361,7 @@ class EditorPage(QWidget):
         bar.addStretch()
         bar.addWidget(label('Enter: 다음 블록 · Shift+Enter: 줄바꿈 · 화자 줄에서 이름 입력 후 Enter', 'Muted', False))
         ph = asset_path('character_placeholder_neutral') or next(iter(sorted((ASSETS / 'character_placeholder').glob('*.png'))), None)
-        self.editor = ScriptEditor(candidates=self.candidates, name_of=self.name_of, candidate_icon=QIcon(str(ph)) if ph else None)
+        self.editor = ScriptEditor(candidates=self.candidates, name_of=self.name_of, candidate_icon=lambda c: self.app.char_icon(c['id']))   # 12-7 대표 이미지
         self.editor.committed.connect(self.schedule_sync)
         self.editor.kindChanged.connect(self.kind_changed)
         self.editor.cursorPositionChanged.connect(self.app.update_status)
@@ -436,7 +436,13 @@ class CharactersPage(QWidget):
         left = QVBoxLayout(); lay.addLayout(left, 1)
         left.addWidget(label('등장인물', 'Title'))
         self.search = QLineEdit(); self.search.setPlaceholderText('이름·초성 검색'); self.search.textChanged.connect(self.refresh); left.addWidget(self.search)
-        self.list = QListWidget(); self.list.setIconSize(QSize(36, 36)); self.list.currentItemChanged.connect(self.select); left.addWidget(self.list, 1)
+        from ui_charimages import RATIO_NAMES, THUMB_NAMES
+        vrow = QHBoxLayout(); left.addLayout(vrow)
+        self.thumb = QComboBox(); [self.thumb.addItem(n, k) for k, n in THUMB_NAMES.items()]; self.thumb.setCurrentIndex(max(0, self.thumb.findData(app.settings.get('char_thumb_size'))))
+        self.ratio = QComboBox(); [self.ratio.addItem(n, k) for k, n in RATIO_NAMES.items()]; self.ratio.setCurrentIndex(max(0, self.ratio.findData(app.settings.get('char_image_ratio'))))
+        vrow.addWidget(QLabel('크기')); vrow.addWidget(self.thumb); vrow.addWidget(QLabel('비율')); vrow.addWidget(self.ratio)
+        self.thumb.currentIndexChanged.connect(self._view_changed); self.ratio.currentIndexChanged.connect(self._view_changed)
+        self.list = QListWidget(); self.list.currentItemChanged.connect(self.select); left.addWidget(self.list, 1)
         row = QHBoxLayout(); left.addLayout(row)
         b = QPushButton('인물 추가'); b.setObjectName('Primary'); b.clicked.connect(self.add); row.addWidget(b)
         b = QPushButton('복제'); b.clicked.connect(self.dup); row.addWidget(b)
@@ -444,11 +450,17 @@ class CharactersPage(QWidget):
         self.show_trash = QCheckBox('휴지통 보기'); self.show_trash.toggled.connect(self.refresh); left.addWidget(self.show_trash)
         right = QVBoxLayout(); lay.addLayout(right, 3)
         top = QHBoxLayout(); right.addLayout(top)
-        self.photo = QLabel(); self.photo.setFixedSize(110, 110); top.addWidget(self.photo)
+        from ui_charimages import ClickLabel, RefImagesPanel
+        pcol = QVBoxLayout(); top.addLayout(pcol)
+        self.photo = ClickLabel(self.view_photo); self.photo.setFixedSize(120, 160); self.photo.setAlignment(Qt.AlignCenter); pcol.addWidget(self.photo)
+        prow = QHBoxLayout(); pcol.addLayout(prow)
+        self.photo_btn = QPushButton('대표 이미지…'); self.photo_btn.clicked.connect(self.pick_photo); prow.addWidget(self.photo_btn)
+        self.photo_del = QPushButton('지우기'); self.photo_del.clicked.connect(self.delete_photo); prow.addWidget(self.photo_del)
         col = QVBoxLayout(); top.addLayout(col, 1)
         self.name = QLineEdit(); self.name.setPlaceholderText('이름'); col.addWidget(self.name)
         self.role = QComboBox(); self.role.addItems(ROLES); col.addWidget(self.role)
-        col.addWidget(label('대표 이미지 등록은 아직 구현되지 않았습니다. 기본 실루엣을 표시합니다.', 'Muted'))
+        col.addWidget(label('이미지는 직접 고른 로컬 파일(PNG·JPG·JPEG·WEBP)만 씁니다. 작품 안에 암호화된 사본으로 저장하고 원본 파일은 바꾸지 않습니다. 등록하지 않으면 기본 실루엣을 보여 줍니다.', 'Muted'))
+        col.addStretch()
         self.tabs = QTabWidget(); right.addWidget(self.tabs, 1)
         names = {'A': '기본', 'B': '외형', 'C': '사회', 'D': '성격', 'E': '취향·생활', 'F': '관계·과거', 'G': '말투·행동', 'H': '서사', 'I': '이미지', 'J': '메모'}
         for g, s in GROUPS.items():
@@ -458,12 +470,44 @@ class CharactersPage(QWidget):
                 if key in ('A:이름', 'A:역할'): continue
                 e = QLineEdit(); self.fields[key] = e; f.addRow(k, e)
             sc = QScrollArea(); sc.setWidgetResizable(True); sc.setWidget(page); self.tabs.addTab(sc, names[g])
+        self.refs = RefImagesPanel(self); self.tabs.addTab(self.refs, '참고 이미지')
         b = QPushButton('변경 적용'); b.setObjectName('Primary'); b.clicked.connect(self.apply); right.addWidget(b)
-        self.set_photo()
+        self.show_photo()
 
-    def set_photo(self):
-        p = next(iter(sorted((ASSETS / 'character_placeholder').glob('*.png'))), None)
-        if p: self.photo.setPixmap(QPixmap(str(p)).scaled(110, 110, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+    # ---------------------------------------------------------- images (3-2, 3-4, 12-8)
+    def _view_changed(self, *_):
+        s = self.app.settings; s.set('char_thumb_size', self.thumb.currentData()); s.set('char_image_ratio', self.ratio.currentData()); s.save(); self.refresh()
+
+    def show_photo(self):
+        from ui_charimages import char_pixmap
+        w = self.app.work; png = w.main_image(self.cid) if (w and self.cid) else None
+        self.photo.setPixmap(char_pixmap(png, QSize(120, 160), self.app.settings.get('char_image_ratio')))
+        self.photo_btn.setText('대표 이미지 바꾸기…' if png else '대표 이미지 등록…'); self.photo_del.setEnabled(bool(png))
+        self.photo_btn.setEnabled(bool(w and self.cid))
+
+    def view_photo(self):
+        from ui_charimages import ImageViewer
+        w = self.app.work
+        if w and self.cid: ImageViewer(w.main_image(self.cid), self.name.text(), self).exec()
+
+    def pick_photo(self):
+        from ui_charimages import pick_image, MAIN_LONG_SIDE
+        w = self.app.work
+        if not w or not self.cid: return
+        data = pick_image(self, MAIN_LONG_SIDE)
+        if not data: return
+        try: w.set_main_image(self.cid, data)
+        except ValueError: QMessageBox.warning(self, '대표 이미지', '이 작품에 등록할 수 있는 이미지 수(400장)를 넘었습니다.'); return
+        self.images_changed(); self.show_photo()
+
+    def delete_photo(self):
+        w = self.app.work
+        if not w or not self.cid: return
+        if not confirm(self, '대표 이미지 지우기', '대표 이미지를 지우고 기본 실루엣을 표시합니다. 원본 파일은 그대로 남습니다.'): return
+        w.delete_main_image(self.cid, confirmed=True); self.images_changed(); self.show_photo()
+
+    def images_changed(self):
+        self.app.changed(); self.refresh()
 
     def refresh(self):
         w = self.app.work; self.list.blockSignals(True); self.list.clear()
@@ -472,21 +516,25 @@ class CharactersPage(QWidget):
             ids = {c['id'] for c in w.speaker_candidates(q, None, 10000)} if q else None
             trash = self.show_trash.isChecked()
             self.trash_btn.setText('선택 인물 복원' if trash else '휴지통으로')
+            from ui_charimages import char_pixmap, thumb_size, THUMB
+            ratio = self.app.settings.get('char_image_ratio'); size = thumb_size(THUMB.get(self.app.settings.get('char_thumb_size'), 64), ratio)
+            self.list.setIconSize(size); imgs = w.main_image_map()
             for c in w.characters(include_deleted=True):
                 if c['deleted'] != trash: continue
                 if ids is not None and c['id'] not in ids and not trash: continue
-                it = QListWidgetItem(f"{c['name']}   ·  {c['role']}"); it.setData(Qt.UserRole, c['id'])
-                it.setForeground(Qt.black) if False else None
+                it = QListWidgetItem(QIcon(char_pixmap(imgs.get(c['id'], (None, None))[1], size, ratio, imgs.get(c['id'], (None, None))[0])), f"{c['name']}   ·  {c['role']}")
+                it.setData(Qt.UserRole, c['id'])
                 self.list.addItem(it)
                 if c['id'] == self.cid: self.list.setCurrentItem(it)
         self.list.blockSignals(False)
 
     def select(self, it, _prev=None):
         w = self.app.work
-        if not it or not w: self.cid = None; return
+        if not it or not w: self.cid = None; self.show_photo(); self.refs.fill(); return
         self.cid = it.data(Qt.UserRole); p = w.profile(self.cid)
         self.name.setText(p['A:이름']); self.role.setCurrentText(p['A:역할'])
         for k, e in self.fields.items(): e.setText(p.get(k, ''))
+        self.show_photo(); self.refs.fill()
 
     def apply(self):
         w = self.app.work

@@ -14,7 +14,7 @@ from PySide6.QtCore import Qt, QTimer, QSize
 from PySide6.QtGui import QIcon, QFont, QKeySequence, QShortcut, QFontDatabase
 from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QHBoxLayout, QVBoxLayout, QFrame, QToolButton,
                                QStackedWidget, QSplitter, QLabel, QStatusBar, QMessageBox, QFileDialog, QInputDialog,
-                               QLineEdit, QTabWidget, QListWidget, QTreeWidget, QTreeWidgetItem, QPlainTextEdit)
+                               QLineEdit, QTabWidget, QListWidget, QListWidgetItem, QTreeWidget, QTreeWidgetItem, QPlainTextEdit)
 from app_store import StudioCatalog, FolderPassword, cloud_folder_warning
 from autosave import Autosave
 from draft_recovery import DraftRecovery
@@ -36,7 +36,7 @@ class MainWindow(QMainWindow):
     def __init__(self, store, settings):
         super().__init__()
         self.store, self.settings = store, settings
-        self.work = None; self.autosave = None; self.zoom = 100; self._char_cache = {}
+        self.work = None; self.autosave = None; self.zoom = 100; self._char_cache = {}; self._img_cache = None
         self.setWindowTitle(f'드라마 집필실 {APP_VERSION} — 가상 데이터 전용 개발 버전')
         ic = asset_path('app_icon') or (Path(__file__).resolve().parent / 'assets' / 'app_icon' / 'app_icon_main.png')
         if ic and Path(ic).exists(): self.setWindowIcon(QIcon(str(ic)))
@@ -174,7 +174,7 @@ class MainWindow(QMainWindow):
         self.draft = DraftRecovery(self.work); self.draft_paused = False
         try: self.work.note_amount()      # 12-13: 오늘 시작 분량 (문서의 현재 분량만)
         except Exception: pass
-        self._char_cache = {}
+        self._char_cache = {}; self._img_cache = None
         self.work_label.setText(self.work.info()['title'])
         self.settings.set('last_work', id); self.settings.save()
         self.refresh_tree(); self.editor.load_scene(None)
@@ -200,6 +200,13 @@ class MainWindow(QMainWindow):
         try: fn(w)
         finally: w.close()
 
+    def char_icon(self, cid, size=None):
+        """대표 이미지 아이콘 (자동완성·참고 패널). 미등록이면 기본 실루엣."""
+        from ui_charimages import char_pixmap, thumb_size
+        if self._img_cache is None: self._img_cache = self.work.main_image_map() if self.work else {}
+        sha, png = self._img_cache.get(cid, (None, None))
+        return QIcon(char_pixmap(png, size or thumb_size(28, '3:4'), '3:4', sha))
+
     def char_name(self, sid):
         if not self.work or not sid: return ''
         if sid not in self._char_cache:
@@ -208,7 +215,7 @@ class MainWindow(QMainWindow):
         return self._char_cache[sid]
 
     def changed(self):
-        self._char_cache = {}
+        self._char_cache = {}; self._img_cache = None
         if self.autosave: self.autosave.changed(); self.set_save_state('수정됨 · 자동 저장 대기')
         self.refresh_tree(); self.refresh_reference(); self.editor.editor.viewport().update()
 
@@ -303,7 +310,9 @@ class MainWindow(QMainWindow):
     def refresh_reference(self):
         self.ref_chars.clear(); self.ref_lines.clear()
         if not self.work: self.ref_scene.setText(''); return
-        for c in self.work.characters(): self.ref_chars.addItem(f"{c['name']} · {c['role']}")
+        self.ref_chars.setIconSize(QSize(30, 40))
+        for c in self.work.characters():
+            it = QListWidgetItem(self.char_icon(c['id'], QSize(30, 40)), f"{c['name']} · {c['role']}"); self.ref_chars.addItem(it)
         sc = self.editor.scene
         if sc:
             m = self.work.scene_meta(sc)

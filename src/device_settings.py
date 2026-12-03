@@ -15,6 +15,7 @@ DEFAULTS = {
     'home_hidden': [], 'trash_days': 30, 'trash_auto_delete': False, 'backup_view': 'dashboard',
     'home_sort': 'worked', 'home_sort_desc': True, 'home_fav_first': False, 'home_scopes': [], 'search_exact': False,
     'search_recent_on': False, 'search_remember': False, 'work_order': [],
+    'char_thumb_size': 'medium', 'char_image_ratio': '3:4',
 }
 ALLOWED_TYPES = {k: type(v) for k, v in DEFAULTS.items()}
 
