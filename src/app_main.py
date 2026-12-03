@@ -14,13 +14,13 @@ from PySide6.QtCore import Qt, QTimer, QSize
 from PySide6.QtGui import QIcon, QFont, QKeySequence, QShortcut, QFontDatabase
 from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QHBoxLayout, QVBoxLayout, QFrame, QToolButton,
                                QStackedWidget, QSplitter, QLabel, QStatusBar, QMessageBox, QFileDialog, QInputDialog,
-                               QLineEdit, QTabWidget, QListWidget, QListWidgetItem, QTreeWidget, QTreeWidgetItem, QPlainTextEdit)
+                               QLineEdit, QTabWidget, QListWidget, QListWidgetItem, QTreeWidget, QTreeWidgetItem, QPlainTextEdit, QScrollArea)
 from app_store import StudioCatalog, FolderPassword, cloud_folder_warning
 from autosave import Autosave
 from draft_recovery import DraftRecovery
 from device_settings import DeviceSettings
 from ui_theme import palette, stylesheet, MENUS, icon_file, asset_path, APP_VERSION, STATUS
-from ui_pages import (HomePage, EditorPage, CharactersPage, SettingsPage,
+from ui_pages import (HomePage, EditorPage, CharactersPage,
                       NotImplementedPage, NOT_IMPLEMENTED, NamesPage, label, panel)
 from ui_relmap import RelationsPage
 from ui_sections import EpisodesPage
@@ -28,8 +28,38 @@ from ui_planning import PlanningPage, TimelinePage, NotesPage
 from ui_records import RecordsPage
 from ui_export import ExportPage
 from ui_storage import BackupPage, TrashDialog, VersionsDialog
+from ui_settings import SettingsPage
+from notify import Notifier
+from ui_notify import ToastHost, BannerArea, NoticeLogDialog, QuickMemoDialog
+import shortcuts as sc
 
 UI_FONTS = ['Pretendard', 'Malgun Gothic', '맑은 고딕', 'Noto Sans CJK KR', 'Noto Sans KR', 'Apple SD Gothic Neo']
+
+
+class PageStack(QStackedWidget):
+    """화면마다 스크롤 영역으로 감싸, 창의 최소 크기가 '가장 큰 화면'에 끌려가지 않게 한다.
+    (작은 화면·배율 125%에서도 창이 화면보다 커지지 않고, 넘치는 화면만 스크롤.) 바깥에서는 원래 화면 객체로 다룬다."""
+    def __init__(self):
+        super().__init__(); self._wrap = {}
+
+    def _wrapped(self, w):
+        sa = QScrollArea(); sa.setWidgetResizable(True); sa.setFrameShape(QFrame.NoFrame); sa.setWidget(w); self._wrap[w] = sa; return sa
+
+    def addWidget(self, w): return super().addWidget(self._wrapped(w))
+    def insertWidget(self, i, w): return super().insertWidget(i, self._wrapped(w))
+
+    def removeWidget(self, w):
+        sa = self._wrap.pop(w, None)
+        if sa is None: return super().removeWidget(w)
+        super().removeWidget(sa); sa.deleteLater()
+
+    def _unwrap(self, sa):
+        return sa.widget() if isinstance(sa, QScrollArea) and sa.widget() in self._wrap else sa
+
+    def currentWidget(self): return self._unwrap(super().currentWidget())
+    def widget(self, i): return self._unwrap(super().widget(i))
+    def setCurrentWidget(self, w): super().setCurrentWidget(self._wrap.get(w, w))
+    def indexOf(self, w): return super().indexOf(self._wrap.get(w, w))
 
 
 class MainWindow(QMainWindow):
@@ -60,7 +90,8 @@ class MainWindow(QMainWindow):
         dl.addWidget(label('회차 · 씬', 'Heading'))
         self.scene_tree = QTreeWidget(); self.scene_tree.setHeaderHidden(True); self.scene_tree.itemClicked.connect(self._tree_clicked); dl.addWidget(self.scene_tree, 1)
         self.split.addWidget(self.detail)
-        self.center_frame, cl = panel(); self.stack = QStackedWidget(); cl.addWidget(self.stack)
+        self.notifier = Notifier(settings); self.banner = BannerArea(self.notifier)
+        self.center_frame, cl = panel(); cl.addWidget(self.banner); self.stack = PageStack(); cl.addWidget(self.stack, 1)
         self.split.addWidget(self.center_frame)
         self.reference, rl = panel(); self.reference.setMinimumWidth(240)
         rl.addWidget(label('참고 · 상세 정보', 'Heading'))
@@ -90,18 +121,14 @@ class MainWindow(QMainWindow):
         self.st_save = QLabel('저장: -'); self.st_sync = QLabel('동기화: 꺼짐 · 통신 없음'); self.st_count = QLabel(''); self.st_scene = QLabel(''); self.st_zoom = QLabel('')
         for w in (self.st_save, self.st_sync, self.st_count, self.st_scene, self.st_zoom): sb.addWidget(w)
         self.toast_label = QLabel(''); sb.addPermanentWidget(self.toast_label)
-        # shortcuts (후보 — 12-6/12-7: 단축키 배정은 미확정)
-        QShortcut(QKeySequence('Ctrl+S'), self, activated=self.manual_save)
-        QShortcut(QKeySequence('F11'), self, activated=self.toggle_focus)
-        QShortcut(QKeySequence('Ctrl+H'), self, activated=self.find_replace)
-        QShortcut(QKeySequence('Ctrl+F'), self, activated=self.find_replace)
-        QShortcut(QKeySequence('Ctrl+['), self, activated=lambda: self.toggle_panel('detail'))
-        QShortcut(QKeySequence('Ctrl+]'), self, activated=lambda: self.toggle_panel('reference'))
+        # shortcuts (12-15 (24): 사용자가 바꿀 수 있음, 기본값은 후보)
+        self._shortcuts = []; self.apply_shortcuts()
+        self.toasts = ToastHost(self)
         self.timer = QTimer(self); self.timer.timeout.connect(self.tick); self.timer.start(250)
         self.draft = None; self.draft_paused = False
         self.draft_timer = QTimer(self); self.draft_timer.setSingleShot(True); self.draft_timer.timeout.connect(self.write_draft)
         self.focus_mode = False
-        self.apply_theme(); self.apply_menu()
+        self.apply_theme(); self.apply_menu(); self.apply_editor_settings()
         if settings.get('menu_collapsed'): self.toggle_collapse()
         self.detail.setVisible(settings.get('show_detail')); self.reference.setVisible(settings.get('show_reference'))
         if settings.get('trash_auto_delete') and settings.get('trash_days'):
@@ -109,7 +136,9 @@ class MainWindow(QMainWindow):
                 gone = store.purge_expired(settings.get('trash_days'), confirmed=True)
                 if gone: self.toast(f'보관 기간이 지난 휴지통 작품 {len(gone)}개를 영구 삭제했습니다')
             except Exception: pass
-        last = settings.get('last_work')
+        if cloud_folder_warning(str(store.root)):
+            self.notify('warn', '데이터 폴더가 클라우드 동기화 폴더로 보입니다. 원고가 그 서비스로 전송될 수 있으니 로컬 폴더 사용을 권장합니다.', 'banner')
+        last = settings.get('last_work') if settings.get('open_last_work') else ''
         if last and self._exists(last):
             try: self.open_work(last, go_editor=False)
             except Exception: pass
@@ -321,8 +350,11 @@ class MainWindow(QMainWindow):
                 if b[1] == 'dialogue': self.ref_lines.addItem(f'{b[3]}: {b[4][:40]}')
 
     def set_save_state(self, text, error=False):
+        """자동 저장·대기는 상태줄만 (12-15 (7)). 저장 실패는 해결되거나 확인할 때까지 상단에 유지 (14)."""
         self.st_save.setText(('⚠ ' if error else '') + '저장: ' + text)
         self.st_save.setStyleSheet(f"color: {STATUS['error']}; font-weight: 700;" if error else '')
+        if error: self.notify('error', text, 'critical', 'error')
+        elif text in ('저장됨', '자동 저장 완료'): self.banner.resolve_where(lambda n: n.kind == 'critical' and n.category == 'error' and '저장' in n.text)
 
     def save_status_text(self):
         return self.st_save.text() if self.work else '열린 작품 없음'
@@ -335,7 +367,58 @@ class MainWindow(QMainWindow):
         self.st_scene.setText('현재 씬: ' + self.editor.title.text()); self.st_zoom.setText(f'확대 {self.zoom}%')
 
     def toast(self, text):
-        self.toast_label.setText(text); QTimer.singleShot(4000, lambda: self.toast_label.setText(''))
+        """완료 알림 → 우측 하단 토스트 (12-15 (4))."""
+        cat = 'backup' if '백업' in text else 'manual_save' if '저장' in text else None
+        self.notify('success', text, 'toast', cat)
+
+    def notify(self, level, text, kind='toast', category=None):
+        n = self.notifier.post(level, text, kind, category, focus_mode=self.focus_mode)
+        if n is None:
+            self.banner.refresh_counts(); self.toasts.refresh_counts(); return None
+        if kind == 'status': self.toast_label.setText(text); QTimer.singleShot(self.notifier.duration_ms(), lambda: self.toast_label.setText(''))
+        elif kind == 'toast': self.toasts.show_notice(n, self.notifier.duration_ms())
+        else: self.banner.show_notice(n)
+        if self.notifier.sound_on(category or ('error' if kind == 'critical' else None)): QApplication.beep()
+        return n
+
+    def show_notices(self):
+        NoticeLogDialog(self.notifier, self).exec()
+
+    def quick_memo(self):
+        QuickMemoDialog(self, self).exec()
+
+    def apply_shortcuts(self):
+        for q in self._shortcuts: q.setEnabled(False); q.setParent(None); q.deleteLater()
+        acts = {'save': self.manual_save, 'focus': self.toggle_focus, 'find': self.find_replace, 'replace': self.find_replace,
+                'detail': lambda: self.toggle_panel('detail'), 'reference': lambda: self.toggle_panel('reference'),
+                'memo': self.quick_memo, 'notices': self.show_notices}
+        eff = sc.effective(self.settings.get('shortcuts'))
+        if sc.conflicts(eff): eff = dict(sc.DEFAULTS)      # 손상된 설정 파일: 기본값으로
+        self._shortcuts = [QShortcut(QKeySequence(eff[k]), self, activated=fn) for k, fn in acts.items() if eff[k]]
+
+    def apply_editor_settings(self):
+        ed = self.editor.editor; pt = max(6, round(self.settings.get('editor_font_pt') * self.zoom / 100))
+        ed.setStyleSheet(f'font-size: {pt}pt;'); ed.autocomplete = self.settings.get('autocomplete')
+        if not ed.autocomplete: ed.popup.hide()
+
+    def reload_settings(self):
+        """초기화 후 즉시 반영."""
+        s = self.settings
+        self.apply_theme(); self.apply_menu(); self.apply_shortcuts(); self.apply_editor_settings()
+        if bool(getattr(self, '_collapsed', False)) != s.get('menu_collapsed'): self.toggle_collapse()
+        if not self.focus_mode: self.detail.setVisible(s.get('show_detail')); self.reference.setVisible(s.get('show_reference'))
+        for combo, key in ((self.characters.thumb, 'char_thumb_size'), (self.characters.ratio, 'char_image_ratio'), (self.records.unit, 'records_unit')):
+            combo.blockSignals(True); combo.setCurrentIndex(max(0, combo.findData(s.get(key)))); combo.blockSignals(False)
+        self.records.stamp.blockSignals(True); self.records.stamp.setChecked(s.get('records_stamp')); self.records.stamp.blockSignals(False)
+        old = self.settings_page; i = self.stack.indexOf(old)
+        self.settings_page = SettingsPage(self); self.pages['settings'] = self.settings_page
+        self.stack.insertWidget(i, self.settings_page)
+        if self.stack.currentWidget() is old: self.stack.setCurrentWidget(self.settings_page)
+        self.stack.removeWidget(old)
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        if getattr(self, 'toasts', None) and self.toasts.cards: self.toasts.relayout()
 
     def closeEvent(self, e):
         if self.close_work(): self.timer.stop(); e.accept()

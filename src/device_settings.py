@@ -16,6 +16,8 @@ DEFAULTS = {
     'home_sort': 'worked', 'home_sort_desc': True, 'home_fav_first': False, 'home_scopes': [], 'search_exact': False,
     'search_recent_on': False, 'search_remember': False, 'work_order': [],
     'char_thumb_size': 'medium', 'char_image_ratio': '3:4',
+    'toast_seconds': 5, 'sound_mute': False, 'sound_categories': {}, 'focus_hide_notices': True, 'shortcuts': {},
+    'autocomplete': True, 'open_last_work': True, 'settings_last': 1,
 }
 ALLOWED_TYPES = {k: type(v) for k, v in DEFAULTS.items()}
 
@@ -31,13 +33,16 @@ class DeviceSettings:
     def __init__(self, folder=None):
         self.folder = Path(folder) if folder else settings_dir()
         self.path = self.folder / 'device.json'
-        self.values = dict(DEFAULTS)
+        self.values = {k: (list(v) if isinstance(v, list) else dict(v) if isinstance(v, dict) else v) for k, v in DEFAULTS.items()}
         self.load_error = False
         try:
             if self.path.is_file() and not self.path.is_symlink():
                 data = json.loads(self.path.read_text(encoding='utf-8'))
                 for k, v in data.items():
-                    if k in DEFAULTS and isinstance(v, ALLOWED_TYPES[k]): self.values[k] = v
+                    if k in DEFAULTS and isinstance(v, ALLOWED_TYPES[k]) and not (isinstance(v, int) and isinstance(v, bool) != isinstance(DEFAULTS[k], bool)):
+                        if k == 'shortcuts': v = {a: q for a, q in v.items() if isinstance(a, str) and isinstance(q, str) and len(q) < 40}
+                        if k == 'sound_categories': v = {a: b for a, b in v.items() if isinstance(a, str) and isinstance(b, bool)}
+                        self.values[k] = v
         except Exception:
             # 12-15 (30): 저장 실패 시 정상 설정 보호 — broken file is left untouched, defaults used.
             self.load_error = True
@@ -45,7 +50,7 @@ class DeviceSettings:
     def get(self, k): return self.values[k]
 
     def set(self, k, v):
-        if k not in DEFAULTS or not isinstance(v, ALLOWED_TYPES[k]): raise ValueError('invalid setting')
+        if k not in DEFAULTS or not isinstance(v, ALLOWED_TYPES[k]) or (isinstance(v, bool) != isinstance(DEFAULTS[k], bool)): raise ValueError('invalid setting')
         self.values[k] = v
 
     def save(self):
@@ -59,7 +64,13 @@ class DeviceSettings:
         except OSError:
             return False  # read-only program folder: keep settings in memory only
 
+    def reset_keys(self, keys):
+        """분류별 초기화 (12-15 (27)). 기기 화면 설정만 되돌린다 — 작품·원고·인물·설정 자료·백업은 건드리지 않는다."""
+        for k in keys:
+            if k in DEFAULTS and k != 'data_folder':
+                v = DEFAULTS[k]; self.values[k] = list(v) if isinstance(v, list) else dict(v) if isinstance(v, dict) else v
+
     def reset_display(self):
         """12-15 (27,28): 설정 초기화는 창작 데이터와 무관. data_folder is kept."""
         keep = self.values['data_folder']
-        self.values = dict(DEFAULTS); self.values['data_folder'] = keep
+        self.values = {k: (list(v) if isinstance(v, list) else dict(v) if isinstance(v, dict) else v) for k, v in DEFAULTS.items()}; self.values['data_folder'] = keep

@@ -229,7 +229,7 @@ class ScriptEditor(QTextEdit):
         if not self.composing: self.committed.emit()
 
     def _update_popup(self):
-        if self.block_kind() != 'speaker' or self._suppress_popup:
+        if self.block_kind() != 'speaker' or self._suppress_popup or not getattr(self, 'autocomplete', True):
             self.popup.hide(); return
         q = self.textCursor().block().text() + self._preedit
         cands = self.candidates(q) if q.strip() else []

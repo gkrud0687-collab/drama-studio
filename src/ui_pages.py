@@ -393,8 +393,7 @@ class EditorPage(QWidget):
         self.app.update_status()
 
     def zoom(self, d):
-        self.editor.zoomIn(d) if d > 0 else self.editor.zoomOut(-d)
-        self.app.zoom = max(50, min(300, self.app.zoom + 10 * d)); self.app.update_status()
+        self.app.zoom = max(50, min(300, self.app.zoom + 10 * d)); self.app.apply_editor_settings(); self.app.update_status()
 
     def load_scene(self, scene):
         if not self.flush(): return False
@@ -582,74 +581,7 @@ class CharactersPage(QWidget):
 
 # ======================================================================= backup
 # ======================================================================= export
-# ======================================================================= settings
-class SettingsPage(QWidget):
-    def __init__(self, app):
-        super().__init__(); self.app = app
-        lay = QHBoxLayout(self)
-        self.cats = QListWidget(); self.cats.setFixedWidth(200); lay.addWidget(self.cats)
-        self.stack = QTabWidget(); self.stack.tabBar().hide(); lay.addWidget(self.stack, 1)
-        cats = ['일반 설정', '화면 및 테마', '화면 배치', '대본 편집기', '단축키', '인물 및 관계도', '집필 목표 및 통계', '알림', '저장 및 백업', '기기 및 동기화', '보안 및 개인정보', '내보내기', '프로그램 정보']
-        for c in cats:
-            self.cats.addItem(c); self.stack.addTab(self.page(c), c)
-        self.cats.currentRowChanged.connect(self.stack.setCurrentIndex); self.cats.setCurrentRow(1)
-
-    def page(self, c):
-        w = QWidget(); l = QVBoxLayout(w); l.addWidget(label(c, 'Title'))
-        s = self.app.settings
-        if c == '화면 및 테마':
-            f = QFormLayout(); l.addLayout(f)
-            self.theme = QComboBox()
-            for k, v in THEME_NAMES.items(): self.theme.addItem(v, k)
-            self.theme.setCurrentIndex(list(THEME_NAMES).index(s.get('theme')))
-            self.mode = QComboBox(); self.mode.addItem('라이트', 'light'); self.mode.addItem('다크', 'dark'); self.mode.setCurrentIndex(0 if s.get('mode') == 'light' else 1)
-            self.font = QSpinBox(); self.font.setRange(12, 20); self.font.setValue(s.get('ui_font_px')); self.font.setSuffix(' px')
-            f.addRow('색상 테마', self.theme); f.addRow('화면 모드', self.mode); f.addRow('UI 글자 크기', self.font)
-            b = QPushButton('적용'); b.setObjectName('Primary'); b.clicked.connect(self.apply_theme); l.addWidget(b)
-            l.addWidget(label('테마는 이 기기에만 저장되며 작품 데이터는 바뀌지 않습니다.', 'Muted'))
-        elif c == '화면 배치':
-            l.addWidget(label('메뉴 표시 (숨김은 데이터 삭제가 아닙니다)', 'Heading'))
-            self.menu_checks = {}
-            for key, name, _ in MENUS:
-                cb = QCheckBox(name); cb.setChecked(key not in s.get('menu_hidden')); cb.setEnabled(key not in ('home', 'settings'))
-                self.menu_checks[key] = cb; l.addWidget(cb)
-            row = QHBoxLayout(); l.addLayout(row)
-            b = QPushButton('메뉴 표시 적용'); b.setObjectName('Primary'); b.clicked.connect(self.apply_menu); row.addWidget(b)
-            b = QPushButton('기본 메뉴 복원'); b.clicked.connect(self.reset_menu); row.addWidget(b)
-            l.addWidget(label('메뉴 순서 변경은 아직 구현되지 않았습니다.', 'Muted'))
-        elif c == '보안 및 개인정보':
-            t = QPlainTextEdit(); t.setReadOnly(True)
-            try: t.setPlainText((ASSETS / 'security_policy.md').read_text(encoding='utf-8'))
-            except OSError: t.setPlainText('정책 파일을 찾을 수 없습니다.')
-            l.addWidget(label('이 프로그램에는 AI 기능, 외부 서버, 자동 업데이트, 원격 오류 보고, 광고, 로그인이 없습니다.\n저장 암호화는 검증 전 후보 기능입니다. 비밀번호를 잃으면 복구할 수 없습니다.'))
-            l.addWidget(t, 1)
-        elif c == '프로그램 정보':
-            l.addWidget(label(f'드라마 집필실 {APP_VERSION} (개발 버전 · 배포 금지)'))
-            l.addWidget(label('사용 구성 요소: Python, Qt for Python (PySide6, LGPLv3), cryptography (Apache-2.0/BSD), python-docx (MIT), lxml (BSD). 상세 목록과 고지는 배포 폴더의 라이선스 문서를 참조하세요.', 'Muted'))
-        elif c == '저장 및 백업':
-            l.addWidget(label(f"데이터 폴더: {s.get('data_folder')}"))
-            l.addWidget(label('자동 저장: 변경 후 3초 · 자동 백업: 변경 있는 날 하루 1회 · 수동 백업은 자동 삭제 안 함', 'Muted'))
-        else:
-            l.addWidget(label('이 분류의 설정은 아직 구현되지 않았습니다 (v1.42).', 'Muted'))
-        if c == '일반 설정':
-            b = QPushButton('화면 설정 초기화 (작품·원고·백업은 그대로)'); b.clicked.connect(self.reset_display); l.addWidget(b)
-        l.addStretch(); return w
-
-    def apply_theme(self):
-        s = self.app.settings; s.set('theme', self.theme.currentData()); s.set('mode', self.mode.currentData()); s.set('ui_font_px', self.font.value()); s.save()
-        self.app.apply_theme()
-
-    def apply_menu(self):
-        hidden = [k for k, cb in self.menu_checks.items() if not cb.isChecked()]
-        self.app.settings.set('menu_hidden', hidden); self.app.settings.save(); self.app.apply_menu()
-
-    def reset_menu(self):
-        for cb in self.menu_checks.values(): cb.setChecked(True)
-        self.apply_menu()
-
-    def reset_display(self):
-        if confirm(self, '화면 설정 초기화', '테마와 화면 배치 설정만 초기화합니다. 작품·원고·백업은 삭제되지 않습니다.'):
-            self.app.settings.reset_display(); self.app.settings.save(); self.app.apply_theme(); self.app.apply_menu()
+# ======================================================================= settings → ui_settings.py
 
 
 # ======================================================================= name book (v1.43)
