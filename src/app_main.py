@@ -338,6 +338,7 @@ class MainWindow(QMainWindow):
     def find_dispatch(self):
         """Ctrl+F: 인물 화면에서는 인물 검색창으로 (03-11 단축키 후보 — 편집기 찾기와 충돌 방지)."""
         if self.stack.currentWidget() is self.characters: self.characters.focus_search()
+        elif self.stack.currentWidget() is self.home: self.home.sb.q.setFocus(); self.home.sb.q.selectAll()   # 2-9 목록 검색
         else: self.find_replace()
 
     def find_replace(self):

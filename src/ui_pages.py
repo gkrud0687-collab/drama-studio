@@ -131,14 +131,15 @@ class HomePage(QWidget):
         col.addStretch()
         self.status_panel = grid.itemAtPosition(0, 1).widget()
         self.home_cards = {}
+        # 2-9 아래쪽 카드는 3열 격자에 사용자가 정한 순서대로 놓는다(숨긴 카드는 자리를 비우지 않음).
+        self.card_grid = QGridLayout(); self.card_grid.setSpacing(12); lay.addLayout(self.card_grid)
         # 2-1 마지막 작품(이어서 집필)·최근 작품. 원고 본문은 보여 주지 않는다.
-        rrow = QHBoxLayout(); rrow.setSpacing(12); lay.addLayout(rrow)
-        w, l = panel(); self.home_cards['last'] = w; rrow.addWidget(w, 2)
+        w, l = panel(); self.home_cards['last'] = w
         l.addWidget(label('마지막 작품', 'Heading'))
         h = QHBoxLayout(); l.addLayout(h); self.last_cover = QLabel(); self.last_cover.setFixedSize(60, 90); h.addWidget(self.last_cover, 0, Qt.AlignTop)
         self.last_text = label(''); self.last_text.setTextFormat(Qt.PlainText); h.addWidget(self.last_text, 1)
         self.last_btn = QPushButton('이어서 집필'); self.last_btn.setObjectName('Primary'); self.last_btn.clicked.connect(self.continue_writing); l.addWidget(self.last_btn)
-        w, l = panel(); self.home_cards['recent'] = w; rrow.addWidget(w, 3)
+        w, l = panel(); self.home_cards['recent'] = w
         hh = QHBoxLayout(); l.addLayout(hh); hh.addWidget(label('최근 작품', 'Heading'), 1)
         self.recent_n = QComboBox()
         for n in RECENT_COUNTS: self.recent_n.addItem(f'{n}개', n)
@@ -150,45 +151,95 @@ class HomePage(QWidget):
         self.recent.itemDoubleClicked.connect(lambda it: it.data(Qt.UserRole) and self.openWork.emit(it.data(Qt.UserRole)))
         self.recent.setContextMenuPolicy(Qt.CustomContextMenu); self.recent.customContextMenuRequested.connect(self._recent_menu)
         l.addWidget(self.recent)
+        # 2-9 작품 현황 (전체 통계·집필 중·즐겨찾기·고정·진행률·목표일·최근 백업·저장 공간)
+        w, l = panel(); self.home_cards['overview'] = w
+        l.addWidget(label('작품 현황', 'Heading'))
+        self.overview = QListWidget(); self.overview.setWordWrap(True); self.overview.setMinimumHeight(150); self.overview.setMaximumHeight(220)
+        self.overview.itemDoubleClicked.connect(lambda it: it.data(Qt.UserRole) and self.openWork.emit(it.data(Qt.UserRole))); l.addWidget(self.overview)
         # 12-4 A안 + C안 메모·할 일: 오늘의 집필량·목표, 오늘의 메모, 할 일, 이어서 집필
-        today = QHBoxLayout(); today.setSpacing(12); lay.addLayout(today)
-        w, l = panel(); self.home_cards['today'] = w; today.addWidget(w, 1)
+        w, l = panel(); self.home_cards['today'] = w
         l.addWidget(label('오늘의 집필량 및 목표', 'Heading')); self.today_text = label(''); self.today_text.setTextFormat(Qt.PlainText); l.addWidget(self.today_text)
         r = QHBoxLayout(); l.addLayout(r)
         self.continue_btn = QPushButton('이어서 집필'); self.continue_btn.setObjectName('Primary'); self.continue_btn.clicked.connect(self.continue_writing); r.addWidget(self.continue_btn)
         b = QPushButton('집필 기록'); b.clicked.connect(lambda: self.app.go('records')); r.addWidget(b)
-        w, l = panel(); self.home_cards['memo'] = w; today.addWidget(w, 1)
+        w, l = panel(); self.home_cards['memo'] = w
         l.addWidget(label('오늘의 메모', 'Heading'))
         self.memo_text = label(''); self.memo_text.setTextFormat(Qt.PlainText); self.memo_text.setStyleSheet('background: #FBF3CF; color: #3C3B30; border-radius: 6px; padding: 8px;'); l.addWidget(self.memo_text)
-        w, l = panel(); self.home_cards['todo'] = w; today.addWidget(w, 1)
+        w, l = panel(); self.home_cards['todo'] = w
         l.addWidget(label('할 일 목록', 'Heading')); self.todo_list = QListWidget(); self.todo_list.setMaximumHeight(120); self.todo_list.itemChanged.connect(self._todo_toggled); l.addWidget(self.todo_list)
         self.home_cards['status'] = self.status_panel; self.home_cards['detail'] = self.detail_panel
         b = QPushButton('시작 화면 카드 표시…'); b.clicked.connect(self.card_settings); lay.addWidget(b, 0, Qt.AlignRight)
         grid.setColumnStretch(0, 3); grid.setColumnStretch(1, 2)
         self._rows = {}; self._folders = None; self.apply_hidden(); self._view_changed()
         # 2-9 단축키 후보: 이 화면 안에서만
-        for key, fn in (('Ctrl+N', self.new_work), ('F2', self.edit_info), ('F5', self.refresh)):
+        for key, fn in (('Ctrl+N', self.new_work), ('F2', self.edit_info), ('F5', self.refresh), ('Ctrl+D', self.duplicate_selected), ('Ctrl+Shift+B', self.backup_selected)):
             QShortcut(QKeySequence(key), self, activated=fn, context=Qt.WidgetWithChildrenShortcut)
-        for key, fn in (('Return', self.open_selected), ('Enter', self.open_selected), ('Delete', self.trash_selected), ('Escape', self.works.clearSelection)):
+        for key, fn in (('Return', self.open_selected), ('Enter', self.open_selected), ('Delete', self.trash_selected), ('Escape', self.works.clearSelection), ('Ctrl+A', self.works.selectAll)):
             QShortcut(QKeySequence(key), self.works, activated=fn, context=Qt.WidgetShortcut)
 
-    HOME_CARDS = (('status', '저장 상태·기기 동기화'), ('detail', '선택 작품 상세'), ('last', '마지막 작품'), ('recent', '최근 작품'), ('today', '오늘의 집필량 및 목표'), ('memo', '오늘의 메모'), ('todo', '할 일 목록'))
+    HOME_CARDS = (('status', '저장 상태·기기 동기화'), ('detail', '선택 작품 상세'), ('last', '마지막 작품'), ('recent', '최근 작품'), ('overview', '작품 현황'),
+                  ('today', '오늘의 집필량 및 목표'), ('memo', '오늘의 메모'), ('todo', '할 일 목록'))
 
     def apply_hidden(self):
+        """숨김 적용 + 아래쪽 카드를 정한 순서로 3열 격자에 다시 놓는다."""
+        import dashboard
         hidden = set(self.app.settings.get('home_hidden'))
         for k, w in self.home_cards.items(): w.setVisible(k not in hidden)
+        for k in dashboard.CARD_KEYS: self.card_grid.removeWidget(self.home_cards[k])
+        shown = [k for k in dashboard.clean_order(self.app.settings.get('home_card_order')) if k not in hidden]
+        for i, k in enumerate(shown): self.card_grid.addWidget(self.home_cards[k], i // 3, i % 3)
+        for c in range(3): self.card_grid.setColumnStretch(c, 1)
+
+    def card_order(self):
+        import dashboard
+        return dashboard.clean_order(self.app.settings.get('home_card_order'))
 
     def card_settings(self):
-        """12-4: 카드 개별 표시·숨김 (기기별 저장). 숨김은 자료 삭제가 아니다."""
-        from PySide6.QtWidgets import QDialog, QDialogButtonBox
-        d = QDialog(self); d.setWindowTitle('시작 화면 카드 표시'); v = QVBoxLayout(d); boxes = {}
-        hidden = set(self.app.settings.get('home_hidden'))
-        for k, n in self.HOME_CARDS:
-            c = QCheckBox(n); c.setChecked(k not in hidden); v.addWidget(c); boxes[k] = c
+        """12-4·2-9: 카드 표시·숨김과 아래쪽 카드 순서 (기기별 저장). 숨김은 자료 삭제가 아니다. 새 작품·불러오기 단추는 항상 남는다."""
+        import dashboard
+        from PySide6.QtWidgets import QDialog, QDialogButtonBox, QListWidgetItem
+        d = QDialog(self); d.setWindowTitle('시작 화면 카드'); v = QVBoxLayout(d)
+        hidden = set(self.app.settings.get('home_hidden')); names = dict(self.HOME_CARDS)
+        lst = QListWidget(); v.addWidget(label('체크를 끄면 숨깁니다. 아래쪽 카드는 위/아래 단추로 순서를 바꿉니다.', 'Muted')); v.addWidget(lst)
+        def add(k):
+            it = QListWidgetItem(names[k] + ('  (위쪽 고정)' if k in dashboard.TOP_KEYS else '')); it.setData(Qt.UserRole, k)
+            it.setFlags(it.flags() | Qt.ItemIsUserCheckable); it.setCheckState(Qt.Unchecked if k in hidden else Qt.Checked); lst.addItem(it)
+        def fill(order, hid):
+            nonlocal hidden; hidden = hid; lst.clear()
+            for k in dashboard.TOP_KEYS + tuple(order): add(k)
+        fill(self.card_order(), hidden)
+        def move(step):
+            r = lst.currentRow(); t = r + step; top = len(dashboard.TOP_KEYS)
+            if r < top or not top <= t < lst.count(): return
+            it = lst.takeItem(r); lst.insertItem(t, it); lst.setCurrentRow(t)
+        row = QHBoxLayout(); v.addLayout(row)
+        for text, fn in (('위로', lambda: move(-1)), ('아래로', lambda: move(1)), ('기본값으로', lambda: fill(dashboard.CARD_KEYS, set()))):
+            b = QPushButton(text); b.clicked.connect(fn); row.addWidget(b)
+        row.addStretch(); self._card_dialog = (d, lst, move)
         v.addWidget(label('숨겨도 자료는 지워지지 않습니다. 저장 오류 안내는 숨김과 상관없이 상태 표시줄에 나옵니다.', 'Muted'))
         bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel); bb.accepted.connect(d.accept); bb.rejected.connect(d.reject); v.addWidget(bb)
         if d.exec() != QDialog.Accepted: return
-        self.app.settings.set('home_hidden', [k for k, c in boxes.items() if not c.isChecked()]); self.app.settings.save(); self.apply_hidden()
+        items = [lst.item(i) for i in range(lst.count())]
+        st = self.app.settings
+        st.set('home_hidden', [it.data(Qt.UserRole) for it in items if it.checkState() != Qt.Checked])
+        st.set('home_card_order', [it.data(Qt.UserRole) for it in items if it.data(Qt.UserRole) in dashboard.CARD_KEYS]); st.save(); self.apply_hidden()
+
+    def refresh_overview(self):
+        """2-9 작품 현황. 색인 숫자만 쓰고 원고 본문은 보지 않는다."""
+        import dashboard, shutil
+        from PySide6.QtWidgets import QListWidgetItem
+        from ui_storage import local_time, human_size
+        st = self.app.store
+        try: free = human_size(shutil.disk_usage(st.root).free)
+        except OSError: free = '확인 불가'
+        try: used = human_size(sum(p.stat().st_size for p in st.root.iterdir() if p.is_file() and not p.is_symlink()))
+        except OSError: used = '확인 불가'
+        last = st.last_backup_time()
+        self.overview.clear()
+        for key, name, text, wid in dashboard.summary(self._index[0], last_backup_text=local_time(last) if last else '', free_text=free, used_text=used):
+            it = QListWidgetItem(f'{name}: {text}'); it.setData(Qt.UserRole, wid); it.setData(Qt.UserRole + 1, key)
+            if wid: it.setToolTip('두 번 누르면 작품을 엽니다')
+            self.overview.addItem(it)
 
     # ------------------------------------------------------------ 2-1 최근·마지막 작품
     def recent_rows(self):
@@ -363,7 +414,7 @@ class HomePage(QWidget):
             if order != self.app.settings.get('work_order'): self.app.settings.set('work_order', order); self.app.settings.save()
         self.fill()
         self.save_info.setText(self.app.save_status_text())
-        if not trash: self.refresh_recent()
+        if not trash: self.refresh_recent(); self.refresh_overview()
         self.refresh_today()
 
     def fill(self):

@@ -13,7 +13,7 @@ DEFAULTS = {
     'episode_view': 'cards', 'scene_view': 'story', 'card_size': 'medium', 'sections_detail': True,
     'planning_view': 'mixed', 'material_view': 'cards', 'planning_ref': True, 'planning_last': '',
     'records_view': 'mixed', 'records_unit': 'chars', 'records_stamp': True, 'records_hidden': [], 'records_order': [], 'records_range': 30,
-    'home_hidden': [], 'trash_days': 30, 'trash_auto_delete': False, 'backup_view': 'dashboard',
+    'home_hidden': [], 'home_card_order': [], 'trash_days': 30, 'trash_auto_delete': False, 'backup_view': 'dashboard',
     'home_sort': 'worked', 'home_sort_desc': True, 'home_fav_first': False, 'home_scopes': [], 'search_exact': False,
     'search_recent_on': False, 'search_remember': False, 'work_order': [],
     'char_thumb_size': 'medium', 'char_image_ratio': '3:4',
@@ -74,6 +74,9 @@ class DeviceSettings:
                         if k == 'work_pos': v = workpos.clean_positions(v)
                         if k == 'work_open_target': v = workpos.clean_targets(v)
                         if k == 'window_geom': v = workpos.clean_geom(v)
+                        if k == 'home_card_order':
+                            import dashboard; v = dashboard.clean_order(v)
+                        if k == 'home_hidden': v = [x for x in v if isinstance(x, str) and len(x) < 20]
                         if k in ('home_fields', 'shelf_fields'): v = [x for x in _HOME_FIELDS if x in v]
                         if k in ('home_recent_hidden', 'recent_opened'): v = {a: b for a, b in v.items() if _is_id(a) and isinstance(b, str) and len(b) < 40}
                         if k == 'board_hidden_states':
