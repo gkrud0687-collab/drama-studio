@@ -18,9 +18,24 @@ SIZES = {'small': 0.8, 'medium': 1.0, 'large': 1.3}
 BACKGROUNDS = ('dots', 'plain')
 LABEL_SHAPES = ('rounded', 'capsule', 'text')
 
+# 3-7 관계 유형 40 (대분류 6 → 소분류). 작가가 직접 고른다(추론 없음). 목록에 없으면 직접 입력.
+REL_TYPES = (('가족', ('부모자녀', '형제', '조부모', '친척', '계가족', '입양', '인척', '기타 가족')),
+             ('연애', ('연인', '배우자', '약혼', '짝사랑', '전 연인', '전 배우자', '계약 관계', '삼각관계')),
+             ('사회', ('친구', '지인', '동료', '상사', '부하', '스승·제자', '고용', '거래')),
+             ('긍정', ('신뢰', '존경', '보호', '조력', '동맹')),
+             ('부정', ('적대', '라이벌', '질투', '증오', '배신', '복수', '의심')),
+             ('특수', ('비밀', '공범', '관심', '기타')))
+REL_MAJORS = tuple(k for k, _ in REL_TYPES)
+TRUTH = (('public', '공개 관계'), ('actual', '실제 관계(숨김)'), ('disguise', '위장 관계'))
+STATES = (('confirmed', '확정'), ('planned', '예정'))
+LAYOUTS = (('balanced', '균형(원형)'), ('center', '중심 인물'), ('hierarchy', '계층'), ('grid', '격자'))
+TEXT_MAX = 2000
+EDGE_HIST_MAX = 30
+
 SCHEMA = '''CREATE TABLE IF NOT EXISTS rel_map(id TEXT PRIMARY KEY,title TEXT NOT NULL,kind TEXT NOT NULL,data TEXT NOT NULL,position INTEGER NOT NULL,deleted INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS rel_node(map_id TEXT NOT NULL REFERENCES rel_map(id),cid TEXT NOT NULL REFERENCES character(id),x REAL NOT NULL,y REAL NOT NULL,data TEXT NOT NULL,PRIMARY KEY(map_id,cid));
-CREATE TABLE IF NOT EXISTS rel_edge(id TEXT PRIMARY KEY,map_id TEXT NOT NULL REFERENCES rel_map(id),a TEXT NOT NULL REFERENCES character(id),b TEXT NOT NULL REFERENCES character(id),data TEXT NOT NULL,deleted INTEGER NOT NULL DEFAULT 0);'''
+CREATE TABLE IF NOT EXISTS rel_edge(id TEXT PRIMARY KEY,map_id TEXT NOT NULL REFERENCES rel_map(id),a TEXT NOT NULL REFERENCES character(id),b TEXT NOT NULL REFERENCES character(id),data TEXT NOT NULL,deleted INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS rel_edge_hist(edge_id TEXT NOT NULL REFERENCES rel_edge(id),at TEXT NOT NULL,data TEXT NOT NULL);'''
 
 
 def _finite(*v):
@@ -46,6 +61,106 @@ def clean_edge(d):
            'secret': bool(d.get('secret', False)), 'memo': str(d.get('memo', ''))}
     if out['line'] not in LINE_STYLES or (out['icon'] and out['icon'] not in ICONS) or out['label_shape'] not in LABEL_SHAPES: raise ValueError('invalid edge')
     if not _hex(out['color']) or not _finite(out['width'], out['curvature']) or not 0.5 <= out['width'] <= 12 or not -1 <= out['curvature'] <= 1: raise ValueError('invalid edge value')
+    # 3-7 관계 정보 (모두 작가 직접 입력)
+    info = {'rtype': d.get('rtype', ''), 'rsub': str(d.get('rsub', '')), 'mutual': bool(d.get('mutual', False)),
+            'state': d.get('state', 'confirmed'), 'truth': d.get('truth', 'public'),
+            'desc': str(d.get('desc', '')), 'emotion': str(d.get('emotion', '')), 'intimacy': d.get('intimacy'), 'trust': d.get('trust'),
+            'start': str(d.get('start', '')), 'end': str(d.get('end', '')), 'event': str(d.get('event', '')), 'reveal': str(d.get('reveal', '')),
+            'episodes': list(d.get('episodes') or []), 'scenes': list(d.get('scenes') or [])}
+    if info['rtype'] and info['rtype'] not in REL_MAJORS: raise ValueError('invalid relation type')
+    if info['state'] not in dict(STATES) or info['truth'] not in dict(TRUTH): raise ValueError('invalid relation state')
+    for k in ('intimacy', 'trust'):
+        v = info[k]
+        if v is not None and (not isinstance(v, int) or isinstance(v, bool) or not 0 <= v <= 10): raise ValueError('invalid scale')
+    for k in ('rsub', 'desc', 'emotion', 'start', 'end', 'event', 'reveal', 'label', 'memo'):
+        if len((info.get(k) if k in info else out[k])) > TEXT_MAX: raise ValueError('text too long')
+    for k in ('episodes', 'scenes'):
+        if len(info[k]) > 200: raise ValueError('too many links')
+        info[k] = [checked_id(x) for x in info[k]]
+    out.update(info)
+    return out
+
+
+def edge_summary(e):
+    """이력 목록용 한 줄 요약 (관계 데이터만)."""
+    parts = [x for x in (e.get('rtype'), e.get('rsub'), e.get('label')) if x]
+    parts.append(dict(STATES)[e.get('state', 'confirmed')]); parts.append(dict(TRUTH)[e.get('truth', 'public')])
+    for k, n in (('intimacy', '친밀도'), ('trust', '신뢰')):
+        if e.get(k) is not None: parts.append(f'{n} {e[k]}')
+    return ' · '.join(parts)
+
+
+def filter_map(nodes, edges, chars, f):
+    """보기 필터 (3-7): 등록된 관계만 대상. 반환 (보일 노드 cid 집합, 보일 선 id 집합).
+    nodes: [cid], edges: [edge dict], chars: {cid: {'name', 'role', 'deleted'}}, f: 필터 dict."""
+    f = f or {}
+    q = (f.get('text') or '').strip().lower(); roles = set(f.get('roles') or []); majors = set(f.get('types') or [])
+    ep = f.get('episode') or ''
+    vis_e = set()
+    for e in edges:
+        if majors and e.get('rtype') not in majors: continue
+        if not f.get('show_secret', True) and (e.get('secret') or e.get('truth') in ('actual', 'disguise')): continue
+        if not f.get('show_planned', True) and e.get('state') == 'planned': continue
+        if ep and ep not in (e.get('episodes') or []): continue
+        vis_e.add(e['id'])
+    linked = {c for e in edges if e['id'] in vis_e for c in (e['a'], e['b'])}
+    vis_n = set()
+    for cid in nodes:
+        c = chars.get(cid, {})
+        if q and q not in (c.get('name') or '').lower(): continue
+        if roles and c.get('role') not in roles: continue
+        if f.get('only_unlinked') and cid in {x for e in edges for x in (e['a'], e['b'])}: continue
+        if (majors or ep) and not f.get('only_unlinked') and cid not in linked: continue
+        vis_n.add(cid)
+    vis_e = {e['id'] for e in edges if e['id'] in vis_e and e['a'] in vis_n and e['b'] in vis_n}
+    return vis_n, vis_e
+
+
+def auto_layout(nodes, edges, mode, center=None, gap=260):
+    """자동 배치 (3-7): 잠긴 노드는 그대로. nodes: [{'cid','x','y','locked'}]. 반환 {cid: (x, y)} (움직일 노드만).
+    관계 데이터는 바꾸지 않고 화면 위치만 계산한다."""
+    free = [n['cid'] for n in nodes if not n.get('locked')]
+    if not free: return {}
+    deg = {n['cid']: 0 for n in nodes}
+    for e in edges:
+        for c in (e['a'], e['b']):
+            if c in deg: deg[c] += 1
+    order = sorted(free, key=lambda c: (-deg[c], c))
+    cx = sum(n['x'] for n in nodes) / len(nodes); cy = sum(n['y'] for n in nodes) / len(nodes)
+    out = {}
+    if mode == 'grid':
+        cols = max(1, math.ceil(math.sqrt(len(order))))
+        for i, c in enumerate(order): out[c] = (cx + (i % cols - (cols - 1) / 2) * gap, cy + (i // cols - (len(order) - 1) // cols / 2) * gap * 0.8)
+        return out
+    if mode == 'balanced':
+        r = max(gap, gap * len(order) / (2 * math.pi))
+        for i, c in enumerate(order):
+            a = 2 * math.pi * i / len(order) - math.pi / 2; out[c] = (cx + r * math.cos(a), cy + r * math.sin(a))
+        return out
+    root = center if center in deg else max(deg, key=lambda c: (deg[c], c))
+    adj = {c: set() for c in deg}
+    for e in edges:
+        if e['a'] in adj and e['b'] in adj: adj[e['a']].add(e['b']); adj[e['b']].add(e['a'])
+    level = {root: 0}; queue = [root]
+    while queue:
+        c = queue.pop(0)
+        for n in sorted(adj[c]):
+            if n not in level: level[n] = level[c] + 1; queue.append(n)
+    far = max(level.values()) + 1
+    for c in deg: level.setdefault(c, far)
+    rings = {}
+    for c in sorted(deg, key=lambda c: (level[c], -deg[c], c)): rings.setdefault(level[c], []).append(c)
+    rootpos = next(((n['x'], n['y']) for n in nodes if n['cid'] == root), (cx, cy))
+    for lv, cs in rings.items():
+        for i, c in enumerate(cs):
+            if c not in free: continue
+            if mode == 'hierarchy':
+                out[c] = (rootpos[0] + (i - (len(cs) - 1) / 2) * gap, rootpos[1] + lv * gap * 0.75)
+            elif lv == 0:
+                out[c] = rootpos
+            else:
+                a = 2 * math.pi * i / len(cs) - math.pi / 2; r = gap * lv
+                out[c] = (rootpos[0] + r * math.cos(a), rootpos[1] + r * math.sin(a))
     return out
 
 
@@ -122,7 +237,7 @@ class RelMapMixin:
             self.db.execute('DELETE FROM rel_node WHERE map_id=? AND cid=?', (map_id, cid))
 
     def edges(self, map_id, include_secret=True):
-        out = [{'id': i, 'a': a, 'b': b, **json.loads(d)} for i, a, b, d in
+        out = [{'id': i, 'a': a, 'b': b, **clean_edge(json.loads(d))} for i, a, b, d in
                self.db.execute('SELECT id,a,b,data FROM rel_edge WHERE map_id=? AND deleted=0', (map_id,))]
         return out if include_secret else [e for e in out if not e['secret']]
 
@@ -137,8 +252,34 @@ class RelMapMixin:
     def update_edge(self, id, **changes):
         row = self.db.execute('SELECT data FROM rel_edge WHERE id=? AND deleted=0', (id,)).fetchone()
         if not row: raise ValueError('missing edge')
-        d = json.loads(row[0]); d.update(changes)
-        self.db.execute('UPDATE rel_edge SET data=? WHERE id=?', (json.dumps(clean_edge(d)), id))
+        d = json.loads(row[0]); new = clean_edge({**d, **changes})
+        if new == clean_edge(d): return
+        from datetime import datetime
+        with self.edit():
+            self.db.execute('INSERT INTO rel_edge_hist VALUES(?,?,?)', (id, datetime.now().isoformat(timespec='seconds'), row[0]))
+            keep = [r[0] for r in self.db.execute('SELECT rowid FROM rel_edge_hist WHERE edge_id=? ORDER BY rowid DESC', (id,)).fetchall()[EDGE_HIST_MAX:]]
+            for r in keep: self.db.execute('DELETE FROM rel_edge_hist WHERE rowid=?', (r,))
+            self.db.execute('UPDATE rel_edge SET data=? WHERE id=?', (json.dumps(new), id))
+
+    def edge_history(self, id):
+        """관계 수정 이력 (최근 것부터, 최대 30). [{'n', 'at', 'data'}]"""
+        return [{'n': r, 'at': at, 'data': clean_edge(json.loads(d))} for r, at, d in
+                self.db.execute('SELECT rowid,at,data FROM rel_edge_hist WHERE edge_id=? ORDER BY rowid DESC', (id,))]
+
+    def restore_edge(self, id, n):
+        """이력의 한 시점으로 되돌린다(현재 값은 다시 이력에 남음)."""
+        row = self.db.execute('SELECT data FROM rel_edge_hist WHERE edge_id=? AND rowid=?', (id, n)).fetchone()
+        if not row: raise ValueError('missing history')
+        self.update_edge(id, **json.loads(row[0]))
+
+    def move_nodes(self, map_id, positions):
+        """여러 노드 위치를 한 번에 (자동 배치 확정). 잠긴 노드는 건너뛴다. 이전 위치를 돌려줘 되돌릴 수 있게 한다."""
+        old = {}
+        with self.edit():
+            for n in self.nodes(map_id):
+                if n['cid'] in positions and not n.get('locked'):
+                    x, y = positions[n['cid']]; old[n['cid']] = (n['x'], n['y']); self.move_node(map_id, n['cid'], x, y)
+        return old
 
     def trash_edge(self, id, *, confirmed=False, deleted=True):
         if not confirmed: raise ValueError('confirmation required')

@@ -10,8 +10,10 @@ from PySide6.QtGui import (QPainter, QPen, QBrush, QColor, QPainterPath, QPixmap
                            QPolygonF, QIcon, QPainterPathStroker)
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QGraphicsScene, QGraphicsView, QGraphicsItem,
                                QGraphicsObject, QComboBox, QPushButton, QDialog, QFormLayout, QLineEdit, QCheckBox,
-                               QDialogButtonBox, QDoubleSpinBox, QMessageBox, QFileDialog, QInputDialog, QColorDialog, QLabel)
-from relmap import (NODE_STYLES, NODE_STYLE_NAMES, LINE_STYLES, LINE_STYLE_NAMES, ICONS, ICON_NAMES, MAP_KINDS, SIZES)
+                               QDialogButtonBox, QDoubleSpinBox, QMessageBox, QFileDialog, QInputDialog, QColorDialog, QLabel,
+                               QTabWidget, QSpinBox, QPlainTextEdit, QListWidget, QListWidgetItem)
+from relmap import (NODE_STYLES, NODE_STYLE_NAMES, LINE_STYLES, LINE_STYLE_NAMES, ICONS, ICON_NAMES, MAP_KINDS, SIZES,
+                    REL_TYPES, TRUTH, STATES, LAYOUTS, filter_map, auto_layout, edge_summary)
 from ui_theme import ROLE_COLORS, ASSETS, palette, icon_file
 
 BASE = {'polaroid': (140, 172), 'production_file': (210, 110), 'character_card': (190, 84), 'circle': (110, 136),
@@ -175,7 +177,9 @@ class EdgeItem(QGraphicsItem):
     def paint(self, p, opt, widget=None):
         p.setRenderHint(QPainter.Antialiasing)
         col = QColor(self.d['color']); w = self.d['width'] + (1.5 if self.isSelected() else 0)
-        pen = QPen(col, w, Qt.DotLine if self.d['line'] == 'dotted' else Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
+        if self.d.get('state') == 'planned': col.setAlpha(110)          # 예정 관계는 흐리게
+        style = Qt.DotLine if self.d['line'] == 'dotted' else Qt.DashLine if self.d.get('truth') == 'disguise' else Qt.SolidLine
+        pen = QPen(col, w, style, Qt.RoundCap, Qt.RoundJoin)
         p.setPen(pen); p.setBrush(Qt.NoBrush); p.drawPath(self.path)
         p.setBrush(col); p.setPen(QPen(col, 1))
         for pt, ang in self.heads:
@@ -220,8 +224,35 @@ class MapView(QGraphicsView):
 
 
 class EdgeDialog(QDialog):
-    def __init__(self, parent, data=None):
-        super().__init__(parent); self.setWindowTitle('관계선 설정'); f = QFormLayout(self); d = data or {}
+    """관계선 설정: '관계 정보'(유형·방향·상태·감정·친밀도 등, 모두 직접 입력)와 '선 모양' 두 탭."""
+    def __init__(self, parent, data=None, episodes=()):
+        super().__init__(parent); self.setWindowTitle('관계선 설정'); d = data or {}
+        outer = QVBoxLayout(self); tabs = QTabWidget(); outer.addWidget(tabs); self.tabs = tabs
+        info = QWidget(); g = QFormLayout(info); tabs.addTab(info, '관계 정보')
+        self.rtype = QComboBox(); self.rtype.addItem('(선택 안 함)', ''); [self.rtype.addItem(k, k) for k, _ in REL_TYPES]
+        self.rsub = QComboBox(); self.rsub.setEditable(True); self.rsub.lineEdit().setPlaceholderText('소분류 (목록에 없으면 직접 입력)')
+        self.rtype.currentIndexChanged.connect(self._subs)
+        self.rtype.setCurrentIndex(max(0, self.rtype.findData(d.get('rtype', '')))); self._subs(); self.rsub.setEditText(d.get('rsub', ''))
+        self.mutual = QCheckBox('상호 관계 (A↔B 같은 관계)'); self.mutual.setChecked(d.get('mutual', False))
+        self.state = QComboBox(); [self.state.addItem(n, k) for k, n in STATES]; self.state.setCurrentIndex(self.state.findData(d.get('state', 'confirmed')))
+        self.truth = QComboBox(); [self.truth.addItem(n, k) for k, n in TRUTH]; self.truth.setCurrentIndex(self.truth.findData(d.get('truth', 'public')))
+        self.desc = QPlainTextEdit(d.get('desc', '')); self.desc.setFixedHeight(60)
+        self.emotion = QLineEdit(d.get('emotion', '')); self.emotion.setPlaceholderText('예: 애틋함 (직접 입력)')
+        def scale(v):
+            sp = QSpinBox(); sp.setRange(-1, 10); sp.setSpecialValueText('미입력'); sp.setValue(-1 if v is None else v); return sp
+        self.intimacy = scale(d.get('intimacy')); self.trust = scale(d.get('trust'))
+        self.start = QLineEdit(d.get('start', '')); self.end = QLineEdit(d.get('end', '')); self.start.setPlaceholderText('예: 1회 / 10년 전'); self.end.setPlaceholderText('비우면 지속')
+        self.event = QLineEdit(d.get('event', '')); self.reveal = QLineEdit(d.get('reveal', '')); self.reveal.setPlaceholderText('예: 8회에서 공개')
+        self.eps = QListWidget(); self.eps.setFixedHeight(84)
+        for eid, title in episodes:
+            it = QListWidgetItem(title); it.setData(Qt.UserRole, eid); it.setFlags(it.flags() | Qt.ItemIsUserCheckable)
+            it.setCheckState(Qt.Checked if eid in (d.get('episodes') or []) else Qt.Unchecked); self.eps.addItem(it)
+        self.memo = QPlainTextEdit(d.get('memo', '')); self.memo.setFixedHeight(50)
+        for t, w in (('관계 유형', self.rtype), ('소분류', self.rsub), ('', self.mutual), ('상태', self.state), ('공개 여부', self.truth),
+                     ('설명', self.desc), ('감정', self.emotion), ('친밀도 (0~10)', self.intimacy), ('신뢰 (0~10)', self.trust),
+                     ('시작', self.start), ('종료', self.end), ('관련 사건', self.event), ('공개 시점', self.reveal), ('관련 회차', self.eps), ('메모', self.memo)):
+            g.addRow(t, w)
+        look = QWidget(); f = QFormLayout(look); tabs.addTab(look, '선 모양')
         self.line = QComboBox(); [self.line.addItem(LINE_STYLE_NAMES[k], k) for k in LINE_STYLES]; self.line.setCurrentIndex(LINE_STYLES.index(d.get('line', 'straight')))
         self.icon = QComboBox(); self.icon.addItem('없음', '')
         for k in ICONS:
@@ -240,7 +271,14 @@ class EdgeDialog(QDialog):
         for t, w in (('선 종류', self.line), ('관계 아이콘', self.icon), ('라벨', self.label), ('라벨 모양', self.shape), ('색상', row), ('굵기', self.width), ('곡률', self.curv)):
             f.addRow(t, w)
         f.addRow(self.reverse); f.addRow(self.show_icon); f.addRow(self.secret)
-        bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel); bb.accepted.connect(self.accept); bb.rejected.connect(self.reject); f.addRow(bb)
+        outer.addWidget(QLabel('관계·감정·수치는 직접 입력한 값만 저장합니다 (자동 추론 없음).'))
+        bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel); bb.accepted.connect(self.accept); bb.rejected.connect(self.reject); outer.addWidget(bb)
+
+    def _subs(self, *_):
+        cur = self.rsub.currentText(); self.rsub.clear(); self.rsub.addItem('')
+        for k, subs in REL_TYPES:
+            if k == self.rtype.currentData(): self.rsub.addItems(list(subs))
+        self.rsub.setEditText(cur if self.rsub.findText(cur) >= 0 else '')
 
     def pick(self):
         c = QColorDialog.getColor(QColor(self.color.text()), self)
@@ -249,10 +287,39 @@ class EdgeDialog(QDialog):
     def values(self):
         return {'line': self.line.currentData(), 'icon': self.icon.currentData(), 'label': self.label.text(), 'label_shape': self.shape.currentData(),
                 'color': self.color.text().strip(), 'width': self.width.value(), 'curvature': self.curv.value(), 'reverse': self.reverse.isChecked(),
-                'show_icon': self.show_icon.isChecked(), 'secret': self.secret.isChecked()}
+                'show_icon': self.show_icon.isChecked(), 'secret': self.secret.isChecked(),
+                'rtype': self.rtype.currentData(), 'rsub': self.rsub.currentText().strip(), 'mutual': self.mutual.isChecked(),
+                'state': self.state.currentData(), 'truth': self.truth.currentData(), 'desc': self.desc.toPlainText(), 'emotion': self.emotion.text().strip(),
+                'intimacy': None if self.intimacy.value() < 0 else self.intimacy.value(), 'trust': None if self.trust.value() < 0 else self.trust.value(),
+                'start': self.start.text().strip(), 'end': self.end.text().strip(), 'event': self.event.text().strip(), 'reveal': self.reveal.text().strip(),
+                'episodes': [self.eps.item(i).data(Qt.UserRole) for i in range(self.eps.count()) if self.eps.item(i).checkState() == Qt.Checked],
+                'memo': self.memo.toPlainText()}
+
+
+class EdgeHistoryDialog(QDialog):
+    """관계 수정 이력·복원 (3-7)."""
+    def __init__(self, parent, work, edge_id):
+        super().__init__(parent); self.setWindowTitle('관계 이력'); self.work, self.edge_id = work, edge_id; self.resize(560, 360)
+        v = QVBoxLayout(self); self.list = QListWidget(); v.addWidget(self.list, 1)
+        row = QHBoxLayout(); v.addLayout(row)
+        b = QPushButton('이 시점으로 되돌리기'); b.clicked.connect(self.restore); row.addWidget(b); row.addStretch()
+        c = QPushButton('닫기'); c.clicked.connect(self.accept); row.addWidget(c); self.fill()
+
+    def fill(self):
+        self.list.clear()
+        for h in self.work.edge_history(self.edge_id):
+            it = QListWidgetItem(f"{h['at'].replace('T', ' ')}  ·  {edge_summary(h['data'])}"); it.setData(Qt.UserRole, h['n']); self.list.addItem(it)
+        if not self.list.count(): self.list.addItem('수정 이력이 없습니다.')
+
+    def restore(self):
+        it = self.list.currentItem()
+        if not it or it.data(Qt.UserRole) is None: return
+        self.work.restore_edge(self.edge_id, it.data(Qt.UserRole)); self.restored = True; self.fill()
 
 
 class RelationsPage(QWidget):
+    HINT = '관계는 직접 등록한 것만 표시됩니다. 노드를 관계도에서 제거해도 인물과 원고는 삭제되지 않습니다. Ctrl+휠: 확대/축소'
+
     def __init__(self, app):
         super().__init__(); self.app = app; self.map_id = None; self.nodes = {}; self.edge_items = {}
         lay = QVBoxLayout(self)
@@ -272,8 +339,34 @@ class RelationsPage(QWidget):
                          ('확대', lambda: self.view.scale(1.15, 1.15)), ('축소', lambda: self.view.scale(1 / 1.15, 1 / 1.15)), ('전체 보기', self.fit), ('이미지로 저장…', self.export)):
             b = QPushButton(text); b.clicked.connect(fn); bar2.addWidget(b)
         bar2.addStretch()
+        bar3 = QHBoxLayout(); lay.addLayout(bar3)
+        bar3.addWidget(QLabel('보기 필터'))
+        self.f_text = QLineEdit(); self.f_text.setPlaceholderText('인물 이름'); self.f_text.setMaximumWidth(110); self.f_text.textChanged.connect(self.apply_filter); bar3.addWidget(self.f_text)
+        self.f_role = QComboBox(); self.f_role.addItem('모든 역할', '')
+        for r in ROLE_COLORS: self.f_role.addItem(r, r)
+        self.f_role.currentIndexChanged.connect(self.apply_filter); bar3.addWidget(self.f_role)
+        self.f_type = QComboBox(); self.f_type.addItem('모든 관계', ''); [self.f_type.addItem(k, k) for k, _ in REL_TYPES]
+        self.f_type.currentIndexChanged.connect(self.apply_filter); bar3.addWidget(self.f_type)
+        self.f_ep = QComboBox(); self.f_ep.addItem('모든 회차', ''); self.f_ep.currentIndexChanged.connect(self.apply_filter); bar3.addWidget(self.f_ep)
+        self.f_secret = QCheckBox('비밀·위장'); self.f_secret.setChecked(True); self.f_secret.setToolTip('비밀 관계·실제(숨김) 관계·위장 관계 선 표시'); self.f_secret.toggled.connect(self.apply_filter); bar3.addWidget(self.f_secret)
+        self.f_planned = QCheckBox('예정'); self.f_planned.setChecked(True); self.f_planned.toggled.connect(self.apply_filter); bar3.addWidget(self.f_planned)
+        self.f_unlinked = QCheckBox('미연결 인물만'); self.f_unlinked.toggled.connect(self.apply_filter); bar3.addWidget(self.f_unlinked)
+        b = QPushButton('초기화'); b.clicked.connect(self.reset_filter); bar3.addWidget(b)
+        bar3.addStretch()
+        bar4 = QHBoxLayout(); lay.addLayout(bar4)
+        bar4.addWidget(QLabel('자동 배치'))
+        self.layout_mode = QComboBox(); [self.layout_mode.addItem(n, k) for k, n in LAYOUTS]; bar4.addWidget(self.layout_mode)
+        self.preview_btn = QPushButton('미리보기'); self.preview_btn.clicked.connect(self.preview_layout); bar4.addWidget(self.preview_btn)
+        self.apply_btn = QPushButton('확정'); self.apply_btn.setObjectName('Primary'); self.apply_btn.clicked.connect(self.commit_layout); bar4.addWidget(self.apply_btn)
+        self.cancel_btn = QPushButton('취소'); self.cancel_btn.clicked.connect(self.cancel_layout); bar4.addWidget(self.cancel_btn)
+        self.undo_layout_btn = QPushButton('되돌리기'); self.undo_layout_btn.setToolTip('마지막으로 확정한 자동 배치 이전 위치로'); self.undo_layout_btn.clicked.connect(self.undo_layout); bar4.addWidget(self.undo_layout_btn)
+        bar4.addSpacing(12)
+        b = QPushButton('노드 잠금'); b.setToolTip('잠긴 노드는 끌거나 자동 배치해도 움직이지 않습니다'); b.clicked.connect(self.toggle_lock); bar4.addWidget(b)
+        b = QPushButton('관계 이력…'); b.clicked.connect(self.edge_history); bar4.addWidget(b)
+        bar4.addStretch()
+        self._preview = None; self._last_layout = None; self._layout_buttons()
         self.scene = QGraphicsScene(self); self.view = MapView(self.scene); lay.addWidget(self.view, 1)
-        self.hint = QLabel('관계는 직접 등록한 것만 표시됩니다. 노드를 관계도에서 제거해도 인물과 원고는 삭제되지 않습니다. Ctrl+휠: 확대/축소')
+        self.hint = QLabel(self.HINT)
         self.hint.setObjectName('Muted'); lay.addWidget(self.hint)
 
     # ---------------------------------------------------------------- data
@@ -307,6 +400,78 @@ class RelationsPage(QWidget):
                 it = EdgeItem(e, self.nodes[e['a']], self.nodes[e['b']], self.view.pal); self.scene.addItem(it); self.edge_items[e['id']] = it
         for c in w.characters():
             if c['id'] not in self.nodes: self.add_char.addItem(f"{c['name']} · {c['role']}", c['id'])
+        cur = self.f_ep.currentData(); self.f_ep.blockSignals(True); self.f_ep.clear(); self.f_ep.addItem('모든 회차', '')
+        for e in w.episodes(): self.f_ep.addItem(e['title'], e['id'])
+        self.f_ep.setCurrentIndex(max(0, self.f_ep.findData(cur))); self.f_ep.blockSignals(False)
+        self._chars = {cid: {'name': chars[cid]['name'], 'role': chars[cid]['role']} for cid in self.nodes}
+        self._preview = None; self._layout_buttons(); self.apply_filter()
+
+    # ---------------------------------------------------------------- 3-7 필터·자동 배치·잠금·이력
+    def filters(self):
+        return {'text': self.f_text.text(), 'roles': [self.f_role.currentData()] if self.f_role.currentData() else [],
+                'types': [self.f_type.currentData()] if self.f_type.currentData() else [], 'episode': self.f_ep.currentData() or '',
+                'show_secret': self.f_secret.isChecked(), 'show_planned': self.f_planned.isChecked(), 'only_unlinked': self.f_unlinked.isChecked()}
+
+    def apply_filter(self, *_):
+        """걸러진 인물은 흐리게, 걸러진 관계선은 숨김 (데이터는 그대로)."""
+        if not self.nodes: return
+        vn, ve = filter_map(list(self.nodes), [e.d for e in self.edge_items.values()], getattr(self, '_chars', {}), self.filters())
+        for cid, it in self.nodes.items(): it.setOpacity(1.0 if cid in vn else 0.18)
+        for eid, it in self.edge_items.items(): it.setVisible(eid in ve)
+        self.visible_nodes, self.visible_edges = vn, ve
+
+    def reset_filter(self):
+        for wdg in (self.f_text, self.f_role, self.f_type, self.f_ep, self.f_secret, self.f_planned, self.f_unlinked): wdg.blockSignals(True)
+        self.f_text.clear(); self.f_role.setCurrentIndex(0); self.f_type.setCurrentIndex(0); self.f_ep.setCurrentIndex(0)
+        self.f_secret.setChecked(True); self.f_planned.setChecked(True); self.f_unlinked.setChecked(False)
+        for wdg in (self.f_text, self.f_role, self.f_type, self.f_ep, self.f_secret, self.f_planned, self.f_unlinked): wdg.blockSignals(False)
+        self.apply_filter()
+
+    def _layout_buttons(self):
+        on = self._preview is not None
+        self.apply_btn.setEnabled(on); self.cancel_btn.setEnabled(on); self.preview_btn.setEnabled(not on)
+        self.undo_layout_btn.setEnabled(bool(self._last_layout))
+
+    def preview_layout(self):
+        """화면 위치만 바꿔 보여 준다. '배치 확정' 전에는 저장하지 않는다."""
+        if not self.map_id or not self.nodes: return
+        nodes = [{'cid': c, 'x': it.pos().x(), 'y': it.pos().y(), 'locked': it.d.get('locked')} for c, it in self.nodes.items()]
+        sel = self.selected(NodeItem); center = sel[0].cid if len(sel) == 1 else None
+        pos = auto_layout(nodes, [e.d for e in self.edge_items.values()], self.layout_mode.currentData(), center)
+        self._preview = ({c: (it.pos().x(), it.pos().y()) for c, it in self.nodes.items()}, pos)
+        for c, (x, y) in pos.items(): self.nodes[c].setPos(x, y)
+        self._layout_buttons(); self.hint.setText('배치 미리보기 중입니다. [확정]을 눌러야 저장되고, [취소]를 누르면 원래 자리로 돌아갑니다.')
+
+    def cancel_layout(self):
+        if self._preview is None: return
+        for c, (x, y) in self._preview[0].items(): self.nodes[c].setPos(x, y)
+        self._preview = None; self._layout_buttons(); self.hint.setText(self.HINT)
+
+    def commit_layout(self):
+        if self._preview is None: return
+        self._last_layout = self.app.work.move_nodes(self.map_id, self._preview[1]); self._preview = None
+        self.app.changed(); self.hint.setText(self.HINT); self._layout_buttons()
+
+    def undo_layout(self):
+        if not self._last_layout: return
+        self.app.work.move_nodes(self.map_id, self._last_layout); self._last_layout = None; self.app.changed(); self.load_map()
+
+    def toggle_lock(self):
+        ns = self.selected(NodeItem)
+        if not ns: return
+        lock = not all(n.d.get('locked') for n in ns)
+        for n in ns: self.app.work.style_node(self.map_id, n.cid, locked=lock)
+        self.app.changed(); self.load_map(); self.app.toast(f"노드 {len(ns)}개 {'잠금' if lock else '잠금 해제'}")
+
+    def edge_history(self):
+        es = self.selected(EdgeItem)
+        if len(es) != 1:
+            QMessageBox.information(self, '관계 이력', '이력을 볼 관계선을 하나 선택해 주세요.'); return
+        d = EdgeHistoryDialog(self, self.app.work, es[0].d['id']); d.exec()
+        if getattr(d, 'restored', False): self.app.changed(); self.load_map()
+
+    def _episodes(self):
+        return [(e['id'], e['title']) for e in self.app.work.episodes()] if self.app.work else []
 
     def node_moved(self, cid, x, y):
         self.app.work.move_node(self.map_id, cid, x, y); self.app.changed()
@@ -349,7 +514,7 @@ class RelationsPage(QWidget):
         ns = self.selected(NodeItem)
         if len(ns) != 2:
             QMessageBox.information(self, '관계선 추가', '관계를 맺을 인물 노드 2개를 선택해 주세요 (Ctrl+클릭 또는 드래그 영역 선택).'); return
-        d = EdgeDialog(self)
+        d = EdgeDialog(self, None, self._episodes())
         if d.exec() != QDialog.Accepted: return
         try:
             self.app.work.add_edge(self.map_id, ns[0].cid, ns[1].cid, **d.values())
@@ -360,7 +525,7 @@ class RelationsPage(QWidget):
     def edit_edge(self):
         es = self.selected(EdgeItem)
         if len(es) != 1: return
-        d = EdgeDialog(self, es[0].d)
+        d = EdgeDialog(self, es[0].d, self._episodes())
         if d.exec() != QDialog.Accepted: return
         try:
             self.app.work.update_edge(es[0].d['id'], **d.values())
