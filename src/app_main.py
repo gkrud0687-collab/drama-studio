@@ -24,6 +24,7 @@ from ui_pages import (HomePage, EditorPage, CharactersPage, BackupPage, ExportPa
                       NotImplementedPage, NOT_IMPLEMENTED, NamesPage, label, panel)
 from ui_relmap import RelationsPage
 from ui_sections import EpisodesPage
+from ui_planning import PlanningPage, TimelinePage, NotesPage
 
 UI_FONTS = ['Pretendard', 'Malgun Gothic', '맑은 고딕', 'Noto Sans CJK KR', 'Noto Sans KR', 'Apple SD Gothic Neo']
 
@@ -73,8 +74,10 @@ class MainWindow(QMainWindow):
         self.home = HomePage(self); self.home.openWork.connect(self.open_work)
         self.editor = EditorPage(self); self.episodes = EpisodesPage(self); self.characters = CharactersPage(self)
         self.backup = BackupPage(self); self.export = ExportPage(self); self.settings_page = SettingsPage(self); self.names = NamesPage(self); self.relations = RelationsPage(self)
+        self.planning = PlanningPage(self); self.timeline = TimelinePage(self); self.notes = NotesPage(self)
         self.pages = {'home': self.home, 'write': self.editor, 'episodes': self.episodes, 'characters': self.characters,
-                      'backup': self.backup, 'export': self.export, 'settings': self.settings_page, 'names': self.names, 'relations': self.relations}
+                      'backup': self.backup, 'export': self.export, 'settings': self.settings_page, 'names': self.names, 'relations': self.relations,
+                      'planning': self.planning, 'timeline': self.timeline, 'notes': self.notes}
         for key, name, _ in MENUS:
             if key not in self.pages:
                 a, d = NOT_IMPLEMENTED[key]; self.pages[key] = NotImplementedPage(name, a, d, self.mode)

@@ -53,9 +53,6 @@ class NotImplementedPage(QWidget):
 
 
 NOT_IMPLEMENTED = {
-    'planning': ('empty_materials', '작품 기획·설정 자료(12-12)는 다음 버전에서 구현합니다.'),
-    'timeline': ('empty_materials', '타임라인은 다음 버전에서 구현합니다.'),
-    'notes': ('empty_notes', '메모·할 일(12-4 C안)은 다음 버전에서 구현합니다.'),
     'records': ('empty_notes', '집필 기록·목표·통계(12-13)는 다음 버전에서 구현합니다. 집필 시간 측정이나 활동 수집은 하지 않습니다.'),
 }
 
