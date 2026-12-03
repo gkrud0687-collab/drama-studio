@@ -75,7 +75,13 @@ class HomePage(QWidget):
         self._index = ([], [])
         self.works = QListWidget(); self.works.model().rowsMoved.connect(lambda *_: self._save_drag_order()); self.works.itemDoubleClicked.connect(lambda it: it.data(Qt.UserRole) and self.openWork.emit(it.data(Qt.UserRole)))
         self.works.currentItemChanged.connect(lambda *_: self.show_detail())
+        frow = QHBoxLayout(); l.addLayout(frow)      # 2-9 가상 폴더 (실제 저장 위치는 그대로)
+        self.folder = QComboBox(); self.folder.setToolTip('가상 폴더로 거르기'); self.folder.activated.connect(lambda _: self.fill()); frow.addWidget(QLabel('폴더')); frow.addWidget(self.folder, 1)
+        b = QPushButton('폴더 관리…'); b.clicked.connect(self.manage_folders); frow.addWidget(b)
+        self.works.setContextMenuPolicy(Qt.CustomContextMenu); self.works.customContextMenuRequested.connect(self.context_menu)
+        self.works.itemSelectionChanged.connect(self._sel_info)
         l.addWidget(self.works, 1)
+        self.sel_info = label('', 'Muted'); l.addWidget(self.sel_info)
         row = QHBoxLayout(); l.addLayout(row)
         b = QPushButton('새 작품 만들기'); b.setObjectName('Primary'); b.clicked.connect(self.new_work); row.addWidget(b)
         b = QPushButton('선택 작품 열기'); b.clicked.connect(self.open_selected); row.addWidget(b)
@@ -103,6 +109,7 @@ class HomePage(QWidget):
         brow = QHBoxLayout(); col.addLayout(brow)
         self.info_btn = QPushButton('상세 정보·표지 수정'); self.info_btn.clicked.connect(self.edit_info); brow.addWidget(self.info_btn)
         self.fav_btn = QPushButton('즐겨찾기'); self.fav_btn.clicked.connect(self.toggle_favorite); brow.addWidget(self.fav_btn)
+        self.pin_btn = QPushButton('상단 고정'); self.pin_btn.clicked.connect(self.toggle_pinned); brow.addWidget(self.pin_btn)
         self.status = QComboBox(); self.status.addItems(STATES); self.status.activated.connect(self.change_status); col.addWidget(self.status)
         col.addStretch()
         self.status_panel = grid.itemAtPosition(0, 1).widget()
@@ -122,7 +129,12 @@ class HomePage(QWidget):
         self.home_cards['status'] = self.status_panel; self.home_cards['detail'] = self.detail_panel
         b = QPushButton('시작 화면 카드 표시…'); b.clicked.connect(self.card_settings); lay.addWidget(b, 0, Qt.AlignRight)
         grid.setColumnStretch(0, 3); grid.setColumnStretch(1, 2)
-        self._rows = {}; self.apply_hidden(); self._view_changed()
+        self._rows = {}; self._folders = None; self.apply_hidden(); self._view_changed()
+        # 2-9 단축키 후보: 이 화면 안에서만
+        for key, fn in (('Ctrl+N', self.new_work), ('F2', self.edit_info), ('F5', self.refresh)):
+            QShortcut(QKeySequence(key), self, activated=fn, context=Qt.WidgetWithChildrenShortcut)
+        for key, fn in (('Return', self.open_selected), ('Enter', self.open_selected), ('Delete', self.trash_selected), ('Escape', self.works.clearSelection)):
+            QShortcut(QKeySequence(key), self.works, activated=fn, context=Qt.WidgetShortcut)
 
     HOME_CARDS = (('status', '저장 상태·기기 동기화'), ('detail', '선택 작품 상세'), ('today', '오늘의 집필량 및 목표'), ('memo', '오늘의 메모'), ('todo', '할 일 목록'))
 
@@ -208,9 +220,13 @@ class HomePage(QWidget):
         trash = self.show_trash.isChecked(); gallery = self.view_mode.currentData() == 'gallery'
         rows, errors = self._index
         st = self.sb.state(); res = ws.apply(rows, order=self.app.settings.get('work_order'), **st)
+        fsel = self._fill_folders([r['id'] for r in rows]) if not trash else None
+        if fsel == '__unfiled__': res = [(r, h) for r, h in res if not self.folders().folders_of(r['id'])]
+        elif fsel: inside = self.folders().works_in(fsel); res = [(r, h) for r, h in res if r['id'] in inside]
+        if st['sort'] != 'free': res = [x for x in res if x[0].get('pinned')] + [x for x in res if not x[0].get('pinned')]     # 상단 고정 (즐겨찾기와 별개)
         for r, hit in res:
             self._rows[r['id']] = r
-            text = f"{'★ ' if r['favorite'] else ''}{r['title']}" + ('' if gallery else f"   ·  {r['type']}  ·  {r.get('genre') or '장르 미정'}  ·  {r['status']}")
+            text = f"{'[고정] ' if r.get('pinned') else ''}{'★ ' if r['favorite'] else ''}{r['title']}" + ('' if gallery else f"   ·  {r['type']}  ·  {r.get('genre') or '장르 미정'}  ·  {r['status']}")
             if hit and hit != ['현재 제목']: text += ('\n' if gallery else '   ') + '[일치: ' + ', '.join(hit) + ']'
             it = QListWidgetItem(QIcon(render_cover({'title': r['title'], 'author': r.get('author', ''), 'cover': r.get('cover')}, r.get('cover_png'), QSize(120, 180))), text)
             it.setData(Qt.UserRole, r['id']); it.setToolTip(f"{r['title']} · {r['type']} · {r['status']}" + (' · 일치: ' + ', '.join(hit) if hit else '')); self.works.addItem(it)
@@ -224,7 +240,7 @@ class HomePage(QWidget):
         self.sb.show_result(len(res), len([r for r in rows if not r['archived']]) if not trash else len(rows))
         free = st['sort'] == 'free' and not self.sb.filtering() and not trash and not gallery and bool(res)
         self.works.setDragDropMode(QAbstractItemView.InternalMove if free else QAbstractItemView.NoDragDrop)
-        self.works.setSelectionMode(QAbstractItemView.ExtendedSelection if free else QAbstractItemView.SingleSelection)
+        self.works.setSelectionMode(QAbstractItemView.ExtendedSelection)      # 2-9 여러 작품 선택 (Ctrl·Shift)
         self.works.blockSignals(False)
         if errors:
             it = QListWidgetItem(f'열 수 없는 작품 파일 {len(errors)}개 (비밀번호 불일치 또는 손상). 원본은 변경하지 않았습니다.'); it.setFlags(Qt.NoItemFlags); self.works.addItem(it)
@@ -259,7 +275,7 @@ class HomePage(QWidget):
         """12-5 표시 항목: 제목·장르·진행 상태·전체 및 현재 회차·최근 수정일·즐겨찾기·작품 소개·등장인물 수. 원고 본문은 보이지 않는다."""
         from ui_workinfo import render_cover
         r = self._rows.get(self.selected())
-        for b in (self.info_btn, self.fav_btn, self.status): b.setEnabled(bool(r) and not self.show_trash.isChecked())
+        for b in (self.info_btn, self.fav_btn, self.pin_btn, self.status): b.setEnabled(bool(r) and not self.show_trash.isChecked())
         if not r:
             self.detail_text.setText('작품을 선택하세요.'); self.cover_lbl.clear(); return
         self.cover_lbl.setPixmap(render_cover({'title': r['title'], 'author': r.get('author', ''), 'cover': r.get('cover')}, r.get('cover_png'), QSize(120, 180)))
@@ -270,7 +286,10 @@ class HomePage(QWidget):
             f"회차: 현재 {eps}개 / 전체 목표 {target if target is not None else '미정'}", f"최근 수정(UTC): {mod or '-'}",
             f"즐겨찾기: {'예' if r['favorite'] else '아니요'} · 등장인물 {r.get('characters', 0)}명", '',
             (r.get('introduction') or '작품 소개 없음')[:300]]))
-        self.fav_btn.setText('즐겨찾기 해제' if r['favorite'] else '즐겨찾기')
+        self.fav_btn.setText('즐겨찾기 해제' if r['favorite'] else '즐겨찾기'); self.pin_btn.setText('고정 해제' if r.get('pinned') else '상단 고정')
+        fs = {f['id']: f['name'] for f, _ in self.folders().folders()}
+        names = [fs[x] for x in self.folders().folders_of(r['id']) if x in fs]
+        self.detail_text.setText(self.detail_text.text() + '\n\n폴더: ' + (', '.join(names) if names else '미분류'))
         self.status.setCurrentText(r['status'])
 
     def _apply(self, fn):
@@ -285,6 +304,102 @@ class HomePage(QWidget):
     def toggle_favorite(self):
         r = self._rows.get(self.selected())
         if r: self._apply(lambda w: w.set_favorite(not r['favorite']))
+
+    def toggle_pinned(self):
+        r = self._rows.get(self.selected())
+        if r: self._apply(lambda w: w.set_pinned(not r.get('pinned')))
+
+    # ---------------------------------------------------------- 2-9 가상 폴더·여러 작품 일괄 작업·비교
+    def folders(self):
+        from workfolders import WorkFolders
+        if self._folders is None or self._folders.store is not self.app.store: self._folders = WorkFolders(self.app.store)
+        return self._folders
+
+    def _fill_folders(self, ids):
+        f = self.folders(); cur = self.folder.currentData(); counts = f.counts(ids)
+        self.folder.blockSignals(True); self.folder.clear(); self.folder.addItem(f'전체 ({len(ids)})', None)
+        self.folder.addItem(f'미분류 ({len(f.unfiled(ids))})', '__unfiled__')
+        from ui_workextras import swatch
+        for x, depth in f.folders():
+            self.folder.addItem(swatch(x['color']), '    ' * depth + f"{x['name']} ({counts.get(x['id'], 0)})", x['id'])
+        i = self.folder.findData(cur) if cur else 0; self.folder.setCurrentIndex(max(0, i)); self.folder.blockSignals(False)
+        if f.error: self.sel_info.setText('폴더 정보 파일을 읽지 못해 폴더 없이 보여 줍니다 (파일은 그대로 둠).')
+        return self.folder.currentData()
+
+    def manage_folders(self):
+        from ui_workextras import FolderDialog
+        f = self.folders()
+        if f.error: QMessageBox.warning(self, '폴더', '폴더 정보 파일을 읽지 못했습니다. 손상을 막기 위해 고치지 않습니다.'); return
+        FolderDialog(f, f.counts([r['id'] for r in self._index[0]]), self).exec(); self.fill()
+
+    def selected_ids(self):
+        ids = [it.data(Qt.UserRole) for it in self.works.selectedItems() if it.data(Qt.UserRole)]
+        return ids or ([self.selected()] if self.selected() else [])
+
+    def _sel_info(self):
+        n = len([it for it in self.works.selectedItems() if it.data(Qt.UserRole)])
+        self.sel_info.setText(f'{n}개 선택 (우클릭: 한꺼번에 바꾸기·비교)' if n > 1 else '')
+
+    def batch(self, title, fn, needs_closed=False):
+        """여러 작품에 같은 변경. 원고는 바꾸지 않는다. 대상 수·변경 수·실패를 따로 알려 준다."""
+        from ui_workextras import batch_report
+        ids = self.selected_ids(); done = 0; failed = []
+        for id in ids:
+            t = self._rows.get(id, {}).get('title', id[:8])
+            try:
+                if self.app.work and self.app.work.id == id:
+                    if needs_closed: failed.append((t, '지금 열려 있는 작품')); continue
+                    fn(self.app.work); self.app.changed()
+                else: self.app.with_work(id, lambda w: (fn(w), w.save()))
+                done += 1
+            except Exception: failed.append((t, '저장하지 못함'))
+        self.refresh()
+        if len(ids) > 1 or failed: batch_report(self, title, done, failed)
+
+    def batch_folder(self, fid, on):
+        f = self.folders(); ids = self.selected_ids()
+        f.assign(ids, fid, on)
+        try: f.save()
+        except (OSError, ValueError): QMessageBox.warning(self, '폴더', '폴더 정보를 저장하지 못했습니다.'); return
+        self.fill()
+
+    def context_menu(self, pos):
+        from PySide6.QtWidgets import QMenu
+        ids = self.selected_ids()
+        if not ids or self.show_trash.isChecked(): return
+        rows = [self._rows[i] for i in ids if i in self._rows]; n = len(ids); m = QMenu(self)
+        m.addSection(f'{n}개 선택' if n > 1 else rows[0]['title'] if rows else '')
+        allf = lambda k: all(r.get(k) for r in rows)
+        m.addAction('즐겨찾기 해제' if allf('favorite') else '즐겨찾기', lambda: self.batch('즐겨찾기', lambda w, v=not allf('favorite'): w.set_favorite(v)))
+        m.addAction('고정 해제' if allf('pinned') else '상단 고정', lambda: self.batch('상단 고정', lambda w, v=not allf('pinned'): w.set_pinned(v)))
+        sm = m.addMenu('진행 상태 바꾸기')
+        for stt in STATES: sm.addAction(stt, lambda v=stt: self.batch('진행 상태', lambda w: w.set_status(v)))
+        fm = m.addMenu('폴더')
+        for x, depth in self.folders().folders():
+            inside = all(x['id'] in self.folders().folders_of(i) for i in ids)
+            act = fm.addAction(('    ' * depth) + x['name']); act.setCheckable(True); act.setChecked(inside)
+            act.triggered.connect(lambda _=False, fid=x['id'], on=not inside: self.batch_folder(fid, on))
+        if not self.folders().folders(): fm.addAction('폴더 관리에서 먼저 폴더를 만드세요').setEnabled(False)
+        m.addAction('보관함에서 꺼내기' if allf('archived') else '보관함으로', lambda: self.batch('보관함', lambda w, v=not allf('archived'): w.set_archived(v)))
+        m.addSeparator()
+        a = m.addAction('작품 비교…', self.compare); a.setEnabled(2 <= n <= 4)
+        m.addAction('휴지통으로…', self.trash_many)
+        m.exec(self.works.viewport().mapToGlobal(pos))
+
+    def compare(self):
+        from workcompare import compare_row
+        from ui_workextras import WorkCompareDialog
+        ids = self.selected_ids()
+        if not 2 <= len(ids) <= 4: QMessageBox.information(self, '작품 비교', '작품을 2~4개 골라 주세요.'); return
+        rows = []
+        for id in ids: self.app.with_work(id, lambda w: rows.append(compare_row(w)))
+        WorkCompareDialog(rows, self).exec()
+
+    def trash_many(self):
+        ids = self.selected_ids()
+        if len(ids) <= 1: return self.trash_selected()
+        if not confirm(self, '휴지통으로 이동', f'선택한 작품 {len(ids)}개를 휴지통으로 옮깁니다. 원고는 삭제되지 않으며 복원할 수 있습니다.'): return
+        self.batch('휴지통으로 이동', lambda w: w.trash(True), needs_closed=True)
 
     def change_status(self, *_):
         v = self.status.currentText(); r = self._rows.get(self.selected())

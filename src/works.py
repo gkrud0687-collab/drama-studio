@@ -148,7 +148,7 @@ class Catalog(Repository):
 class Project(Work):
     def info(self):
         title,kind=self.db.execute('SELECT title,type FROM work').fetchone(); return {'title':title,'type':kind,**{k:load(v) for k,v in self.db.execute('SELECT key,value FROM info')}}
-    def flags(self): return {k:load(v) for k,v in self.db.execute('SELECT key,value FROM work_flags')}
+    def flags(self): return {'pinned':False,**{k:load(v) for k,v in self.db.execute('SELECT key,value FROM work_flags')}}
     def history(self): return [(i,t,k,load(b),load(a)) for i,t,k,b,a in self.db.execute('SELECT * FROM work_history ORDER BY rowid')]
     def _record(self,k,b,a): self.db.execute('INSERT INTO work_history VALUES(?,?,?,?,?)',(uid(),now(),k,dump(b),dump(a)))
     def update_info(self,changes):
@@ -184,6 +184,10 @@ class Project(Work):
     def set_favorite(self,v):
         if type(v) is not bool: raise ValueError('boolean required')
         self._flag('favorite',v)
+    def set_pinned(self,v):
+        # 2-9: 상단 고정은 즐겨찾기와 별개. 이전 버전 작품에는 키가 없을 수 있어 넣거나 바꾼다.
+        if type(v) is not bool: raise ValueError('boolean required')
+        self.db.execute('INSERT INTO work_flags VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',('pinned',dump(v)))
     def set_archived(self,v):
         if type(v) is not bool: raise ValueError('boolean required')
         self._flag('archived',v)

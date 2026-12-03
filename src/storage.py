@@ -18,7 +18,7 @@ MAX_PACKAGE = 1024 * 1024 * 1024          # 1GB
 MAX_ENTRY = 512 * 1024 * 1024
 TRASH_CHOICES = (7, 30, 60, 90, 180, 0)   # 0 = 무기한
 EMPTY_PHRASE = '휴지통 비우기'
-DATA_FILE_RE = re.compile(r'(drama-studio\.folder|namebook\.vault|search\.vault|[0-9a-f]{32}\.(vault|backup|draft|(snapshot|manual)-[0-9a-f]{32}|auto-[0-9]{8}-[0-9a-f]{32}|recovery-[0-9a-f]{32}))')
+DATA_FILE_RE = re.compile(r'(drama-studio\.folder|namebook\.vault|search\.vault|folders\.vault|[0-9a-f]{32}\.(vault|backup|draft|(snapshot|manual)-[0-9a-f]{32}|auto-[0-9]{8}-[0-9a-f]{32}|recovery-[0-9a-f]{32}))')
 VERSION_SCHEMA = '''CREATE TABLE IF NOT EXISTS manuscript_version(id TEXT PRIMARY KEY,name TEXT NOT NULL,note TEXT NOT NULL,created TEXT NOT NULL,data TEXT NOT NULL);'''
 
 
