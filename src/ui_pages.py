@@ -974,6 +974,7 @@ class CharactersPage(QWidget):
         m.addAction('선택 인물을 템플릿으로 저장…', self.save_template); m.addAction('템플릿 지우기…', self.delete_template); m.addSeparator()
         m.addAction('개별 백업 파일로 저장…', self.export_backup); m.addAction('개별 백업 불러오기…', self.import_backup); m.addSeparator()
         m.addAction('역할 색…', self.edit_role_colors); self.cols_menu = m.addMenu('표형 열 고르기'); self.cols_menu.aboutToShow.connect(self._fill_cols_menu); m.addSeparator()
+        m.addAction('출연 현황표…', self.appearance_table)
         m.addAction('이름 중복 검사…', self.name_scan)
         m.addAction('선택 인물 정보 수정 이력…', self.profile_history)
         m.addAction('인물 휴지통 관리…', self.trash_manager)
@@ -1537,6 +1538,12 @@ class CharactersPage(QWidget):
             if changes: w.update_profile(new, changes, allow_duplicate=True)
             return new
         self._new(name, make)
+
+    def appearance_table(self):
+        """3-8 출연 현황표: 인물 × 회차/씬, 등장 방식 직접 지정."""
+        if not self.app.work: return
+        from ui_appearance import AppearanceDialog
+        d = AppearanceDialog(self, self.app); d.openScene.connect(self.app.open_scene); d.exec()
 
     def profile_history(self):
         if not self.app.work or not self.cid: return
