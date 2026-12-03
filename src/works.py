@@ -188,6 +188,28 @@ class Project(Work):
         # 2-9: 상단 고정은 즐겨찾기와 별개. 이전 버전 작품에는 키가 없을 수 있어 넣거나 바꾼다.
         if type(v) is not bool: raise ValueError('boolean required')
         self.db.execute('INSERT INTO work_flags VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',('pinned',dump(v)))
+    # 2-2 사용자 정의 항목: 작가가 이름을 붙인 추가 정보(공란·순서 자유). 작품 파일(암호화) 안에만 저장.
+    CUSTOM_MAX=50
+    def _custom_schema(self): self.db.execute('CREATE TABLE IF NOT EXISTS work_custom(position INTEGER PRIMARY KEY,name TEXT NOT NULL,value TEXT NOT NULL)')
+    def custom_fields(self):
+        self._custom_schema(); return [(n,v) for n,v in self.db.execute('SELECT name,value FROM work_custom ORDER BY position')]
+    def set_custom_fields(self,items):
+        items=list(items)
+        if len(items)>self.CUSTOM_MAX: raise ValueError('too many custom fields')
+        clean=[]
+        for it in items:
+            if not (isinstance(it,(list,tuple)) and len(it)==2 and all(isinstance(x,str) for x in it)): raise ValueError('pair of text required')
+            n,v=it[0].strip(),it[1]
+            if not n or len(n)>40 or len(v)>5000: raise ValueError('invalid custom field')
+            clean.append((n,v))
+        if len({n for n,_ in clean})!=len(clean): raise ValueError('duplicate custom field')
+        self._custom_schema(); self.db.execute('SAVEPOINT custom')
+        try:
+            self.db.execute('DELETE FROM work_custom')
+            for i,(n,v) in enumerate(clean): self.db.execute('INSERT INTO work_custom VALUES(?,?,?)',(i,n,v))
+            self.db.execute('RELEASE custom')
+        except Exception:
+            self.db.execute('ROLLBACK TO custom'); self.db.execute('RELEASE custom'); raise
     def set_archived(self,v):
         if type(v) is not bool: raise ValueError('boolean required')
         self._flag('archived',v)

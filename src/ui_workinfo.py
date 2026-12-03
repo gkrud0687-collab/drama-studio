@@ -106,6 +106,8 @@ class WorkInfoDialog(QDialog):
         self.w['type'].currentTextChanged.connect(self._type_changed); self._type_changed(self.info['type'])
         for k in ('target_episodes', 'episode_runtime'): self.w[k].valueChanged.connect(self._auto_total)
         self.w['has_original'].toggled.connect(self._orig); self._orig(self.info['has_original'] is True)
+        from ui_newwork import CustomFieldsEditor
+        self.custom0 = work.custom_fields(); self.custom = CustomFieldsEditor(self.custom0); self.tabs.addTab(self.custom, '사용자 정의 항목')
         self.tabs.addTab(self._cover_tab(), '표지')
         self.tabs.addTab(self._history_tab(), '변경 이력')
         lay.addWidget(QLabel('작품명과 대본 유형만 필수입니다. 나머지는 비워 두어도 됩니다. 확인을 눌러야 저장 대상에 반영됩니다.'))
@@ -240,6 +242,7 @@ class WorkInfoDialog(QDialog):
         w.db.execute('SAVEPOINT workinfo')
         try:
             if changes: w.update_info(changes)
+            if self.custom.items() != self.custom0: w.set_custom_fields(self.custom.items())
             if self.new_png: w.set_cover_image(self.new_png)
             if self.delete_png and w.cover_png() is not None: w.delete_cover_image(confirmed=True)
             if self.cover != (w.info()['cover'] or 'auto:1'):

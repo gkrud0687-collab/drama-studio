@@ -449,14 +449,20 @@ class HomePage(QWidget):
         if self.selected(): self.openWork.emit(self.selected())
 
     def new_work(self):
-        d = QDialog(self); d.setWindowTitle('새 작품 만들기'); f = QFormLayout(d)
-        title = QLineEdit(); kind = QComboBox(); kind.addItems(TYPES)
-        f.addRow('작품 제목', title); f.addRow('대본 유형', kind)
-        bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel); f.addRow(bb)
-        bb.accepted.connect(d.accept); bb.rejected.connect(d.reject)
-        if d.exec() != QDialog.Accepted or not title.text().strip(): return
-        id = self.app.store.create(title.text().strip(), kind.currentText())
-        self.refresh(); self.openWork.emit(id)
+        from ui_newwork import NewWorkDialog
+        d = NewWorkDialog(self, self.app.store)
+        if d.exec() != QDialog.Accepted or not d.created: return
+        id = d.created; self.refresh(); self.openWork.emit(id)
+        if not (self.app.work and self.app.work.id == id): return
+        # 2-2 생성 후 이동 화면 선택 (기획/인물/편집기/상세)
+        if d.after == 'info':
+            self.app.go('home'); self.refresh()
+            for i in range(self.works.count()):
+                if self.works.item(i).data(Qt.UserRole) == id: self.works.setCurrentRow(i)
+            self.edit_info()
+        elif d.after == 'write' and not self.app.editor.scene:
+            self.app.go('episodes'); self.app.toast('회차와 씬을 만들면 바로 집필할 수 있습니다')
+        else: self.app.go(d.after)
 
     def trash_selected(self):
         id = self.selected()
