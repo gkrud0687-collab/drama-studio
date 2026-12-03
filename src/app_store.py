@@ -13,6 +13,7 @@ from covers import CoverMixin
 from sections import SectionsMixin
 from findreplace import FindReplaceMixin
 from planning import PlanningMixin
+from records import RecordsMixin
 from protection import ProtectedProject
 from characters import norm, CHO, ROLES
 from works import dump, load
@@ -109,7 +110,7 @@ class StudioCatalog(RecoveryCatalog):
         p = super().open(id)
         w = StudioProject(self, id, p.db, p.base)
         try:
-            w._relmap_schema(); w._cover_schema(); w._sections_schema(); w._planning_schema()
+            w._relmap_schema(); w._cover_schema(); w._sections_schema(); w._planning_schema(); w._records_schema()
         except Exception:
             w.close(); raise
         return w
@@ -117,17 +118,22 @@ class StudioCatalog(RecoveryCatalog):
     def create(self, title, kind):
         return super().create(title, kind)
 
+    @staticmethod
+    def _records_extra(w):
+        try: return w.records_summary()      # 12-13 (9)(13): 작품별·전체 통계용 숫자만
+        except Exception: return None
+
     def _listing_extra(self, w, info):
         """12-5 표시 항목: 표지·저자·소개·회차 수·인물 수·최근 수정. 실패해도 목록은 계속."""
         try:
             return {'cover': info['cover'] or 'auto:1', 'cover_png': w.cover_png() if info['cover'] == 'image' else None,
                     'author': info['author'], 'introduction': info['introduction'], 'target_episodes': info['target_episodes'],
-                    'episodes': len(w.episodes()), 'characters': len(w.characters())}
+                    'episodes': len(w.episodes()), 'characters': len(w.characters()), 'records': self._records_extra(w)}
         except Exception:
             return {'cover': 'auto:1', 'cover_png': None}
 
 
-class StudioProject(PlanningMixin, FindReplaceMixin, SectionsMixin, CoverMixin, RelMapMixin, ProtectedProject):
+class StudioProject(RecordsMixin, PlanningMixin, FindReplaceMixin, SectionsMixin, CoverMixin, RelMapMixin, ProtectedProject):
     # ---------- structure queries ----------
     def episodes(self):
         rows = self.db.execute("SELECT e.id,e.title,e.position,COALESCE(m.data,'{}') FROM episode e LEFT JOIN episode_meta m ON m.id=e.id WHERE COALESCE(m.deleted,0)=0 ORDER BY e.position").fetchall()

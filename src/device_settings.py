@@ -11,6 +11,8 @@ DEFAULTS = {
     'last_work': '', 'editor_font_pt': 13, 'editor_zoom': 100, 'ui_font_px': 14, 'home_view': 'gallery',
     'episode_view': 'cards', 'scene_view': 'story', 'card_size': 'medium', 'sections_detail': True,
     'planning_view': 'mixed', 'material_view': 'cards', 'planning_ref': True, 'planning_last': '',
+    'records_view': 'mixed', 'records_unit': 'chars', 'records_stamp': True, 'records_hidden': [], 'records_order': [], 'records_range': 30,
+    'home_hidden': [],
 }
 ALLOWED_TYPES = {k: type(v) for k, v in DEFAULTS.items()}
 

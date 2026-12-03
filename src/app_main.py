@@ -25,6 +25,7 @@ from ui_pages import (HomePage, EditorPage, CharactersPage, BackupPage, ExportPa
 from ui_relmap import RelationsPage
 from ui_sections import EpisodesPage
 from ui_planning import PlanningPage, TimelinePage, NotesPage
+from ui_records import RecordsPage
 
 UI_FONTS = ['Pretendard', 'Malgun Gothic', '맑은 고딕', 'Noto Sans CJK KR', 'Noto Sans KR', 'Apple SD Gothic Neo']
 
@@ -74,10 +75,10 @@ class MainWindow(QMainWindow):
         self.home = HomePage(self); self.home.openWork.connect(self.open_work)
         self.editor = EditorPage(self); self.episodes = EpisodesPage(self); self.characters = CharactersPage(self)
         self.backup = BackupPage(self); self.export = ExportPage(self); self.settings_page = SettingsPage(self); self.names = NamesPage(self); self.relations = RelationsPage(self)
-        self.planning = PlanningPage(self); self.timeline = TimelinePage(self); self.notes = NotesPage(self)
+        self.planning = PlanningPage(self); self.timeline = TimelinePage(self); self.notes = NotesPage(self); self.records = RecordsPage(self)
         self.pages = {'home': self.home, 'write': self.editor, 'episodes': self.episodes, 'characters': self.characters,
                       'backup': self.backup, 'export': self.export, 'settings': self.settings_page, 'names': self.names, 'relations': self.relations,
-                      'planning': self.planning, 'timeline': self.timeline, 'notes': self.notes}
+                      'planning': self.planning, 'timeline': self.timeline, 'notes': self.notes, 'records': self.records}
         for key, name, _ in MENUS:
             if key not in self.pages:
                 a, d = NOT_IMPLEMENTED[key]; self.pages[key] = NotImplementedPage(name, a, d, self.mode)
@@ -164,6 +165,8 @@ class MainWindow(QMainWindow):
         if self.work and not self.close_work(): return
         self.work = self.store.open(id); self.autosave = Autosave(self.work)
         self.draft = DraftRecovery(self.work); self.draft_paused = False
+        try: self.work.note_amount()      # 12-13: 오늘 시작 분량 (문서의 현재 분량만)
+        except Exception: pass
         self._char_cache = {}
         self.work_label.setText(self.work.info()['title'])
         self.settings.set('last_work', id); self.settings.save()

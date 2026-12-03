@@ -53,7 +53,6 @@ class NotImplementedPage(QWidget):
 
 
 NOT_IMPLEMENTED = {
-    'records': ('empty_notes', '집필 기록·목표·통계(12-13)는 다음 버전에서 구현합니다. 집필 시간 측정이나 활동 수집은 하지 않습니다.'),
 }
 
 
@@ -101,8 +100,73 @@ class HomePage(QWidget):
         self.fav_btn = QPushButton('즐겨찾기'); self.fav_btn.clicked.connect(self.toggle_favorite); brow.addWidget(self.fav_btn)
         self.status = QComboBox(); self.status.addItems(STATES); self.status.activated.connect(self.change_status); col.addWidget(self.status)
         col.addStretch()
+        self.status_panel = grid.itemAtPosition(0, 1).widget()
+        # 12-4 A안 + C안 메모·할 일: 오늘의 집필량·목표, 오늘의 메모, 할 일, 이어서 집필
+        today = QHBoxLayout(); today.setSpacing(12); lay.addLayout(today)
+        self.home_cards = {}
+        w, l = panel(); self.home_cards['today'] = w; today.addWidget(w, 1)
+        l.addWidget(label('오늘의 집필량 및 목표', 'Heading')); self.today_text = label(''); self.today_text.setTextFormat(Qt.PlainText); l.addWidget(self.today_text)
+        r = QHBoxLayout(); l.addLayout(r)
+        self.continue_btn = QPushButton('이어서 집필'); self.continue_btn.setObjectName('Primary'); self.continue_btn.clicked.connect(self.continue_writing); r.addWidget(self.continue_btn)
+        b = QPushButton('집필 기록'); b.clicked.connect(lambda: self.app.go('records')); r.addWidget(b)
+        w, l = panel(); self.home_cards['memo'] = w; today.addWidget(w, 1)
+        l.addWidget(label('오늘의 메모', 'Heading'))
+        self.memo_text = label(''); self.memo_text.setTextFormat(Qt.PlainText); self.memo_text.setStyleSheet('background: #FBF3CF; color: #3C3B30; border-radius: 6px; padding: 8px;'); l.addWidget(self.memo_text)
+        w, l = panel(); self.home_cards['todo'] = w; today.addWidget(w, 1)
+        l.addWidget(label('할 일 목록', 'Heading')); self.todo_list = QListWidget(); self.todo_list.setMaximumHeight(120); self.todo_list.itemChanged.connect(self._todo_toggled); l.addWidget(self.todo_list)
+        self.home_cards['status'] = self.status_panel; self.home_cards['detail'] = self.detail_panel
+        b = QPushButton('시작 화면 카드 표시…'); b.clicked.connect(self.card_settings); lay.addWidget(b, 0, Qt.AlignRight)
         grid.setColumnStretch(0, 3); grid.setColumnStretch(1, 2)
-        self._rows = {}; self._view_changed()
+        self._rows = {}; self.apply_hidden(); self._view_changed()
+
+    HOME_CARDS = (('status', '저장 상태·기기 동기화'), ('detail', '선택 작품 상세'), ('today', '오늘의 집필량 및 목표'), ('memo', '오늘의 메모'), ('todo', '할 일 목록'))
+
+    def apply_hidden(self):
+        hidden = set(self.app.settings.get('home_hidden'))
+        for k, w in self.home_cards.items(): w.setVisible(k not in hidden)
+
+    def card_settings(self):
+        """12-4: 카드 개별 표시·숨김 (기기별 저장). 숨김은 자료 삭제가 아니다."""
+        from PySide6.QtWidgets import QDialog, QDialogButtonBox
+        d = QDialog(self); d.setWindowTitle('시작 화면 카드 표시'); v = QVBoxLayout(d); boxes = {}
+        hidden = set(self.app.settings.get('home_hidden'))
+        for k, n in self.HOME_CARDS:
+            c = QCheckBox(n); c.setChecked(k not in hidden); v.addWidget(c); boxes[k] = c
+        v.addWidget(label('숨겨도 자료는 지워지지 않습니다. 저장 오류 안내는 숨김과 상관없이 상태 표시줄에 나옵니다.', 'Muted'))
+        bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel); bb.accepted.connect(d.accept); bb.rejected.connect(d.reject); v.addWidget(bb)
+        if d.exec() != QDialog.Accepted: return
+        self.app.settings.set('home_hidden', [k for k, c in boxes.items() if not c.isChecked()]); self.app.settings.save(); self.apply_hidden()
+
+    def refresh_today(self):
+        w = self.app.work
+        self.todo_list.blockSignals(True); self.todo_list.clear()
+        if not w:
+            self.today_text.setText('작품을 열면 오늘의 집필량과 목표가 보입니다.'); self.memo_text.setText('작품을 열면 메모가 보입니다.')
+            self.continue_btn.setEnabled(False); self.todo_list.blockSignals(False); return
+        self.continue_btn.setEnabled(True)
+        lines = [f"{w.info()['title']} · 오늘 {w.today_amount():,}자 (마지막 저장 기준)"]
+        for g in w.goals()[:3]:
+            v, t, ratio, ok = w.goal_progress(g)
+            lines.append(f"{g['title']}: " + ('달성' if ok else (f'{int(ratio * 100)}% · 목표까지 {t - v:,}' if g['kind'] != 'check' else '진행 중')))
+        if len(lines) == 1: lines.append('목표 없음 · 집필 기록 화면에서 정할 수 있습니다.')
+        self.today_text.setText('\n'.join(lines))
+        memos = w.materials('자유 메모'); self.memo_text.setText((memos[0]['title'] + '\n' + memos[0]['body'][:160]) if memos else '메모가 없습니다.')
+        for td in w.todos(include_done=False)[:5]:
+            it = QListWidgetItem(td['text']); it.setFlags(it.flags() | Qt.ItemIsUserCheckable); it.setCheckState(Qt.Unchecked); it.setData(Qt.UserRole, td['id']); self.todo_list.addItem(it)
+        if not self.todo_list.count(): it = QListWidgetItem('남은 할 일이 없습니다.'); it.setFlags(Qt.NoItemFlags); self.todo_list.addItem(it)
+        self.todo_list.blockSignals(False)
+
+    def _todo_toggled(self, it):
+        id = it.data(Qt.UserRole)
+        if id and self.app.work: self.app.work.set_todo(id, done=it.checkState() == Qt.Checked); self.app.changed(); self.refresh_today()
+
+    def continue_writing(self):
+        """이어서 집필: 마지막으로 연 씬, 없으면 첫 씬."""
+        w = self.app.work
+        if not w: return
+        sid = self.app.editor.scene or next((s['id'] for e in w.episodes() for s in w.scenes(e['id'])), None)
+        if sid: self.app.open_scene(sid)
+        else: self.app.go('episodes')
 
     def _view_changed(self, *_):
         gallery = self.view_mode.currentData() == 'gallery'
@@ -138,6 +202,7 @@ class HomePage(QWidget):
             it = QListWidgetItem(f'열 수 없는 작품 파일 {len(errors)}개 (비밀번호 불일치 또는 손상). 원본은 변경하지 않았습니다.'); it.setFlags(Qt.NoItemFlags); self.works.addItem(it)
         self.save_info.setText(self.app.save_status_text())
         self.show_detail()
+        self.refresh_today()
 
     def show_detail(self):
         """12-5 표시 항목: 제목·장르·진행 상태·전체 및 현재 회차·최근 수정일·즐겨찾기·작품 소개·등장인물 수. 원고 본문은 보이지 않는다."""
