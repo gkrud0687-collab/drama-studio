@@ -381,10 +381,30 @@ class HomePage(QWidget):
             act.triggered.connect(lambda _=False, fid=x['id'], on=not inside: self.batch_folder(fid, on))
         if not self.folders().folders(): fm.addAction('폴더 관리에서 먼저 폴더를 만드세요').setEnabled(False)
         m.addAction('보관함에서 꺼내기' if allf('archived') else '보관함으로', lambda: self.batch('보관함', lambda w, v=not allf('archived'): w.set_archived(v)))
+        if n == 1:   # 2-8 작품별 재정의: 열 때 이동할 곳, 위치 기록 지우기
+            import workpos
+            om = m.addMenu('열 때 이동할 곳'); cur = self.app.settings.get('work_open_target').get(ids[0])
+            act = om.addAction('전체 기본값 따르기'); act.setCheckable(True); act.setChecked(cur is None)
+            act.triggered.connect(lambda _=False, i=ids[0]: self.set_open_target(i, None))
+            for k, name in workpos.TARGETS:
+                act = om.addAction(name); act.setCheckable(True); act.setChecked(cur == k)
+                act.triggered.connect(lambda _=False, i=ids[0], k=k: self.set_open_target(i, k))
+            a = m.addAction('위치 기록 지우기', lambda i=ids[0]: self.forget_position(i)); a.setEnabled(ids[0] in self.app.settings.get('work_pos'))
         m.addSeparator()
         a = m.addAction('작품 비교…', self.compare); a.setEnabled(2 <= n <= 4)
         m.addAction('휴지통으로…', self.trash_many)
         m.exec(self.works.viewport().mapToGlobal(pos))
+
+    def set_open_target(self, id, target):
+        import workpos
+        workpos.set_work_target(self.app.settings, id, target); self.app.settings.save()
+        self.app.toast('이 작품을 열 때 ' + (dict(workpos.TARGETS)[target] + '(으)로 이동합니다' if target else '전체 기본값을 따릅니다'))
+
+    def forget_position(self, id):
+        import workpos
+        if self.app.work and self.app.work.id == id: self.app._skip_remember = True
+        workpos.forget(self.app.settings, id); self.app.settings.save()
+        self.app.toast('위치 기록을 지웠습니다. 원고는 그대로입니다.')
 
     def compare(self):
         from workcompare import compare_row

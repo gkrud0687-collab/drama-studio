@@ -2,6 +2,7 @@
 manuscript text. Stored beside the portable program in `user_settings/device.json`
 (무설치 폴더형). For tests the folder can be overridden with DRAMA_STUDIO_SETTINGS_DIR."""
 import json, os, sys, tempfile
+import workpos
 from pathlib import Path
 
 DEFAULTS = {
@@ -20,8 +21,10 @@ DEFAULTS = {
     'autocomplete': True, 'open_last_work': True, 'settings_last': 1,
     'char_view': 'all', 'char_recent': {}, 'char_last': {}, 'char_tab': 0, 'char_required': [], 'char_archived_autocomplete': False,
     'char_display': 'card', 'char_group': 'role', 'char_group_collapsed': [], 'role_colors': {}, 'char_table_cols': [],
+    'open_target': 'last', 'work_pos': {}, 'work_open_target': {}, 'window_geom': [],
 }
-_CHOICES = {'char_display': ('card', 'list', 'table'), 'char_group': ('role', 'none')}
+_CHOICES = {'char_display': ('card', 'list', 'table'), 'char_group': ('role', 'none'),
+            'open_target': ('last', 'write', 'episodes', 'characters', 'planning', 'home', 'ask')}
 _GROUP_KEYS = ('주연', '조연', '악역', '단역', '특수', '미정·기타', '임시')
 ALLOWED_TYPES = {k: type(v) for k, v in DEFAULTS.items()}
 _HEX = set('0123456789abcdef')
@@ -59,6 +62,9 @@ class DeviceSettings:
                         if k == 'char_group_collapsed': v = [x for x in v if x in _GROUP_KEYS]
                         if k == 'role_colors': v = {a: b for a, b in v.items() if a in _GROUP_KEYS and isinstance(b, str) and len(b) == 7 and b[0] == '#' and all(c in '0123456789abcdefABCDEF' for c in b[1:])}
                         if k == 'char_table_cols': v = [x for x in v if isinstance(x, str) and len(x) < 20 and (':' in x or x in ('name', 'role', 'lines', 'scenes', 'favorite', 'temporary'))][:20]
+                        if k == 'work_pos': v = workpos.clean_positions(v)
+                        if k == 'work_open_target': v = workpos.clean_targets(v)
+                        if k == 'window_geom': v = workpos.clean_geom(v)
                         self.values[k] = v
         except Exception:
             # 12-15 (30): 저장 실패 시 정상 설정 보호 — broken file is left untouched, defaults used.

@@ -14,7 +14,7 @@ from notify import SOUND_CATEGORIES, SOUND_DEFAULTS, DURATIONS
 CATS = ('일반 설정', '화면 및 테마', '화면 배치', '대본 편집기', '단축키', '인물 및 관계도', '집필 목표 및 통계', '알림', '저장 및 백업',
         '기기 및 동기화', '보안 및 개인정보', '내보내기', '프로그램 정보')
 KEYS = {  # 분류별 초기화 대상 (기기 화면 설정만)
-    '일반 설정': ('open_last_work', 'last_menu'), '화면 및 테마': ('theme', 'mode', 'ui_font_px'),
+    '일반 설정': ('open_last_work', 'last_menu', 'open_target', 'work_open_target', 'window_geom'), '화면 및 테마': ('theme', 'mode', 'ui_font_px'),
     '화면 배치': ('menu_hidden', 'menu_order', 'menu_collapsed', 'show_detail', 'show_reference', 'home_hidden'),
     '대본 편집기': ('editor_font_pt', 'editor_zoom', 'autocomplete'), '단축키': ('shortcuts',), '인물 및 관계도': ('char_thumb_size', 'char_image_ratio', 'char_archived_autocomplete', 'char_required', 'char_view', 'char_tab', 'char_recent', 'char_last', 'char_display', 'char_group', 'char_group_collapsed', 'role_colors', 'char_table_cols'),
     '집필 목표 및 통계': ('records_unit', 'records_stamp', 'records_range', 'records_hidden', 'records_order', 'records_view'),
@@ -71,6 +71,12 @@ class SettingsPage(QWidget):
         if c == '일반 설정':
             cb = row('시작할 때', QCheckBox('마지막으로 연 작품을 자동으로 열기')); cb.setChecked(s.get('open_last_work')); cb.toggled.connect(lambda v: self.set('open_last_work', v))
             words.append('마지막 작품')
+            import workpos
+            self.open_target = row('작품을 열 때', QComboBox(), '이동 위치 마지막 작업 위치 매번 선택')
+            [self.open_target.addItem(n, k) for k, n in workpos.TARGETS]; self.open_target.setCurrentIndex(max(0, self.open_target.findData(s.get('open_target'))))
+            self.open_target.currentIndexChanged.connect(lambda i: self.set('open_target', self.open_target.itemData(i)))
+            note('작품별로 다르게 하려면 홈의 작품 목록에서 오른쪽 클릭 → \'열 때 이동할 곳\'을 고르세요.')
+            b = QPushButton('모든 작품의 위치 기록 지우기…'); b.clicked.connect(self.forget_positions); l.addWidget(b); words.append('위치 기록')
             b = QPushButton('모든 화면 설정 초기화…'); b.setObjectName('Danger'); b.clicked.connect(self.reset_all); l.addWidget(b); words.append('전체 초기화')
             note('초기화는 이 기기의 화면 설정만 기본값으로 되돌립니다. 작품·원고·인물·설정 자료·백업은 지우지 않으며, 데이터 폴더 위치도 그대로입니다.')
         elif c == '화면 및 테마':
@@ -194,6 +200,12 @@ class SettingsPage(QWidget):
         except Exception: return '확인 불가'
 
     # ------------------------------------------------------------ apply (29: 즉시 반영)
+    def forget_positions(self):
+        import workpos
+        if not confirm(self, '위치 기록 지우기', '모든 작품의 마지막 작업 위치(메뉴·씬·커서) 기록을 지울까요?\n원고와 작품 자료는 지우지 않습니다.'): return
+        if self.app.work: self.app._skip_remember = True
+        workpos.forget(self.s); self.save(); self.app.toast('위치 기록을 지웠습니다. 원고는 그대로입니다.')
+
     def set(self, k, v):
         self.s.set(k, v); self.save()
 

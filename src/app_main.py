@@ -7,6 +7,7 @@ Security notes:
   folder, the per-device settings file, and export paths the user picks in a dialog.
 """
 import dialogue_types
+import workpos
 import os, sys
 from pathlib import Path
 import core
@@ -71,7 +72,13 @@ class MainWindow(QMainWindow):
         self.setWindowTitle(f'드라마 집필실 {APP_VERSION} — 가상 데이터 전용 개발 버전')
         ic = asset_path('app_icon') or (Path(__file__).resolve().parent / 'assets' / 'app_icon' / 'app_icon_main.png')
         if ic and Path(ic).exists(): self.setWindowIcon(QIcon(str(ic)))
-        self.resize(1600, 900)
+        self.resize(1600, 900); self._start_max = False; self._work_menu = None; self._skip_remember = False
+        try:   # 2-8 창 크기/위치 (공통 창 설정) — 화면 안으로 배치
+            from PySide6.QtGui import QGuiApplication
+            screens = [(r.x(), r.y(), r.width(), r.height()) for r in (sc_.availableGeometry() for sc_ in QGuiApplication.screens())]
+            g = workpos.place_geom(settings.get('window_geom'), screens)
+            if g: self.setGeometry(*g[:4]); self._start_max = g[4]
+        except Exception: pass
         root = QWidget(); self.setCentralWidget(root)
         h = QHBoxLayout(root); h.setContentsMargins(12, 12, 12, 0); h.setSpacing(10)
         # first sidebar: 13 common menus (12-6)
@@ -197,7 +204,8 @@ class MainWindow(QMainWindow):
         for k, b in self.menu_buttons.items(): b.setChecked(k == key)
         page = self.pages[key]; self.stack.setCurrentWidget(page)
         if hasattr(page, 'refresh'): page.refresh()
-        self.settings.set('last_menu', key); self.settings.save()
+        if key not in ('home', 'settings', 'backup'): self._work_menu = key
+        self.settings.set('last_menu', key); self.remember_pos(); self.settings.save()
 
     # ---------------------------------------------------------------- work handling
     def _exists(self, id):
@@ -213,21 +221,64 @@ class MainWindow(QMainWindow):
         self._char_cache = {}; self._img_cache = None
         self.work_label.setText(self.work.info()['title'])
         self.settings.set('last_work', id); self.settings.save()
-        self.refresh_tree(); self.editor.load_scene(None)
-        first = next((s['id'] for e in self.work.episodes() for s in self.work.scenes(e['id'])), None)
-        if first: self.editor.load_scene(first)
+        self.refresh_tree(); self.editor.load_scene(None); self._work_menu = None; self._skip_remember = False
+        # 2-8 위치 기억: 작품별 마지막 씬·커서·스크롤·참고 탭. 지워진 씬이면 가까운 유효 항목으로.
+        entry = self.settings.get('work_pos').get(id, {})
+        order = [(e['id'], [s['id'] for s in self.work.scenes(e['id'])]) for e in self.work.episodes()]
+        sid, notice = workpos.resolve_scene(order, entry)
+        if sid:
+            self.editor.load_scene(sid); self.refresh_tree()
+            if sid == entry.get('scene'): self.restore_cursor(entry)
+        if isinstance(entry.get('ref_tab'), int) and entry['ref_tab'] < self.ref_tabs.count(): self.ref_tabs.setCurrentIndex(entry['ref_tab'])
+        if notice: self.toast(notice)
         self.set_save_state('저장됨')
-        if go_editor: self.go('write' if first else 'episodes')
+        if go_editor:
+            target = workpos.target_for(self.settings, id)
+            if target == 'ask': target = self.ask_open_target()
+            menu = entry.get('menu') if target == 'last' else target
+            if menu not in self.pages or menu == 'home' and target == 'last': menu = 'write'
+            if menu == 'write' and not sid: menu = 'episodes'
+            self.go(menu)
+            if target == 'last' and menu == 'write' and entry.get('focus') and not self.focus_mode: self.toggle_focus()
         self.check_recovery()
 
+    def restore_cursor(self, entry):
+        ed = self.editor.editor
+        try:
+            c = ed.textCursor(); c.setPosition(max(0, min(entry.get('pos', 0), ed.document().characterCount() - 1))); ed.setTextCursor(c)
+            v = entry.get('scroll', 0); ed.verticalScrollBar().setValue(v)
+            QTimer.singleShot(0, lambda: ed.verticalScrollBar().setValue(v))
+        except Exception: pass   # 위치만 포기, 원고는 그대로
+
+    def ask_open_target(self):
+        """2-8 '매번 선택'. 취소하면 마지막 작업 위치."""
+        from PySide6.QtWidgets import QInputDialog
+        items = [n for k, n in workpos.TARGETS if k != 'ask']
+        name, ok = QInputDialog.getItem(self, '작품 열기', '어디로 이동할까요?', items, 0, False)
+        return next((k for k, n in workpos.TARGETS if n == name), 'last') if ok else 'last'
+
+    def remember_pos(self):
+        """2-8: 작품 전환·닫기·메뉴 이동 때 위치 저장 (ID·숫자·메뉴 키만)."""
+        if not self.work or self._skip_remember: return
+        try:
+            ed = self.editor.editor; sid = self.editor.scene
+            r = self.work.db.execute('SELECT episode_id FROM scene WHERE id=?', (sid,)).fetchone() if sid else None
+            workpos.remember(self.settings, self.work.id, {'menu': self._work_menu, 'scene': sid, 'episode': r[0] if r else None,
+                'pos': ed.textCursor().position() if sid else 0, 'scroll': ed.verticalScrollBar().value() if sid else 0,
+                'ref_tab': self.ref_tabs.currentIndex(), 'focus': bool(self.focus_mode)})
+        except Exception: pass
+
     def reopen_work(self):
+        self.remember_pos(); self.settings.save()   # 2-8 복원 시 기존 위치 시도
         id = self.work.id; self.work.close(); self.work = None; self.autosave = None
         self.open_work(id, go_editor=False); self.go(self.settings.get('last_menu'))
 
     def close_work(self):
         if not self.flush_all(ask=True): return False
+        self.remember_pos(); self.settings.save()
         self.draft_timer.stop()
         if self.work: self.work.close()
+        self.editor.scene = None   # 닫힌 작품의 씬을 다음 작품에 반영하려다 실패하던 문제 방지
         self.work = None; self.autosave = None; self.draft = None; self.draft_paused = False; return True
 
     def with_work(self, id, fn):
@@ -463,7 +514,10 @@ class MainWindow(QMainWindow):
         if getattr(self, 'toasts', None) and self.toasts.cards: self.toasts.relayout()
 
     def closeEvent(self, e):
-        if self.close_work(): self.timer.stop(); e.accept()
+        if self.close_work():
+            self.timer.stop(); e.accept()
+            m = self.isMaximized(); g = self.normalGeometry() if m else self.geometry()
+            self.settings.set('window_geom', workpos.clean_geom([g.x(), g.y(), g.width(), g.height(), int(m)])); self.settings.save()
         else: e.ignore()
 
 
@@ -528,7 +582,7 @@ def main():
     picked = choose_folder(settings)
     if not picked: return 0
     folder, pw = picked
-    w = MainWindow(StudioCatalog(folder, pw), settings); w.show()
+    w = MainWindow(StudioCatalog(folder, pw), settings); w.showMaximized() if w._start_max else w.show()
     return app.exec()
 
 
