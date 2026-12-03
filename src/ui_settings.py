@@ -16,7 +16,7 @@ CATS = ('일반 설정', '화면 및 테마', '화면 배치', '대본 편집기
 KEYS = {  # 분류별 초기화 대상 (기기 화면 설정만)
     '일반 설정': ('open_last_work', 'last_menu', 'open_target', 'work_open_target', 'window_geom'), '화면 및 테마': ('theme', 'mode', 'ui_font_px'),
     '화면 배치': ('menu_hidden', 'menu_order', 'menu_collapsed', 'show_detail', 'show_reference', 'home_hidden', 'board_hide_empty', 'board_show_progress', 'board_sort', 'board_hidden_states', 'home_view', 'home_size', 'home_fields', 'shelf_fields', 'home_recent_count', 'home_recent_hidden', 'recent_opened'),
-    '대본 편집기': ('editor_font_pt', 'editor_zoom', 'autocomplete'), '단축키': ('shortcuts',), '인물 및 관계도': ('char_thumb_size', 'char_image_ratio', 'char_archived_autocomplete', 'char_required', 'char_view', 'char_tab', 'char_recent', 'char_last', 'char_display', 'char_group', 'char_group_collapsed', 'role_colors', 'char_table_cols'),
+    '대본 편집기': ('editor_font_pt', 'editor_zoom', 'autocomplete'), '단축키': ('shortcuts',), '인물 및 관계도': ('char_thumb_size', 'char_image_ratio', 'char_archived_autocomplete', 'char_required', 'char_view', 'char_tab', 'char_recent', 'char_last', 'char_display', 'char_group', 'char_search_scope', 'char_search_exact', 'char_sort', 'char_sort_desc', 'char_group_collapsed', 'role_colors', 'char_table_cols'),
     '집필 목표 및 통계': ('records_unit', 'records_stamp', 'records_range', 'records_hidden', 'records_order', 'records_view'),
     '알림': ('toast_seconds', 'sound_mute', 'sound_categories', 'focus_hide_notices'), '저장 및 백업': ('trash_days', 'trash_auto_delete', 'backup_view'),
     '보안 및 개인정보': ('search_recent_on', 'search_remember'), '내보내기': (), '기기 및 동기화': (), '프로그램 정보': ()}

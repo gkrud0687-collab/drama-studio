@@ -24,11 +24,13 @@ DEFAULTS = {
     'open_target': 'last', 'work_pos': {}, 'work_open_target': {}, 'window_geom': [],
     'board_hide_empty': True, 'board_show_progress': True, 'board_sort': 'worked', 'board_hidden_states': [],
     'home_size': 'medium', 'home_fields': ['type', 'genre', 'status', 'modified'], 'shelf_fields': [], 'home_recent_count': 6, 'home_recent_hidden': {}, 'recent_opened': {},
+    'char_search_scope': 'name', 'char_search_exact': False, 'char_sort': 'default', 'char_sort_desc': False,
 }
 _HOME_FIELDS = ('type', 'genre', 'status', 'modified', 'subgenres', 'episodes', 'chars', 'created', 'author', 'tags', 'target_date')
 _CHOICES = {'char_display': ('card', 'list', 'table'), 'char_group': ('role', 'none'),
             'open_target': ('last', 'write', 'episodes', 'characters', 'planning', 'home', 'ask'), 'board_sort': ('worked', 'title', 'progress'),
-            'home_view': ('shelf', 'gallery', 'list'), 'home_size': ('small', 'medium', 'large'), 'home_recent_count': (3, 6, 9, 12)}
+            'home_view': ('shelf', 'gallery', 'list'), 'home_size': ('small', 'medium', 'large'), 'home_recent_count': (3, 6, 9, 12),
+            'char_search_scope': ('name', 'all'), 'char_sort': ('default', 'name', 'display', 'role', 'age', 'lines', 'scenes', 'first', 'last', 'fill')}
 _GROUP_KEYS = ('주연', '조연', '악역', '단역', '특수', '미정·기타', '임시')
 ALLOWED_TYPES = {k: type(v) for k, v in DEFAULTS.items()}
 _HEX = set('0123456789abcdef')

@@ -788,6 +788,18 @@ class CharactersPage(QWidget):
         left = QVBoxLayout(); lay.addLayout(left, 1)
         left.addWidget(label('등장인물', 'Title'))
         self.search = QLineEdit(); self.search.setPlaceholderText('이름·초성 검색 (Ctrl+F)'); self.search.setClearButtonEnabled(True); self.search.textChanged.connect(self.refresh); left.addWidget(self.search)
+        import charsearch       # 3-5 검색 범위·정확히·필터·정렬
+        srow = QHBoxLayout(); left.addLayout(srow)
+        self.scope = QComboBox(); [self.scope.addItem(n, k) for k, n in charsearch.SCOPES]; self.scope.setCurrentIndex(max(0, self.scope.findData(app.settings.get('char_search_scope'))))
+        self.exact = QCheckBox('정확히'); self.exact.setChecked(app.settings.get('char_search_exact'))
+        self.filter_btn = QPushButton('필터…'); self.filter_btn.clicked.connect(self.edit_filters); self.filters = dict(charsearch.EMPTY_FILTERS)
+        srow.addWidget(self.scope, 1); srow.addWidget(self.exact); srow.addWidget(self.filter_btn)
+        orow = QHBoxLayout(); left.addLayout(orow)
+        self.sort = QComboBox(); [self.sort.addItem(n, k) for k, n in charsearch.SORTS]; self.sort.setCurrentIndex(max(0, self.sort.findData(app.settings.get('char_sort'))))
+        self.desc = QCheckBox('내림차순'); self.desc.setChecked(app.settings.get('char_sort_desc'))
+        orow.addWidget(QLabel('정렬')); orow.addWidget(self.sort, 1); orow.addWidget(self.desc)
+        for wdg, sig in ((self.scope, self.scope.currentIndexChanged), (self.exact, self.exact.toggled), (self.sort, self.sort.currentIndexChanged), (self.desc, self.desc.toggled)):
+            sig.connect(self._search_opts)
         frow = QHBoxLayout(); left.addLayout(frow)
         self.view = QComboBox(); [self.view.addItem(n, k) for k, n in CHAR_VIEWS]; self.view.setCurrentIndex(max(0, self.view.findData(app.settings.get('char_view'))))
         self.view.currentIndexChanged.connect(self._view_filter); frow.addWidget(QLabel('보기')); frow.addWidget(self.view, 1)
@@ -971,8 +983,13 @@ class CharactersPage(QWidget):
         if w:
             if self.cid is None:
                 self.cid = self.app.settings.get('char_last').get(w.id)        # 작업 위치 기억
-            q = self.search.text().strip(); view = self.view.currentData()
-            ids = {c['id'] for c in w.speaker_candidates(q, None, 10000, include_archived=True)} if q else None
+            import charsearch
+            q = self.search.text().strip(); view = self.view.currentData(); scope = self.scope.currentData(); exact = self.exact.isChecked()
+            ids = {c['id'] for c in w.speaker_candidates(q, None, 10000, include_archived=True)} if q and scope == 'name' and not exact else None
+            self._hits = {}; sort = self.sort.currentData(); need_app = sort in ('lines', 'scenes', 'first', 'last') or self.filters.get('lines') or self.filters.get('episode')
+            appear = charsearch.appearance(w) if need_app else {}
+            aliases = {}
+            for cid, n in w.db.execute('SELECT cid,name FROM name_alias WHERE active=1'): aliases.setdefault(cid, []).append(n)
             trash = self.show_trash.isChecked()
             self.trash_btn.setText('선택 인물 복원' if trash else '휴지통으로'); self.view.setEnabled(not trash)
             from ui_charimages import char_pixmap, thumb_size, THUMB
@@ -983,8 +1000,13 @@ class CharactersPage(QWidget):
             rows = []
             for c in w.characters(include_deleted=True):
                 if c['deleted'] != trash: continue
-                if ids is not None and c['id'] not in ids and not trash: continue
-                f = flags.get(c['id'], {})
+                f = flags.get(c['id'], {}); p = w.profile(c['id'])
+                if q:
+                    hits = charsearch.match(p, aliases.get(c['id'], []), q, scope, exact)
+                    if ids is not None and c['id'] in ids and not hits: hits = ['이름']
+                    if not hits: continue
+                    self._hits[c['id']] = hits
+                if not trash and not charsearch.passes(c, p, f, flags, c['id'] in imgs, appear.get(c['id']), self.filters): continue
                 if not trash:
                     if view == 'archived':
                         if not f.get('archived'): continue
@@ -995,13 +1017,37 @@ class CharactersPage(QWidget):
                     if view == 'norel' and c['id'] in related: continue
                     if view == 'recent' and c['id'] not in recent: continue
                 key = (recent.index(c['id']),) if view == 'recent' else (not f.get('pinned'), not f.get('favorite'), c['name'], c['id'])
-                rows.append((key, c, f))
-            rows.sort(key=lambda r: r[0])
+                rows.append((key, c, f, charsearch.sort_key(sort, c, p, f, appear.get(c['id']))))
+            if sort == 'default' or view == 'recent': rows.sort(key=lambda r: r[0])
+            else: rows = charsearch.order([(r[3], (r[1]['name'], r[1]['id']), r) for r in rows], sort, self.desc.isChecked())
+            rows = [r[:3] for r in rows]
+            nf = len(charsearch.active_filters(self.filters)); self.filter_btn.setText(f'필터({nf})…' if nf else '필터…')
             self._fill_items(w, rows, flags, imgs, size, ratio, grouped=view != 'recent' and not trash)
         self.list.blockSignals(False)
         cur = self.list.currentItem()
         if cur is None and self.cid: self.cid = None
         self._sel_count(); self.select(cur, remember=False)
+
+    # ---------------------------------------------------------- 3-5 검색·필터·정렬
+    def _search_opts(self, *_):
+        st = self.app.settings
+        st.set('char_search_scope', self.scope.currentData()); st.set('char_search_exact', self.exact.isChecked())
+        st.set('char_sort', self.sort.currentData()); st.set('char_sort_desc', self.desc.isChecked()); st.save(); self.refresh()
+
+    def edit_filters(self):
+        from ui_charsearch import CharFilterDialog
+        import charsearch
+        w = self.app.work
+        if not w: return
+        ps = [w.profile(c['id']) for c in w.characters()]
+        genders = sorted({p['A:성별'] for p in ps if p.get('A:성별')})
+        alive = list(charsearch.ALIVE_STATES) + sorted({p['J:생존 상태'] for p in ps if p.get('J:생존 상태')} - set(charsearch.ALIVE_STATES))
+        d = CharFilterDialog(self, self.filters, genders, alive)
+        if d.exec() == QDialog.Accepted: self.filters = d.values(); self.refresh()
+
+    def set_filters(self, **kw):
+        import charsearch
+        self.filters = dict(charsearch.EMPTY_FILTERS, **kw); self.refresh()
 
     # ---------------------------------------------------------- 3-4·12-8 보기 방식
     def _fill_items(self, w, rows, flags, imgs, size, ratio, grouped):
@@ -1025,6 +1071,8 @@ class CharactersPage(QWidget):
                 text = '\n'.join(x for x in (c['name'], p.get('A:표시명', ''), c['role'] + (f' · {extra}' if extra else ''), ('[' + ' · '.join(tags) + ']') if tags else '') if x)
             else:
                 text = f"{c['name']}   ·  {c['role']}" + (f"   [{' · '.join(tags)}]" if tags else '')
+            hits = getattr(self, '_hits', {}).get(c['id'])
+            if hits and hits != ['이름']: text += ('\n' if card else '   ') + '[일치: ' + ', '.join(hits[:3]) + ']'
             it = QListWidgetItem(icon(c['id'], c['role']), text); it.setData(Qt.UserRole, c['id'])
             if card:
                 it.setTextAlignment(Qt.AlignHCenter | Qt.AlignTop); fm = self.list.fontMetrics()
