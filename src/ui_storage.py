@@ -208,7 +208,8 @@ class BackupPage(QWidget):
         ids, nb = d.selected()
         if not ids: return
         if not self.app.flush_all(ask=True): return
-        try: raw = self.app.store.export_package(ids, nb)
+        pos = self.app.settings.get('work_pos') if d.positions.isChecked() else None
+        try: raw = self.app.store.export_package(ids, nb, pos)
         except Exception: QMessageBox.warning(self, '백업 파일', '작품 파일을 검사하는 중 문제가 있어 만들지 않았습니다.'); return
         path = ask_save_path(self, f"드라마집필실 백업 {datetime.now().strftime('%Y%m%d')}.dsbackup", '드라마 집필실 백업 (*.dsbackup)')
         if not path: return
@@ -237,6 +238,10 @@ class BackupPage(QWidget):
         else: cur = None
         try: results = self.app.store.import_package(raw, pw, modes)
         except Exception: QMessageBox.warning(self, '복원', '복원 중 문제가 있었습니다. 기존 작품은 그대로입니다.'); results = []
+        if d.restore_pos.isChecked():
+            import workpos
+            for k, v in self.app.store.package_positions(info, results).items(): workpos.remember(self.app.settings, k, v)
+            self.app.settings.save()
         if cur: self.app.open_work(cur, go_editor=False); self.app.go('backup')
         names = {it['id']: it['title'] or it['id'][:8] for it in info['works']}
         QMessageBox.information(self, '복원 결과', '\n'.join(f"{names.get(a, '이름 모음집')}: {t}" for a, b, t in results) or '복원한 항목이 없습니다.')
@@ -306,6 +311,7 @@ class PackageDialog(QDialog):
             b = QPushButton(text); b.clicked.connect(lambda _=False, s=state: [self.list.item(i).setCheckState(s) for i in range(self.list.count())]); row.addWidget(b)
         row.addStretch()
         self.namebook = QCheckBox('이름 모음집도 함께 담기'); l.addWidget(self.namebook)
+        self.positions = QCheckBox('작업 위치도 함께 담기 (다른 PC에서 이어 쓰기용, 작품 ID·숫자만)'); self.positions.setChecked(True); l.addWidget(self.positions)
         l.addWidget(label('파일에는 암호화된 작품 파일과 검사값만 들어갑니다 (제목 등 평문 없음).', 'Muted'))
         bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel); bb.button(QDialogButtonBox.Ok).setText('확인'); bb.button(QDialogButtonBox.Cancel).setText('취소'); bb.accepted.connect(self.accept); bb.rejected.connect(self.reject); l.addWidget(bb)
 
@@ -313,23 +319,41 @@ class PackageDialog(QDialog):
         return [self.list.item(i).data(Qt.UserRole) for i in range(self.list.count()) if self.list.item(i).checkState() == Qt.Checked], self.namebook.isChecked()
 
 
+def _facts_text(f):
+    if not f: return '정보 없음'
+    return f"수정 {local_time(f['modified']) if f.get('modified') else '-'} · 회차 {f.get('episodes')} · 씬 {f.get('scenes')} · 인물 {f.get('characters')}"
+
+
 class ImportDialog(QDialog):
+    """2-8 다른 PC에서 가져오기: 검사 결과, 이 PC와의 관계(새 작품·이름 같은 다른 작품·같은 내용·충돌), 복원 방법 선택. 자동 덮어쓰기·병합 없음."""
     def __init__(self, info, parent=None):
-        super().__init__(parent); self.setWindowTitle('백업 파일 검사 결과'); self.resize(640, 420); l = QVBoxLayout(self)
+        super().__init__(parent); self.setWindowTitle('백업 파일 검사 결과'); self.resize(920, 460); l = QVBoxLayout(self)
         l.addWidget(label(f"만든 시각: {local_time(info['created'])} · 작품 {len(info['works'])}개"))
-        self.table = QTableWidget(0, 3); self.table.setHorizontalHeaderLabels(['작품', '검사', '복원 방법']); self.table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
-        self.table.verticalHeader().hide(); self.table.setEditTriggers(QAbstractItemView.NoEditTriggers); l.addWidget(self.table, 1); self.combos = {}
+        self.table = QTableWidget(0, 4); self.table.setHorizontalHeaderLabels(['작품', '검사', '이 PC와 비교', '복원 방법'])
+        hh = self.table.horizontalHeader(); hh.setSectionResizeMode(QHeaderView.ResizeToContents); hh.setSectionResizeMode(2, QHeaderView.Stretch)
+        self.table.verticalHeader().hide(); self.table.setEditTriggers(QAbstractItemView.NoEditTriggers); self.table.setWordWrap(True); l.addWidget(self.table, 1); self.combos = {}
         for it in info['works']:
             i = self.table.rowCount(); self.table.insertRow(i)
             self.table.setItem(i, 0, QTableWidgetItem(it['title'] or '(열 수 없음)'))
             self.table.setItem(i, 1, QTableWidgetItem('정상' if it['ok'] else it['problem']))
+            if not it['ok']: rel = '-'
+            elif it['exists'] and it.get('same_content'): rel = '같은 작품이 이미 있고 내용도 같습니다 (중복)'
+            elif it['exists']: rel = f"같은 작품이지만 내용이 다릅니다 (충돌)\n백업 파일: {_facts_text(it.get('facts'))}\n이 PC: {_facts_text(it.get('local'))}"
+            elif it.get('same_title'): rel = '제목이 같은 다른 작품이 있습니다. 별개 작품으로 등록됩니다.'
+            else: rel = f"새 작품 · {_facts_text(it.get('facts'))}"
+            self.table.setItem(i, 2, QTableWidgetItem(rel))
             if it['ok'] and it['exists']:
-                c = QComboBox(); c.addItem('새 작품으로 따로 복원 (기본)', 'new'); c.addItem('기존 작품 교체 (먼저 백업)', 'replace'); c.addItem('건너뛰기', 'skip')
-                self.table.setCellWidget(i, 2, c); self.combos[it['id']] = c
-            else: self.table.setItem(i, 2, QTableWidgetItem('복원' if it['ok'] else '복원하지 않음'))
+                c = QComboBox()
+                if it.get('same_content'): c.addItem('건너뛰기 (기본, 내용 같음)', 'skip'); c.addItem('새 작품으로 따로 복원', 'new')
+                else: c.addItem('새 작품으로 따로 복원 (기본)', 'new'); c.addItem('기존 작품 교체 (먼저 백업)', 'replace'); c.addItem('건너뛰기 (기존 유지)', 'skip')
+                self.table.setCellWidget(i, 3, c); self.combos[it['id']] = c
+            else: self.table.setItem(i, 3, QTableWidgetItem('복원' if it['ok'] else '복원하지 않음'))
+        self.table.resizeRowsToContents()
         nb = info.get('namebook')
         if nb: l.addWidget(label('이름 모음집: ' + ('기존 것을 유지 (덮어쓰지 않음)' if nb['exists'] else '함께 복원') if nb['ok'] else '이름 모음집: 검사값 불일치로 복원하지 않음', 'Muted'))
-        l.addWidget(label('같은 작품이 이미 있으면 기본은 새 작품으로 따로 복원합니다. 자동으로 덮어쓰지 않습니다.', 'Muted'))
+        self.restore_pos = QCheckBox(f"작업 위치도 복원 (백업에 담긴 작품 {len(info.get('positions') or {})}개의 마지막 메뉴·씬·커서)"); l.addWidget(self.restore_pos)
+        self.restore_pos.setChecked(bool(info.get('positions'))); self.restore_pos.setEnabled(bool(info.get('positions')))
+        l.addWidget(label('같은 작품이 이미 있으면 자동으로 덮어쓰거나 합치지 않습니다. 원래 백업 파일은 바뀌지 않습니다. 인터넷 연결은 필요 없습니다.', 'Muted'))
         bb = QDialogButtonBox(); bb.addButton('복원', QDialogButtonBox.AcceptRole); bb.addButton('취소', QDialogButtonBox.RejectRole)
         bb.accepted.connect(self.accept); bb.rejected.connect(self.reject); l.addWidget(bb)
         if not any(it['ok'] for it in info['works']) and not (nb and nb['ok']): bb.buttons()[0].setEnabled(False)

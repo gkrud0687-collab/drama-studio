@@ -45,8 +45,9 @@ class Storage(unittest.TestCase):
         bad = r2.inspect_package(pkg, 'wrong'); self.assertFalse(bad['works'][0]['ok'])
         res = r2.import_package(pkg, 'pw-a'); self.assertEqual(res[0][1], self.a)
         w = r2.open(self.a); self.assertEqual(w.blocks(self.s)[0][4], '가상 원문'); w.close()
-        # same id again -> default new id, replace makes safety backup, skip
-        res = r2.import_package(pkg, 'pw-a'); new = res[0][1]; self.assertNotEqual(new, self.a); self.assertEqual(r2.open(new).info()['title'], '가상 작품 가')
+        # same id again, same content -> default skip (v1.78 중복 안내); explicit new id, replace makes safety backup, skip
+        res = r2.import_package(pkg, 'pw-a'); self.assertEqual((res[0][1], res[0][2]), (None, '내용이 같아 건너뜀'))
+        res = r2.import_package(pkg, 'pw-a', {self.a: 'new'}); new = res[0][1]; self.assertNotEqual(new, self.a); self.assertEqual(r2.open(new).info()['title'], '가상 작품 가')
         res = r2.import_package(pkg, 'pw-a', {self.a: 'replace'}); self.assertEqual(res[0][1], self.a); self.assertEqual(len(r2.backups(self.a)), 1)
         self.assertIsNone(r2.import_package(pkg, 'pw-a', {self.a: 'skip'})[0][1])
         # tampering / unsafe zips refused before writing

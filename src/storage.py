@@ -75,10 +75,13 @@ class StorageCatalogMixin:
         return done
 
     # ---------------------------------------------------------- package backup (전체/선택 백업·다른 PC 복원)
-    def export_package(self, ids, include_namebook=False):
-        """선택 작품(또는 전체)의 암호화 파일을 그대로 묶는다. 제목·원고 평문은 들어가지 않는다."""
+    def export_package(self, ids, include_namebook=False, positions=None):
+        """선택 작품(또는 전체)의 암호화 파일을 그대로 묶는다. 제목·원고 평문은 들어가지 않는다.
+        positions: 2-8 작업 위치 {작품 ID: 위치} (ID·숫자·메뉴 키만, 선택)."""
         if not ids: raise ValueError('no works')
+        import workpos
         man = {'format': PACKAGE_FORMAT, 'version': 1, 'created': now(), 'works': [], 'namebook': None}
+        if positions: man['positions'] = {k: v for k, v in workpos.clean_positions(positions).items() if k in ids}
         buf = io.BytesIO()
         with zipfile.ZipFile(buf, 'w', zipfile.ZIP_STORED) as z:
             for id in ids:
@@ -107,18 +110,30 @@ class StorageCatalogMixin:
             if not isinstance(man, dict) or man.get('format') != PACKAGE_FORMAT or man.get('version') != 1 or not isinstance(man.get('works'), list): raise ValueError('bad manifest')
             listed = {w.get('file') for w in man['works']} | ({man['namebook']['file']} if man.get('namebook') else set())
             if listed != set(names) - {'manifest.json'}: raise ValueError('manifest does not match contents')
-            existing = {r['id'] for r in self.listing()[0]} | {r['id'] for r in self.listing(trash=True)[0]}
-            out = {'created': man.get('created', ''), 'works': [], 'namebook': None}
+            here = self.listing()[0] + self.listing(archived=True)[0] + self.listing(trash=True)[0]
+            existing = {r['id'] for r in here}; titles = {}
+            for r in here: titles.setdefault(r['title'].strip().casefold(), []).append(r['id'])
+            import workpos
+            pos = man.get('positions') if isinstance(man.get('positions'), dict) else {}
+            out = {'created': man.get('created', ''), 'works': [], 'namebook': None, 'positions': workpos.clean_positions(pos)}
             for e in man['works']:
                 id = checked_id(e.get('id')) if isinstance(e.get('id'), str) else None
                 if not id or e.get('file') != f'works/{id}.vault': raise ValueError('bad manifest entry')
-                data = z.read(e['file']); item = {'id': id, 'ok': False, 'problem': '', 'title': '', 'exists': id in existing, 'data': data}
+                data = z.read(e['file']); item = {'id': id, 'ok': False, 'problem': '', 'title': '', 'exists': id in existing, 'data': data,
+                                                  'same_content': False, 'facts': None, 'local': None, 'same_title': False}
                 if sha(data) != e.get('sha256') or len(data) != e.get('size'): item['problem'] = '검사값 불일치 (파일 손상 또는 변조)'
                 else:
                     try:
                         plain = decrypt(data, password)
-                        with closing(self._validate(id, encrypt(plain, self.password))) as db: item['title'] = db.execute('SELECT title FROM work').fetchone()[0]
+                        with closing(self._validate(id, encrypt(plain, self.password))) as db: item['title'] = db.execute('SELECT title FROM work').fetchone()[0]; item['facts'] = _facts(db)
                         item['ok'] = True; item['plain'] = plain
+                        # 2-8 다른 PC: 같은 ID면 내용 같음/다름(충돌)과 양쪽 버전 정보, 다른 ID인데 제목이 같으면 별개 작품 안내
+                        if item['exists']:
+                            try:
+                                mine = decrypt(self.path(id).read_bytes(), self.password); item['same_content'] = sha(mine) == sha(plain)
+                                with closing(self._validate(id, self.path(id).read_bytes())) as db2: item['local'] = _facts(db2)
+                            except Exception: item['local'] = None
+                        item['same_title'] = any(x != id for x in titles.get(item['title'].strip().casefold(), []))
                     except Exception:
                         item['problem'] = '암호가 다르거나 작품 구조가 올바르지 않음'
                 out['works'].append(item)
@@ -133,8 +148,8 @@ class StorageCatalogMixin:
         info = self.inspect_package(raw, password); modes = modes or {}; results = []
         for it in info['works']:
             if not it['ok']: results.append((it['id'], None, it['problem'])); continue
-            mode = modes.get(it['id'], 'new' if it['exists'] else 'same')
-            if mode == 'skip': results.append((it['id'], None, '건너뜀')); continue
+            mode = modes.get(it['id'], ('skip' if it['same_content'] else 'new') if it['exists'] else 'same')
+            if mode == 'skip': results.append((it['id'], None, '내용이 같아 건너뜀' if it['same_content'] else '건너뜀')); continue
             plain = it['plain']
             if mode == 'new' and it['exists']:
                 new = uid(); db = sqlite3.connect(':memory:')
@@ -159,6 +174,11 @@ class StorageCatalogMixin:
             except Exception: results.append(('namebook', None, '이름 모음집 암호 불일치'))
         elif nb and nb['exists']: results.append(('namebook', None, '기존 이름 모음집을 유지함 (덮어쓰지 않음)'))
         return results
+
+    def package_positions(self, info, results):
+        """복원된 작품에 맞춘 작업 위치 {결과 ID: 위치}. 새 ID로 복원했으면 새 ID로 옮긴다 (씬 ID는 그대로)."""
+        pos = info.get('positions') or {}
+        return {new: pos[old] for old, new, _ in results if new and old in pos and new != 'namebook'}
 
     def verify_backup(self, id, name):
         """백업 파일 검사 결과 (12-14 (15)): 열 수 있는지와 구조 검사."""
@@ -273,3 +293,14 @@ class VersionsMixin:
     def delete_version(self, id, *, confirmed=False):
         if not confirmed: raise PermissionError('confirmation required')
         self.db.execute('DELETE FROM manuscript_version WHERE id=?', (id,))
+
+
+def _facts(db):
+    """버전 정보 (2-8 충돌 안내용): 마지막 수정 시각·회차·씬·인물 수."""
+    def one(q):
+        try: return db.execute(q).fetchone()[0]
+        except Exception: return None
+    m = one("SELECT value FROM work_flags WHERE key='modified'")
+    try: m = json.loads(m) if m else None
+    except Exception: m = None
+    return {'modified': m or '', 'episodes': one('SELECT COUNT(*) FROM episode'), 'scenes': one('SELECT COUNT(*) FROM scene'), 'characters': one('SELECT COUNT(*) FROM character')}

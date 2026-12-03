@@ -72,7 +72,7 @@ class StorageUi(unittest.TestCase):
             only.append(a); picks.append(pkg); pg.export_package(); self.assertTrue(pkg.exists())
             self.assertNotIn('가상 백업 작품'.encode(), pkg.read_bytes(), '백업 파일에 제목 평문 없음')
             n_before = len(r.listing()[0]); picks.append(pkg); texts.append('pw-synthetic'); pg.import_package()
-            self.assertEqual(len(r.listing()[0]), n_before + 1, '같은 작품은 새 작품으로 따로 복원')
+            self.assertEqual(len(r.listing()[0]), n_before, '같은 작품·같은 내용은 기본으로 건너뜀 (v1.78)')
             picks.append(pkg); texts.append('wrong-password'); pg.import_package()
             self.assertTrue(any('암호가 다르거나' in x or '복원' in x for x in said))
             # trash dialog: list, restore, typed-title delete, empty with phrase
