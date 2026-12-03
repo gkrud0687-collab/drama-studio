@@ -530,39 +530,6 @@ class BackupPage(QWidget):
 
 
 # ======================================================================= export
-class ExportPage(QWidget):
-    def __init__(self, app):
-        super().__init__(); self.app = app
-        lay = QVBoxLayout(self)
-        lay.addWidget(label('내보내기', 'Title'))
-        lay.addWidget(label('사용자가 직접 고른 위치에만 저장합니다. 외부 전송은 없습니다. PDF 출력과 대본 양식 설정은 아직 구현되지 않았습니다.', 'Muted'))
-        f = QFormLayout(); lay.addLayout(f)
-        self.scope = QComboBox(); f.addRow('범위', self.scope)
-        self.fmt = QComboBox(); self.fmt.addItems(['DOCX (Word)', 'TXT (텍스트)']); f.addRow('형식', self.fmt)
-        b = QPushButton('파일로 저장…'); b.setObjectName('Primary'); b.clicked.connect(self.export); lay.addWidget(b)
-        lay.addStretch()
-
-    def refresh(self):
-        self.scope.clear(); self.scope.addItem('작품 전체', None)
-        if self.app.work:
-            for e in self.app.work.episodes(): self.scope.addItem(e['title'], e['id'])
-
-    def export(self):
-        w = self.app.work
-        if not w: return
-        self.app.editor_flush()
-        docx = self.fmt.currentIndex() == 0
-        path, _ = QFileDialog.getSaveFileName(self, '내보내기', w.info()['title'] + ('.docx' if docx else '.txt'), 'Word (*.docx)' if docx else 'Text (*.txt)')
-        if not path: return
-        ep = self.scope.currentData()
-        try:
-            data = w.docx_bytes(ep) if docx else w.text(ep).encode('utf-8')
-            Path(path).write_bytes(data)
-            self.app.toast('내보내기 완료')
-        except OSError:
-            QMessageBox.warning(self, '내보내기 실패', '선택한 위치에 저장할 수 없습니다. 다른 위치를 선택해 주세요.')
-
-
 # ======================================================================= settings
 class SettingsPage(QWidget):
     def __init__(self, app):

@@ -52,6 +52,20 @@ def run(report_path):
             w.close(); kinds = [d['kind'] for d in r.backup_details(id)]
             assert kinds.count('auto') == 1, kinds
         check('자동 백업 하루 1회 정책', backups)
+        def script_output():
+            from PySide6.QtWidgets import QApplication
+            app = QApplication.instance() or QApplication([sys.argv[0]])   # 글꼴·조판에 필요 (창은 열지 않음)
+            import typeset, zipfile, io
+            r, id = st['r'], st['id']; w = r.open(id)
+            try:
+                t = w.template(w.current_template_id())
+                pdf, lay = typeset.pdf_bytes(w, t); assert pdf.startswith(b'%PDF') and lay.pages >= 1
+                lines.append(f'INFO  양식 글꼴 {t["font"]} -> 사용 글꼴 {lay.font_name} (대체 {"예" if lay.substituted else "아니요"}), {lay.pages}쪽')
+                z = zipfile.ZipFile(io.BytesIO(w.docx_with_template(t))); assert '한글 대사'.encode() in z.read('word/document.xml')
+                assert '한글 대사' in w.text_with_template(t)
+            finally:
+                w.close()
+        check('대본 양식 PDF·DOCX·TXT 출력', script_output)
     lines.append('RESULT ' + ('PASS' if ok else 'FAIL'))
     text = '\n'.join(lines) + '\n'
     if report_path:

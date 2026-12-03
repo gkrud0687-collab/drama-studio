@@ -20,12 +20,13 @@ from autosave import Autosave
 from draft_recovery import DraftRecovery
 from device_settings import DeviceSettings
 from ui_theme import palette, stylesheet, MENUS, icon_file, asset_path, APP_VERSION, STATUS
-from ui_pages import (HomePage, EditorPage, CharactersPage, BackupPage, ExportPage, SettingsPage,
+from ui_pages import (HomePage, EditorPage, CharactersPage, BackupPage, SettingsPage,
                       NotImplementedPage, NOT_IMPLEMENTED, NamesPage, label, panel)
 from ui_relmap import RelationsPage
 from ui_sections import EpisodesPage
 from ui_planning import PlanningPage, TimelinePage, NotesPage
 from ui_records import RecordsPage
+from ui_export import ExportPage
 
 UI_FONTS = ['Pretendard', 'Malgun Gothic', '맑은 고딕', 'Noto Sans CJK KR', 'Noto Sans KR', 'Apple SD Gothic Neo']
 
