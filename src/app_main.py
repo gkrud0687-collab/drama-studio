@@ -8,6 +8,7 @@ Security notes:
 """
 import dialogue_types
 import workpos
+import worktabs
 import progress
 import os, sys
 from pathlib import Path
@@ -17,7 +18,7 @@ from PySide6.QtCore import Qt, QTimer, QSize
 from PySide6.QtGui import QIcon, QFont, QKeySequence, QShortcut, QFontDatabase
 from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QHBoxLayout, QVBoxLayout, QFrame, QToolButton,
                                QStackedWidget, QSplitter, QLabel, QStatusBar, QMessageBox, QFileDialog, QInputDialog,
-                               QLineEdit, QTabWidget, QListWidget, QListWidgetItem, QTreeWidget, QTreeWidgetItem, QPlainTextEdit, QScrollArea)
+                               QLineEdit, QTabWidget, QListWidget, QListWidgetItem, QTreeWidget, QTreeWidgetItem, QPlainTextEdit, QScrollArea, QTabBar, QPushButton)
 from app_store import StudioCatalog, FolderPassword, cloud_folder_warning
 from autosave import Autosave
 from draft_recovery import DraftRecovery
@@ -100,7 +101,21 @@ class MainWindow(QMainWindow):
         self.scene_tree = QTreeWidget(); self.scene_tree.setHeaderHidden(True); self.scene_tree.itemClicked.connect(self._tree_clicked); dl.addWidget(self.scene_tree, 1)
         self.split.addWidget(self.detail)
         self.notifier = Notifier(settings); self.banner = BannerArea(self.notifier)
-        self.center_frame, cl = panel(); cl.addWidget(self.banner); self.stack = PageStack(); cl.addWidget(self.stack, 1)
+        self.center_frame, cl = panel()
+        # 2-8 작품 탭: 한 번에 실제로 열린 작품은 활성 탭 하나. 탭을 바꾸면 저장·위치 기억 후 전환.
+        self.tabs = []; self._tab_used = []; self._tab_titles = {}; self._tab_sync = False; self._saved_tabs = []
+        tr = QHBoxLayout(); tr.setContentsMargins(0, 0, 0, 0); tr.setSpacing(6)
+        self.tabbar = QTabBar(); self.tabbar.setTabsClosable(True); self.tabbar.setMovable(True); self.tabbar.setExpanding(False); self.tabbar.setDocumentMode(True)
+        self.tabbar.setElideMode(Qt.ElideRight); self.tabbar.setUsesScrollButtons(True); self.tabbar.setContextMenuPolicy(Qt.CustomContextMenu)
+        self.tabbar.currentChanged.connect(self._tab_changed); self.tabbar.tabBarClicked.connect(self._tab_changed); self.tabbar.tabCloseRequested.connect(lambda i: self.close_tab(self.tabbar.tabData(i)))
+        self.tabbar.tabMoved.connect(self._tab_moved); self.tabbar.customContextMenuRequested.connect(self._tab_menu)
+        self.restore_tabs_btn = QPushButton('이전 탭 복원'); self.restore_tabs_btn.clicked.connect(self.restore_tabs); self.restore_tabs_btn.hide()
+        tr.addWidget(self.tabbar, 1); tr.addWidget(self.restore_tabs_btn); cl.addLayout(tr)
+        saved = [t for t in worktabs.clean(settings.get('work_tabs'), settings.get('work_tabs_limit')) if self._exists(t[0])]
+        if settings.get('work_tabs_restore') == 'always': self.tabs = saved
+        elif settings.get('work_tabs_restore') == 'ask' and saved: self._saved_tabs = saved; self.restore_tabs_btn.show()
+        settings.set('work_tabs', self.tabs); self.tabbar.setVisible(bool(self.tabs))
+        cl.addWidget(self.banner); self.stack = PageStack(); cl.addWidget(self.stack, 1)
         self.split.addWidget(self.center_frame)
         self.reference, rl = panel(); self.reference.setMinimumWidth(240)
         rl.addWidget(label('참고 · 상세 정보', 'Heading'))
@@ -214,14 +229,21 @@ class MainWindow(QMainWindow):
         except Exception: return False
 
     def open_work(self, id, go_editor=True):
-        if self.work and not self.close_work(): return
+        limit = self.settings.get('work_tabs_limit')
+        tabs, gone, state = worktabs.admit(self.tabs, id, limit, self._tab_used)
+        if state == 'full':
+            self.toast(f'작품 탭 {limit}개가 모두 고정되어 더 열 수 없습니다. 고정을 풀거나 환경설정에서 탭 개수를 늘려 주세요.'); self.refresh_tabs(); return
+        if self.work and not self.close_work(): self.refresh_tabs(); return
         self.work = self.store.open(id); self.autosave = Autosave(self.work); self.characters.cid = None
         self.draft = DraftRecovery(self.work); self.draft_paused = False
         try: self.work.note_amount()      # 12-13: 오늘 시작 분량 (문서의 현재 분량만)
         except Exception: pass
         self._char_cache = {}; self._img_cache = None
-        self.work_label.setText(self.work.info()['title'])
-        ro = {k: v for k, v in self.settings.get('recent_opened').items() if k != id}; ro[id] = __import__('works').now()   # 2-1 최근 작품(연 시각, ID·시각만)
+        self.work_label.setText(self.work.info()['title']); self._tab_titles[id] = self.work.info()['title']
+        self.tabs = tabs; self._tab_used = worktabs.touch(self._tab_used, id); self.refresh_tabs()
+        if gone: self.toast(f"작품 탭이 최대 {limit}개라 가장 오래 쓰지 않은 '{self._tab_title(gone)}' 탭을 닫았습니다 (작품은 저장되어 있습니다)")
+        ro = {
+k: v for k, v in self.settings.get('recent_opened').items() if k != id}; ro[id] = __import__('works').now()   # 2-1 최근 작품(연 시각, ID·시각만)
         self.settings.set('recent_opened', dict(list(ro.items())[-100:]))
         self.settings.set('last_work', id); self.settings.save()
         self.refresh_tree(); self.editor.load_scene(None); self._work_menu = None; self._skip_remember = False
@@ -244,6 +266,99 @@ class MainWindow(QMainWindow):
             self.go(menu)
             if target == 'last' and menu == 'write' and entry.get('focus') and not self.focus_mode: self.toggle_focus()
         self.check_recovery()
+
+    # ---------------------------------------------------------------- 2-8 작품 탭
+    def _tab_title(self, id):
+        if self.work and self.work.id == id: return self.work.info()['title']
+        if id not in self._tab_titles:
+            try:
+                w = self.store.open(id)
+                try: self._tab_titles[id] = w.info()['title']
+                finally: w.close()
+            except Exception: return '(열 수 없는 작품)'
+        return self._tab_titles[id]
+
+    def refresh_tabs(self):
+        self.tabs = [t for t in self.tabs if self._exists(t[0])]
+        self._tab_sync = True
+        try:
+            while self.tabbar.count(): self.tabbar.removeTab(0)
+            for i, (id, pinned) in enumerate(self.tabs):
+                title = self._tab_title(id); self.tabbar.addTab(('고정 · ' if pinned else '') + title); self.tabbar.setTabData(i, id)
+                self.tabbar.setTabToolTip(i, title + (' (고정됨)' if pinned else ''))
+                if pinned: self.tabbar.setTabButton(i, QTabBar.RightSide, None)
+            ids = worktabs.ids(self.tabs)
+            self.tabbar.setCurrentIndex(ids.index(self.work.id) if self.work and self.work.id in ids else -1)
+        finally: self._tab_sync = False
+        self.tabbar.setVisible(bool(self.tabs))
+        self.settings.set('work_tabs', self.tabs)
+
+    def _tab_changed(self, i):
+        if self._tab_sync or i < 0: return
+        id = self.tabbar.tabData(i)
+        if id and not (self.work and self.work.id == id): self.switch_tab(id)
+
+    def switch_tab(self, id):
+        entry = self.settings.get('work_pos').get(id, {})
+        self.open_work(id, go_editor=False)
+        if not (self.work and self.work.id == id): self.refresh_tabs(); return False
+        menu = entry.get('menu') if entry.get('menu') in self.pages else 'write'
+        if menu == 'write' and not self.editor.scene: menu = 'episodes'
+        self.go(menu); return True
+
+    def _after_close(self):
+        self.work_label.setText('작품 없음'); self.refresh_tree(); self.editor.load_scene(None)
+
+    def close_tab(self, id):
+        if id not in worktabs.ids(self.tabs): return False
+        if self.work and self.work.id == id:
+            nb = worktabs.neighbour(self.tabs, id)
+            if not self.close_work(): return False                 # 닫기 전 저장 확인 (취소하면 탭 유지)
+            self.tabs = worktabs.close(self.tabs, id); self._after_close(); self.refresh_tabs()
+            if nb: self.switch_tab(nb)
+            else: self.go('home')
+        else:
+            self.tabs = worktabs.close(self.tabs, id); self.refresh_tabs()
+        self.settings.save(); return True
+
+    def close_other_tabs(self, id):
+        if not (self.work and self.work.id == id) and not self.switch_tab(id): return False
+        self.tabs = worktabs.close_others(self.tabs, id); self.refresh_tabs(); self.settings.save(); return True
+
+    def close_all_tabs(self):
+        keep = worktabs.close_all(self.tabs)
+        if self.work and self.work.id not in worktabs.ids(keep):
+            if not self.close_work(): return False
+            self._after_close()
+        self.tabs = keep; self.refresh_tabs()
+        if keep and not self.work: self.switch_tab(keep[0][0])
+        elif not keep: self.go('home')
+        self.settings.save(); return True
+
+    def pin_tab(self, id, pinned):
+        self.tabs = worktabs.set_pinned(self.tabs, id, pinned); self.refresh_tabs(); self.settings.save()
+
+    def _tab_moved(self, a, b):
+        if self._tab_sync: return
+        self.tabs = worktabs.move(self.tabs, a, b); QTimer.singleShot(0, self, self.refresh_tabs)
+
+    def _tab_menu(self, pos):
+        i = self.tabbar.tabAt(pos)
+        if i < 0: return
+        from PySide6.QtWidgets import QMenu
+        id = self.tabbar.tabData(i); pinned = dict((a, b) for a, b in self.tabs).get(id, False); m = QMenu(self)
+        m.addAction('고정 해제' if pinned else '탭 고정', lambda: self.pin_tab(id, not pinned))
+        a = m.addAction('닫기', lambda: self.close_tab(id)); a.setEnabled(not pinned)
+        m.addAction('다른 탭 닫기 (고정 탭 제외)', lambda: self.close_other_tabs(id))
+        m.addAction('전체 탭 닫기 (고정 탭 제외)', self.close_all_tabs)
+        self._tab_popup = m; m.popup(self.tabbar.mapToGlobal(pos))
+
+    def restore_tabs(self):
+        # 2-8 재실행 후 '이전 탭 복원': 작품을 바로 열지 않고 탭만 되살림 (탭을 누르면 그때 열림)
+        limit = self.settings.get('work_tabs_limit'); have = worktabs.ids(self.tabs)
+        extra = [t for t in self._saved_tabs if t[0] not in have and self._exists(t[0])]
+        self.tabs = worktabs.order(self.tabs + extra)[:max(limit, len(self.tabs))]
+        self._saved_tabs = []; self.restore_tabs_btn.hide(); self.refresh_tabs(); self.settings.save()
 
     def restore_cursor(self, entry):
         ed = self.editor.editor

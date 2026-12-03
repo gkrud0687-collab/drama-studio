@@ -508,7 +508,7 @@ class HomePage(QWidget):
         id = self.selected()
         if not id: return
         if self.app.work and self.app.work.id == id:
-            fn(self.app.work); self.app.changed(); self.app.work_label.setText(self.app.work.info()['title'])
+            fn(self.app.work); self.app.changed(); self.app.work_label.setText(self.app.work.info()['title']); self.app.refresh_tabs()
         else:
             self.app.with_work(id, lambda w: (fn(w), w.save()))
         self.refresh()
@@ -683,7 +683,7 @@ class HomePage(QWidget):
             d = WorkInfoDialog(self, w); holder['ok'] = d.exec() == QDialog.Accepted
         if self.app.work and self.app.work.id == id:
             run(self.app.work)
-            if holder['ok']: self.app.changed(); self.app.work_label.setText(self.app.work.info()['title'])
+            if holder['ok']: self.app.changed(); self.app.work_label.setText(self.app.work.info()['title']); self.app.refresh_tabs()
         else:
             def other(w):
                 run(w)

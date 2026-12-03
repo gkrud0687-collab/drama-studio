@@ -14,7 +14,7 @@ from notify import SOUND_CATEGORIES, SOUND_DEFAULTS, DURATIONS
 CATS = ('일반 설정', '화면 및 테마', '화면 배치', '대본 편집기', '단축키', '인물 및 관계도', '집필 목표 및 통계', '알림', '저장 및 백업',
         '기기 및 동기화', '보안 및 개인정보', '내보내기', '프로그램 정보')
 KEYS = {  # 분류별 초기화 대상 (기기 화면 설정만)
-    '일반 설정': ('open_last_work', 'last_menu', 'open_target', 'work_open_target', 'window_geom'), '화면 및 테마': ('theme', 'mode', 'ui_font_px', 'theme_strong'),
+    '일반 설정': ('open_last_work', 'last_menu', 'open_target', 'work_open_target', 'window_geom', 'work_tabs_limit', 'work_tabs_restore'), '화면 및 테마': ('theme', 'mode', 'ui_font_px', 'theme_strong'),
     '화면 배치': ('menu_hidden', 'menu_order', 'menu_collapsed', 'show_detail', 'show_reference', 'home_hidden', 'board_hide_empty', 'board_show_progress', 'board_sort', 'board_hidden_states', 'home_view', 'home_size', 'home_fields', 'shelf_fields', 'home_recent_count', 'home_recent_hidden', 'recent_opened'),
     '대본 편집기': ('editor_font_pt', 'editor_zoom', 'autocomplete', 'editor_view', 'editor_scope', 'editor_kind_tint', 'editor_line_highlight', 'editor_line_numbers', 'editor_line_spacing', 'editor_toolbar'), '단축키': ('shortcuts',), '인물 및 관계도': ('char_thumb_size', 'char_image_ratio', 'char_archived_autocomplete', 'char_required', 'char_view', 'char_tab', 'char_recent', 'char_last', 'char_display', 'char_group', 'char_search_scope', 'char_search_exact', 'char_sort', 'char_sort_desc', 'char_group_collapsed', 'role_colors', 'char_table_cols'),
     '집필 목표 및 통계': ('records_unit', 'records_stamp', 'records_range', 'records_hidden', 'records_order', 'records_view'),
@@ -76,6 +76,15 @@ class SettingsPage(QWidget):
             [self.open_target.addItem(n, k) for k, n in workpos.TARGETS]; self.open_target.setCurrentIndex(max(0, self.open_target.findData(s.get('open_target'))))
             self.open_target.currentIndexChanged.connect(lambda i: self.set('open_target', self.open_target.itemData(i)))
             note('작품별로 다르게 하려면 홈의 작품 목록에서 오른쪽 클릭 → \'열 때 이동할 곳\'을 고르세요.')
+            import worktabs
+            self.tab_limit = row('작품 탭 최대 개수', QComboBox(), '작품 탭 개수 탭 한도')
+            [self.tab_limit.addItem(f'{n}개' + (' (기본)' if n == worktabs.DEFAULT_LIMIT else ''), n) for n in worktabs.LIMITS]
+            self.tab_limit.setCurrentIndex(max(0, self.tab_limit.findData(s.get('work_tabs_limit'))))
+            self.tab_limit.currentIndexChanged.connect(lambda i: self.set('work_tabs_limit', self.tab_limit.itemData(i)))
+            self.tab_restore = row('다시 실행할 때 작품 탭', QComboBox(), '이전 탭 복원')
+            [self.tab_restore.addItem(n, k) for k, n in worktabs.RESTORE]; self.tab_restore.setCurrentIndex(max(0, self.tab_restore.findData(s.get('work_tabs_restore'))))
+            self.tab_restore.currentIndexChanged.connect(lambda i: self.set('work_tabs_restore', self.tab_restore.itemData(i)))
+            note('탭 개수를 줄여도 이미 열린 탭은 닫지 않고, 새 작품을 열 때부터 적용합니다. 고정 탭은 일괄 닫기에서 제외됩니다.')
             b = QPushButton('모든 작품의 위치 기록 지우기…'); b.clicked.connect(self.forget_positions); l.addWidget(b); words.append('위치 기록')
             b = QPushButton('모든 화면 설정 초기화…'); b.setObjectName('Danger'); b.clicked.connect(self.reset_all); l.addWidget(b); words.append('전체 초기화')
             note('초기화는 이 기기의 화면 설정만 기본값으로 되돌립니다. 작품·원고·인물·설정 자료·백업은 지우지 않으며, 데이터 폴더 위치도 그대로입니다.')
