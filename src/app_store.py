@@ -16,6 +16,7 @@ from planning import PlanningMixin
 from records import RecordsMixin
 from worksearch import WorkSearchMixin
 from charimages import CharImagesMixin
+from charextras import CharExtrasMixin
 from templates import TemplatesMixin
 from storage import StorageCatalogMixin, VersionsMixin
 from protection import ProtectedProject
@@ -114,7 +115,7 @@ class StudioCatalog(WorkSearchMixin, StorageCatalogMixin, RecoveryCatalog):
         p = super().open(id)
         w = StudioProject(self, id, p.db, p.base)
         try:
-            w._relmap_schema(); w._cover_schema(); w._sections_schema(); w._planning_schema(); w._records_schema(); w._templates_schema(); w._versions_schema(); w._charimages_schema()
+            w._relmap_schema(); w._cover_schema(); w._sections_schema(); w._planning_schema(); w._records_schema(); w._templates_schema(); w._versions_schema(); w._charimages_schema(); w._charextras_schema()
         except Exception:
             w.close(); raise
         return w
@@ -137,7 +138,7 @@ class StudioCatalog(WorkSearchMixin, StorageCatalogMixin, RecoveryCatalog):
             return {'cover': 'auto:1', 'cover_png': None}
 
 
-class StudioProject(CharImagesMixin, VersionsMixin, TemplatesMixin, RecordsMixin, PlanningMixin, FindReplaceMixin, SectionsMixin, CoverMixin, RelMapMixin, ProtectedProject):
+class StudioProject(CharExtrasMixin, CharImagesMixin, VersionsMixin, TemplatesMixin, RecordsMixin, PlanningMixin, FindReplaceMixin, SectionsMixin, CoverMixin, RelMapMixin, ProtectedProject):
     # ---------- structure queries ----------
     def episodes(self):
         rows = self.db.execute("SELECT e.id,e.title,e.position,COALESCE(m.data,'{}') FROM episode e LEFT JOIN episode_meta m ON m.id=e.id WHERE COALESCE(m.deleted,0)=0 ORDER BY e.position").fetchall()
@@ -212,7 +213,7 @@ class StudioProject(CharImagesMixin, VersionsMixin, TemplatesMixin, RecordsMixin
         return ids
 
     # ---------- speaker candidates (04-1 ordering) ----------
-    def speaker_candidates(self, query, scene=None, limit=20):
+    def speaker_candidates(self, query, scene=None, limit=20, include_archived=False):
         """Exact match first, then current scene → episode → recent speakers → favourites →
         name order. Uses registered names/display names/active aliases only."""
         if not norm(query): return []
@@ -229,7 +230,7 @@ class StudioProject(CharImagesMixin, VersionsMixin, TemplatesMixin, RecordsMixin
             names.setdefault(norm(name), []).append(cid)
         out = []
         for cid, name, fav, archived in self.db.execute('SELECT c.id,c.name,COALESCE(p.favorite,0),COALESCE(p.archived,0) FROM character c LEFT JOIN profiles p ON p.cid=c.id WHERE c.deleted=0'):
-            if archived: continue
+            if archived and not include_archived: continue      # 03-11: 보관함 인물은 자동완성 기본 제외(선택 포함)
             p = self.profile(cid)
             values = [name, p['A:표시명']] + [n for n, in self.db.execute('SELECT name FROM name_alias WHERE cid=? AND active=1', (cid,))]
             scores = [m for m in (name_match(query, v) for v in values if v) if m is not None]

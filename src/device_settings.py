@@ -18,8 +18,15 @@ DEFAULTS = {
     'char_thumb_size': 'medium', 'char_image_ratio': '3:4',
     'toast_seconds': 5, 'sound_mute': False, 'sound_categories': {}, 'focus_hide_notices': True, 'shortcuts': {},
     'autocomplete': True, 'open_last_work': True, 'settings_last': 1,
+    'char_view': 'all', 'char_recent': {}, 'char_last': {}, 'char_tab': 0, 'char_required': [], 'char_archived_autocomplete': False,
 }
 ALLOWED_TYPES = {k: type(v) for k, v in DEFAULTS.items()}
+_HEX = set('0123456789abcdef')
+
+
+def _is_id(x):
+    """작품·인물 ID(32자리 16진수)만 기기 설정에 남긴다 — 이름 같은 글자는 넣지 않는다."""
+    return isinstance(x, str) and len(x) == 32 and set(x) <= _HEX
 
 
 def settings_dir():
@@ -42,6 +49,9 @@ class DeviceSettings:
                     if k in DEFAULTS and isinstance(v, ALLOWED_TYPES[k]) and not (isinstance(v, int) and isinstance(v, bool) != isinstance(DEFAULTS[k], bool)):
                         if k == 'shortcuts': v = {a: q for a, q in v.items() if isinstance(a, str) and isinstance(q, str) and len(q) < 40}
                         if k == 'sound_categories': v = {a: b for a, b in v.items() if isinstance(a, str) and isinstance(b, bool)}
+                        if k == 'char_recent': v = {a: [c for c in b if _is_id(c)][:10] for a, b in v.items() if _is_id(a) and isinstance(b, list)}
+                        if k == 'char_last': v = {a: b for a, b in v.items() if _is_id(a) and _is_id(b)}
+                        if k == 'char_required': v = [x for x in v if isinstance(x, str) and len(x) < 40]
                         self.values[k] = v
         except Exception:
             # 12-15 (30): 저장 실패 시 정상 설정 보호 — broken file is left untouched, defaults used.

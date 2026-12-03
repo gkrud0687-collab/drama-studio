@@ -109,10 +109,11 @@ class RefImagesPanel(QWidget):
         self.list = QListWidget(); self.list.setViewMode(QListView.IconMode); self.list.setIconSize(QSize(96, 128)); self.list.setGridSize(QSize(130, 190))
         self.list.setResizeMode(QListView.Adjust); self.list.setMovement(QListView.Static); self.list.setWordWrap(True)
         self.list.itemDoubleClicked.connect(lambda _: self.view()); v.addWidget(self.list, 1)
-        row = QHBoxLayout(); v.addLayout(row)
-        for text, fn in (('추가…', self.add), ('정보 수정…', self.edit), ('앞으로', lambda: self.move(-1)), ('뒤로', lambda: self.move(1)),
-                         ('대표 이미지로', self.make_main), ('원본 보기', self.view), ('삭제', self.delete)):
-            b = QPushButton(text); b.clicked.connect(fn); row.addWidget(b)
+        from PySide6.QtWidgets import QGridLayout
+        row = QGridLayout(); v.addLayout(row)      # 두 줄 배치: 좁은 화면에서도 가로로 넘치지 않게
+        for i, (text, fn) in enumerate((('추가…', self.add), ('정보 수정…', self.edit), ('앞으로', lambda: self.move(-1)), ('뒤로', lambda: self.move(1)),
+                         ('대표 이미지로', self.make_main), ('원본 보기', self.view), ('삭제', self.delete))):
+            b = QPushButton(text); b.clicked.connect(fn); row.addWidget(b, i // 4, i % 4)
             if text == '삭제': b.setObjectName('Danger')
         self.note = QLabel('고른 파일을 복사해 작품 안에 암호화 저장합니다. 원본 파일은 바꾸지 않고, 위치 정보 등 메타데이터는 지웁니다.'); self.note.setObjectName('Muted'); self.note.setWordWrap(True); v.addWidget(self.note)
         self.rows = []

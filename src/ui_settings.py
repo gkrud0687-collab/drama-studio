@@ -3,7 +3,7 @@
 외부 오류 보고·자동 업데이트·로그인 없음."""
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QKeySequence
-from PySide6.QtWidgets import (QWidget, QHBoxLayout, QVBoxLayout, QListWidget, QStackedWidget, QLineEdit, QLabel, QComboBox, QSpinBox, QCheckBox,
+from PySide6.QtWidgets import (QWidget, QHBoxLayout, QVBoxLayout, QListWidget, QListWidgetItem, QStackedWidget, QLineEdit, QLabel, QComboBox, QSpinBox, QCheckBox,
                                QPushButton, QFormLayout, QPlainTextEdit, QTableWidget, QTableWidgetItem, QHeaderView, QKeySequenceEdit, QScrollArea,
                                QMessageBox)
 from ui_pages import label, confirm
@@ -16,7 +16,7 @@ CATS = ('일반 설정', '화면 및 테마', '화면 배치', '대본 편집기
 KEYS = {  # 분류별 초기화 대상 (기기 화면 설정만)
     '일반 설정': ('open_last_work', 'last_menu'), '화면 및 테마': ('theme', 'mode', 'ui_font_px'),
     '화면 배치': ('menu_hidden', 'menu_order', 'menu_collapsed', 'show_detail', 'show_reference', 'home_hidden'),
-    '대본 편집기': ('editor_font_pt', 'editor_zoom', 'autocomplete'), '단축키': ('shortcuts',), '인물 및 관계도': ('char_thumb_size', 'char_image_ratio'),
+    '대본 편집기': ('editor_font_pt', 'editor_zoom', 'autocomplete'), '단축키': ('shortcuts',), '인물 및 관계도': ('char_thumb_size', 'char_image_ratio', 'char_archived_autocomplete', 'char_required', 'char_view', 'char_tab', 'char_recent', 'char_last'),
     '집필 목표 및 통계': ('records_unit', 'records_stamp', 'records_range', 'records_hidden', 'records_order', 'records_view'),
     '알림': ('toast_seconds', 'sound_mute', 'sound_categories', 'focus_hide_notices'), '저장 및 백업': ('trash_days', 'trash_auto_delete', 'backup_view'),
     '보안 및 개인정보': ('search_recent_on', 'search_remember'), '내보내기': (), '기기 및 동기화': (), '프로그램 정보': ()}
@@ -82,14 +82,22 @@ class SettingsPage(QWidget):
             self.font.valueChanged.connect(self.apply_theme)
             note('바꾸면 바로 반영됩니다. 테마는 이 기기에만 저장되며 작품 데이터는 바뀌지 않습니다.')
         elif c == '화면 배치':
-            l.addWidget(label('메뉴 표시 (숨김은 데이터 삭제가 아닙니다)', 'Heading')); words.append('메뉴 표시 숨김')
-            self.menu_checks = {}
-            for key, name, _ in MENUS:
-                cb = QCheckBox(name); cb.setChecked(key not in s.get('menu_hidden')); cb.setEnabled(key not in ('home', 'settings')); cb.toggled.connect(self.apply_menu)
-                self.menu_checks[key] = cb; l.addWidget(cb)
+            l.addWidget(label('메뉴 표시와 순서 (숨김은 데이터 삭제가 아닙니다)', 'Heading')); words += ['메뉴 표시 숨김', '메뉴 순서']
+            from app_menu import menu_order
+            names = {k: n for k, n, _ in MENUS}
+            self.menu_list = QListWidget(); self.menu_list.setMinimumHeight(37 * len(MENUS) + 12)
+            for key in menu_order(s.get('menu_order')):
+                it = QListWidgetItem(names[key]); it.setData(Qt.UserRole, key)
+                flags = Qt.ItemIsEnabled | Qt.ItemIsSelectable | (Qt.ItemIsUserCheckable if key not in ('home', 'settings') else Qt.NoItemFlags)
+                it.setFlags(flags); it.setCheckState(Qt.Unchecked if key in s.get('menu_hidden') else Qt.Checked); self.menu_list.addItem(it)
+            self.menu_list.itemChanged.connect(self.apply_menu); l.addWidget(self.menu_list)
+            r = QHBoxLayout(); l.addLayout(r)
+            for text, d in (('위로', -1), ('아래로', 1)):
+                b = QPushButton(text); b.clicked.connect(lambda _=False, d=d: self.move_menu(d)); r.addWidget(b)
+            b = QPushButton('기본 순서'); b.clicked.connect(self.default_menu_order); r.addWidget(b); r.addStretch()
             for key, text in (('show_detail', '왼쪽 회차·씬 패널 표시'), ('show_reference', '오른쪽 참고 패널 표시')):
                 cb = QCheckBox(text); cb.setChecked(s.get(key)); cb.toggled.connect(lambda v, k=key: self.set_panel(k, v)); l.addWidget(cb); words.append(text)
-            note('메뉴 순서 변경은 아직 구현되지 않았습니다.')
+            note('홈과 환경설정은 숨길 수 없습니다. 순서와 숨김은 이 기기에만 저장됩니다.')
         elif c == '대본 편집기':
             self.ed_font = row('원고 글자 크기', QSpinBox(), '편집기 글꼴'); self.ed_font.setRange(9, 28); self.ed_font.setSuffix(' pt'); self.ed_font.setValue(s.get('editor_font_pt'))
             self.ed_font.valueChanged.connect(lambda v: (self.set('editor_font_pt', v), self.app.apply_editor_settings()))
@@ -115,7 +123,10 @@ class SettingsPage(QWidget):
             self.c_ratio = row('이미지 비율', QComboBox()); [self.c_ratio.addItem(n, k) for k, n in RATIO_NAMES.items()]; self.c_ratio.setCurrentIndex(max(0, self.c_ratio.findData(s.get('char_image_ratio'))))
             self.c_size.currentIndexChanged.connect(lambda _: self.set_char('char_thumb_size', self.c_size.currentData()))
             self.c_ratio.currentIndexChanged.connect(lambda _: self.set_char('char_image_ratio', self.c_ratio.currentData()))
-            note('관계도 노드 모양·크기는 관계도 화면에서 노드마다 정합니다.')
+            self.c_arch = row('보관함 인물', QCheckBox('보관함 인물도 화자 자동완성에 포함 (기본: 제외)')); self.c_arch.setChecked(s.get('char_archived_autocomplete'))
+            self.c_arch.toggled.connect(self.set_arch)
+            b = QPushButton('최근 열람 인물 기록 지우기'); b.clicked.connect(lambda: (self.s.set('char_recent', {}), self.save())); l.addWidget(b, 0, Qt.AlignLeft); words += ['최근 열람', '작성 현황', '자동완성']
+            note('관계도 노드 모양·크기는 관계도 화면에서 노드마다 정합니다. 최근 열람·마지막 위치는 인물 ID만 이 기기에 저장하며 이름은 저장하지 않습니다.')
         elif c == '집필 목표 및 통계':
             from records import UNITS
             from ui_records import UNIT_NAMES
@@ -190,8 +201,26 @@ class SettingsPage(QWidget):
         self.s.set('theme', self.theme.currentData()); self.s.set('mode', self.mode.currentData()); self.s.set('ui_font_px', self.font.value()); self.save()
         self.app.apply_theme()
 
+    def _menu_keys(self):
+        return [self.menu_list.item(i).data(Qt.UserRole) for i in range(self.menu_list.count())]
+
     def apply_menu(self, *_):
-        self.s.set('menu_hidden', [k for k, cb in self.menu_checks.items() if not cb.isChecked()]); self.save(); self.app.apply_menu()
+        items = [self.menu_list.item(i) for i in range(self.menu_list.count())]
+        self.s.set('menu_hidden', [it.data(Qt.UserRole) for it in items if it.checkState() != Qt.Checked and it.data(Qt.UserRole) not in ('home', 'settings')])
+        self.s.set('menu_order', self._menu_keys()); self.save(); self.app.apply_menu()
+
+    def move_menu(self, d):
+        r = self.menu_list.currentRow(); t = r + d
+        if r < 0 or not 0 <= t < self.menu_list.count(): return
+        self.menu_list.blockSignals(True); it = self.menu_list.takeItem(r); self.menu_list.insertItem(t, it); self.menu_list.setCurrentRow(t); self.menu_list.blockSignals(False)
+        self.apply_menu()
+
+    def default_menu_order(self):
+        names = {k: n for k, n, _ in MENUS}; hidden = set(self.s.get('menu_hidden'))
+        self.menu_list.blockSignals(True); items = {self.menu_list.item(i).data(Qt.UserRole): i for i in range(self.menu_list.count())}
+        taken = {k: self.menu_list.takeItem(self.menu_list.row(self.menu_list.findItems(names[k], Qt.MatchExactly)[0])) for k in items}
+        for k, _n, _ in MENUS: self.menu_list.addItem(taken[k])
+        self.menu_list.blockSignals(False); self.apply_menu()
 
     def set_panel(self, k, v):
         self.set(k, v); (self.app.detail if k == 'show_detail' else self.app.reference).setVisible(v)
@@ -200,6 +229,10 @@ class SettingsPage(QWidget):
         self.set(k, v); pg = self.app.characters
         combo = pg.thumb if k == 'char_thumb_size' else pg.ratio
         combo.blockSignals(True); combo.setCurrentIndex(max(0, combo.findData(v))); combo.blockSignals(False)
+
+    def set_arch(self, v):
+        self.set('char_archived_autocomplete', bool(v)); a = self.app.characters.arch_ac
+        a.blockSignals(True); a.setChecked(bool(v)); a.blockSignals(False)
 
     def set_records(self, k, v):
         self.set(k, v); pg = self.app.records

@@ -159,7 +159,10 @@ class MainWindow(QMainWindow):
         self.editor.editor.muted = QColor(p['secondary']); self.editor.apply_icons(self.mode)
 
     def apply_menu(self):
-        hidden = set(self.settings.get('menu_hidden'))
+        from app_menu import menu_order
+        hidden = set(self.settings.get('menu_hidden')) - {'home', 'settings'}
+        mv = self.menu_panel.layout()
+        for i, k in enumerate(menu_order(self.settings.get('menu_order'))): mv.insertWidget(1 + i, self.menu_buttons[k])   # 12-6 순서 변경
         for k, b in self.menu_buttons.items(): b.setVisible(k not in hidden)
 
     def toggle_collapse(self):
@@ -199,7 +202,7 @@ class MainWindow(QMainWindow):
 
     def open_work(self, id, go_editor=True):
         if self.work and not self.close_work(): return
-        self.work = self.store.open(id); self.autosave = Autosave(self.work)
+        self.work = self.store.open(id); self.autosave = Autosave(self.work); self.characters.cid = None
         self.draft = DraftRecovery(self.work); self.draft_paused = False
         try: self.work.note_amount()      # 12-13: 오늘 시작 분량 (문서의 현재 분량만)
         except Exception: pass
@@ -273,6 +276,11 @@ class MainWindow(QMainWindow):
 
     def open_trash(self):
         TrashDialog(self, self).exec(); self.home.refresh()
+
+    def find_dispatch(self):
+        """Ctrl+F: 인물 화면에서는 인물 검색창으로 (03-11 단축키 후보 — 편집기 찾기와 충돌 방지)."""
+        if self.stack.currentWidget() is self.characters: self.characters.focus_search()
+        else: self.find_replace()
 
     def find_replace(self):
         if not self.work: return
@@ -389,7 +397,7 @@ class MainWindow(QMainWindow):
 
     def apply_shortcuts(self):
         for q in self._shortcuts: q.setEnabled(False); q.setParent(None); q.deleteLater()
-        acts = {'save': self.manual_save, 'focus': self.toggle_focus, 'find': self.find_replace, 'replace': self.find_replace,
+        acts = {'save': self.manual_save, 'focus': self.toggle_focus, 'find': self.find_dispatch, 'replace': self.find_replace,
                 'detail': lambda: self.toggle_panel('detail'), 'reference': lambda: self.toggle_panel('reference'),
                 'memo': self.quick_memo, 'notices': self.show_notices}
         eff = sc.effective(self.settings.get('shortcuts'))
@@ -410,6 +418,9 @@ class MainWindow(QMainWindow):
         for combo, key in ((self.characters.thumb, 'char_thumb_size'), (self.characters.ratio, 'char_image_ratio'), (self.records.unit, 'records_unit')):
             combo.blockSignals(True); combo.setCurrentIndex(max(0, combo.findData(s.get(key)))); combo.blockSignals(False)
         self.records.stamp.blockSignals(True); self.records.stamp.setChecked(s.get('records_stamp')); self.records.stamp.blockSignals(False)
+        for w, v in ((self.characters.arch_ac, s.get('char_archived_autocomplete')),):
+            w.blockSignals(True); w.setChecked(v); w.blockSignals(False)
+        self.characters.view.blockSignals(True); self.characters.view.setCurrentIndex(max(0, self.characters.view.findData(s.get('char_view')))); self.characters.view.blockSignals(False)
         old = self.settings_page; i = self.stack.indexOf(old)
         self.settings_page = SettingsPage(self); self.pages['settings'] = self.settings_page
         self.stack.insertWidget(i, self.settings_page)

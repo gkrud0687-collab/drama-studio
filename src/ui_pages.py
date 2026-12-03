@@ -381,7 +381,7 @@ class EditorPage(QWidget):
         self.editor.setEnabled(on); self.editor.setVisible(on); self.empty.setVisible(not on)
 
     def candidates(self, q):
-        return self.app.work.speaker_candidates(q, self.scene) if self.app.work and self.scene else []
+        return self.app.work.speaker_candidates(q, self.scene, include_archived=self.app.settings.get('char_archived_autocomplete')) if self.app.work and self.scene else []
 
     def name_of(self, sid):
         return self.app.char_name(sid)
@@ -428,24 +428,49 @@ class EditorPage(QWidget):
 
 
 # ======================================================================= characters
+CHAR_VIEWS = (('all', '전체 (보관함 제외)'), ('favorite', '즐겨찾기'), ('recent', '최근 열람'), ('unused', '미사용 (대사 없음)'),
+              ('norel', '관계 미등록'), ('temporary', '임시 등록'), ('archived', '보관함'))
+
+
 class CharactersPage(QWidget):
+    """3-4 인물 목록 + 03-11 인물 편의: 보기 필터, 고정·즐겨찾기·보관함, 여러 명 선택 일괄 작업, 빠른 수정, 비교, 템플릿,
+    개별 백업, 작성 현황, 메모·할 일, 등장 씬(원고 이동), 최근 열람·작업 위치 기억, 화면 전용 단축키."""
     def __init__(self, app):
         super().__init__(); self.app = app; self.cid = None; self.fields = {}
+        from ui_charextras import MemoTab, ScenesTab, CompletionTab
         lay = QHBoxLayout(self)
         left = QVBoxLayout(); lay.addLayout(left, 1)
         left.addWidget(label('등장인물', 'Title'))
-        self.search = QLineEdit(); self.search.setPlaceholderText('이름·초성 검색'); self.search.textChanged.connect(self.refresh); left.addWidget(self.search)
+        self.search = QLineEdit(); self.search.setPlaceholderText('이름·초성 검색 (Ctrl+F)'); self.search.setClearButtonEnabled(True); self.search.textChanged.connect(self.refresh); left.addWidget(self.search)
+        frow = QHBoxLayout(); left.addLayout(frow)
+        self.view = QComboBox(); [self.view.addItem(n, k) for k, n in CHAR_VIEWS]; self.view.setCurrentIndex(max(0, self.view.findData(app.settings.get('char_view'))))
+        self.view.currentIndexChanged.connect(self._view_filter); frow.addWidget(QLabel('보기')); frow.addWidget(self.view, 1)
         from ui_charimages import RATIO_NAMES, THUMB_NAMES
         vrow = QHBoxLayout(); left.addLayout(vrow)
         self.thumb = QComboBox(); [self.thumb.addItem(n, k) for k, n in THUMB_NAMES.items()]; self.thumb.setCurrentIndex(max(0, self.thumb.findData(app.settings.get('char_thumb_size'))))
         self.ratio = QComboBox(); [self.ratio.addItem(n, k) for k, n in RATIO_NAMES.items()]; self.ratio.setCurrentIndex(max(0, self.ratio.findData(app.settings.get('char_image_ratio'))))
         vrow.addWidget(QLabel('크기')); vrow.addWidget(self.thumb); vrow.addWidget(QLabel('비율')); vrow.addWidget(self.ratio)
         self.thumb.currentIndexChanged.connect(self._view_changed); self.ratio.currentIndexChanged.connect(self._view_changed)
-        self.list = QListWidget(); self.list.currentItemChanged.connect(self.select); left.addWidget(self.list, 1)
+        self.list = QListWidget(); self.list.setSelectionMode(QAbstractItemView.ExtendedSelection); self.list.currentItemChanged.connect(self.select)
+        self.list.itemSelectionChanged.connect(self._sel_count); self.list.setContextMenuPolicy(Qt.CustomContextMenu); self.list.customContextMenuRequested.connect(self.context_menu)
+        left.addWidget(self.list, 1)
+        self.count = label('', 'Muted'); left.addWidget(self.count)
         row = QHBoxLayout(); left.addLayout(row)
-        b = QPushButton('인물 추가'); b.setObjectName('Primary'); b.clicked.connect(self.add); row.addWidget(b)
-        b = QPushButton('복제'); b.clicked.connect(self.dup); row.addWidget(b)
-        self.trash_btn = QPushButton('휴지통으로'); self.trash_btn.setObjectName('Danger'); self.trash_btn.clicked.connect(self.trash); row.addWidget(self.trash_btn)
+        from PySide6.QtWidgets import QMenu, QToolButton
+        b = QToolButton(); b.setText('인물 추가'); b.setObjectName('Primary'); b.setPopupMode(QToolButton.MenuButtonPopup); b.clicked.connect(self.add)
+        m = QMenu(b); m.addAction('빠른 등록 (이름만)  Ctrl+N', self.add); m.addAction('임시 인물로 등록', lambda: self.add(temporary=True))
+        m.addAction('여러 명 한 번에 등록…', self.bulk_add); m.addAction('템플릿으로 등록…', self.add_from_template); m.addAction('미등록 화자에서 등록…', self.from_unregistered)
+        b.setMenu(m); row.addWidget(b); self.add_btn = b
+        b = QPushButton('복제'); b.setToolTip('Ctrl+D'); b.clicked.connect(self.dup); row.addWidget(b)
+        self.trash_btn = QPushButton('휴지통으로'); self.trash_btn.setObjectName('Danger'); self.trash_btn.setToolTip('Delete'); self.trash_btn.clicked.connect(self.trash); row.addWidget(self.trash_btn)
+        row2 = QHBoxLayout(); left.addLayout(row2)
+        b = QPushButton('인물 비교…'); b.clicked.connect(self.compare); row2.addWidget(b)
+        b = QToolButton(); b.setText('도구'); b.setPopupMode(QToolButton.InstantPopup); m = QMenu(b)
+        m.addAction('선택 인물을 템플릿으로 저장…', self.save_template); m.addAction('템플릿 지우기…', self.delete_template); m.addSeparator()
+        m.addAction('개별 백업 파일로 저장…', self.export_backup); m.addAction('개별 백업 불러오기…', self.import_backup); m.addSeparator()
+        self.arch_ac = m.addAction('보관함 인물도 화자 자동완성에 포함'); self.arch_ac.setCheckable(True); self.arch_ac.setChecked(app.settings.get('char_archived_autocomplete'))
+        self.arch_ac.toggled.connect(self._arch_ac)
+        b.setMenu(m); row2.addWidget(b); self.tools_btn = b; row2.addStretch()
         self.show_trash = QCheckBox('휴지통 보기'); self.show_trash.toggled.connect(self.refresh); left.addWidget(self.show_trash)
         right = QVBoxLayout(); lay.addLayout(right, 3)
         top = QHBoxLayout(); right.addLayout(top)
@@ -456,22 +481,81 @@ class CharactersPage(QWidget):
         self.photo_btn = QPushButton('대표 이미지…'); self.photo_btn.clicked.connect(self.pick_photo); prow.addWidget(self.photo_btn)
         self.photo_del = QPushButton('지우기'); self.photo_del.clicked.connect(self.delete_photo); prow.addWidget(self.photo_del)
         col = QVBoxLayout(); top.addLayout(col, 1)
-        self.name = QLineEdit(); self.name.setPlaceholderText('이름'); col.addWidget(self.name)
-        self.role = QComboBox(); self.role.addItems(ROLES); col.addWidget(self.role)
+        self.name = QLineEdit(); self.name.setPlaceholderText('이름 (F2)'); col.addWidget(self.name)
+        rrow = QHBoxLayout(); col.addLayout(rrow)
+        self.role = QComboBox(); self.role.addItems(ROLES); rrow.addWidget(self.role)
+        self.fav_cb = QCheckBox('즐겨찾기'); self.pin_cb = QCheckBox('목록 위 고정'); self.temp_cb = QCheckBox('임시')
+        for k, cb in (('favorite', self.fav_cb), ('pinned', self.pin_cb), ('temporary', self.temp_cb)):
+            cb.toggled.connect(lambda v, k=k: self.set_flag(k, v)); rrow.addWidget(cb)
+        rrow.addStretch()
+        self.usage = label('', 'Muted'); col.addWidget(self.usage)
         col.addWidget(label('이미지는 직접 고른 로컬 파일(PNG·JPG·JPEG·WEBP)만 씁니다. 작품 안에 암호화된 사본으로 저장하고 원본 파일은 바꾸지 않습니다. 등록하지 않으면 기본 실루엣을 보여 줍니다.', 'Muted'))
         col.addStretch()
         self.tabs = QTabWidget(); right.addWidget(self.tabs, 1)
         names = {'A': '기본', 'B': '외형', 'C': '사회', 'D': '성격', 'E': '취향·생활', 'F': '관계·과거', 'G': '말투·행동', 'H': '서사', 'I': '이미지', 'J': '메모'}
+        self.field_tab = {}
         for g, s in GROUPS.items():
             page = QWidget(); f = QFormLayout(page)
             for k in s.split('|'):
                 key = g + ':' + k
                 if key in ('A:이름', 'A:역할'): continue
                 e = QLineEdit(); self.fields[key] = e; f.addRow(k, e)
-            sc = QScrollArea(); sc.setWidgetResizable(True); sc.setWidget(page); self.tabs.addTab(sc, names[g])
+            sc = QScrollArea(); sc.setWidgetResizable(True); sc.setWidget(page); self.field_tab[g] = self.tabs.addTab(sc, names[g])
         self.refs = RefImagesPanel(self); self.tabs.addTab(self.refs, '참고 이미지')
+        self.completion = CompletionTab(self); self.tabs.addTab(self.completion, '작성 현황')
+        self.memo = MemoTab(self); self.tabs.addTab(self.memo, '메모·할 일')
+        self.scenes = ScenesTab(self); self.tabs.addTab(self.scenes, '등장 씬')
+        self.tabs.setCurrentIndex(min(app.settings.get('char_tab'), self.tabs.count() - 1)); self.tabs.currentChanged.connect(self._tab_changed)
         b = QPushButton('변경 적용'); b.setObjectName('Primary'); b.clicked.connect(self.apply); right.addWidget(b)
+        # 03-11 단축키 후보: 이 화면 안에서만 (편집기와 충돌 방지). Ctrl+F는 전역 찾기가 이 화면에서 검색창으로 보낸다.
+        for key, fn in (('Ctrl+N', self.add), ('Ctrl+D', self.dup), ('F2', self.rename_focus), ('F5', self.refresh)):
+            QShortcut(QKeySequence(key), self, activated=fn, context=Qt.WidgetWithChildrenShortcut)
+        for key, fn in (('Delete', self.trash), ('Return', self.open_detail), ('Enter', self.open_detail), ('Escape', self.clear_filter)):
+            QShortcut(QKeySequence(key), self.list, activated=fn, context=Qt.WidgetShortcut)
         self.show_photo()
+
+    # ---------------------------------------------------------- helpers
+    def wid(self): return self.app.work.id if self.app.work else None
+
+    def selected_ids(self):
+        ids = [it.data(Qt.UserRole) for it in self.list.selectedItems() if it.data(Qt.UserRole)]
+        return ids or ([self.cid] if self.cid else [])
+
+    def focus_search(self): self.search.setFocus(); self.search.selectAll()
+    def rename_focus(self):
+        if self.cid: self.name.setFocus(); self.name.selectAll()
+    def open_detail(self):
+        if self.cid: self.tabs.setCurrentIndex(0); self.name.setFocus()
+    def clear_filter(self):
+        if self.search.text(): self.search.clear()
+        else: self.list.clearSelection()
+
+    def focus_field(self, key):
+        g = key.split(':')[0]
+        if key == 'A:역할': self.role.setFocus(); return
+        if g in self.field_tab: self.tabs.setCurrentIndex(self.field_tab[g])
+        e = self.fields.get(key)
+        if e: e.setFocus()
+
+    def _view_filter(self, *_):
+        s = self.app.settings; s.set('char_view', self.view.currentData()); s.save(); self.refresh()
+
+    def _tab_changed(self, i):
+        s = self.app.settings; s.set('char_tab', i); s.save()
+
+    def _arch_ac(self, v):
+        s = self.app.settings; s.set('char_archived_autocomplete', bool(v)); s.save()
+
+    def _sel_count(self):
+        n = len(self.list.selectedItems()); total = self.list.count()
+        self.count.setText(f'인물 {total}명' + (f' · {n}명 선택 (우클릭: 한꺼번에 바꾸기)' if n > 1 else ''))
+
+    def _remember(self, cid):
+        s = self.app.settings; w = self.wid()
+        if not w: return
+        rec = dict(s.get('char_recent')); lst = [c for c in rec.get(w, []) if c != cid]; rec[w] = ([cid] + lst)[:10]
+        last = dict(s.get('char_last')); last[w] = cid
+        s.set('char_recent', rec); s.set('char_last', last); s.save()
 
     # ---------------------------------------------------------- images (3-2, 3-4, 12-8)
     def _view_changed(self, *_):
@@ -508,33 +592,107 @@ class CharactersPage(QWidget):
     def images_changed(self):
         self.app.changed(); self.refresh()
 
+    # ---------------------------------------------------------- list
     def refresh(self):
         w = self.app.work; self.list.blockSignals(True); self.list.clear()
         if w:
-            q = self.search.text().strip()
-            ids = {c['id'] for c in w.speaker_candidates(q, None, 10000)} if q else None
+            if self.cid is None:
+                self.cid = self.app.settings.get('char_last').get(w.id)        # 작업 위치 기억
+            q = self.search.text().strip(); view = self.view.currentData()
+            ids = {c['id'] for c in w.speaker_candidates(q, None, 10000, include_archived=True)} if q else None
             trash = self.show_trash.isChecked()
-            self.trash_btn.setText('선택 인물 복원' if trash else '휴지통으로')
+            self.trash_btn.setText('선택 인물 복원' if trash else '휴지통으로'); self.view.setEnabled(not trash)
             from ui_charimages import char_pixmap, thumb_size, THUMB
             ratio = self.app.settings.get('char_image_ratio'); size = thumb_size(THUMB.get(self.app.settings.get('char_thumb_size'), 64), ratio)
-            self.list.setIconSize(size); imgs = w.main_image_map()
+            self.list.setIconSize(size); imgs = w.main_image_map(); flags = w.char_flags()
+            usage = w.char_usage() if view == 'unused' else {}; related = w.related_ids() if view == 'norel' else set()
+            recent = self.app.settings.get('char_recent').get(w.id, [])
+            rows = []
             for c in w.characters(include_deleted=True):
                 if c['deleted'] != trash: continue
                 if ids is not None and c['id'] not in ids and not trash: continue
-                it = QListWidgetItem(QIcon(char_pixmap(imgs.get(c['id'], (None, None))[1], size, ratio, imgs.get(c['id'], (None, None))[0])), f"{c['name']}   ·  {c['role']}")
+                f = flags.get(c['id'], {})
+                if not trash:
+                    if view == 'archived':
+                        if not f.get('archived'): continue
+                    elif f.get('archived'): continue
+                    if view == 'favorite' and not f.get('favorite'): continue
+                    if view == 'temporary' and not f.get('temporary'): continue
+                    if view == 'unused' and c['id'] in usage: continue
+                    if view == 'norel' and c['id'] in related: continue
+                    if view == 'recent' and c['id'] not in recent: continue
+                key = (recent.index(c['id']),) if view == 'recent' else (not f.get('pinned'), not f.get('favorite'), c['name'], c['id'])
+                rows.append((key, c, f))
+            rows.sort(key=lambda r: r[0])
+            for _k, c, f in rows:
+                tags = [t for t, on in (('고정', f.get('pinned')), ('즐겨찾기', f.get('favorite')), ('임시', f.get('temporary')), ('보관함', f.get('archived'))) if on]
+                it = QListWidgetItem(QIcon(char_pixmap(imgs.get(c['id'], (None, None))[1], size, ratio, imgs.get(c['id'], (None, None))[0])),
+                                     f"{c['name']}   ·  {c['role']}" + (f"   [{' · '.join(tags)}]" if tags else ''))
                 it.setData(Qt.UserRole, c['id'])
                 self.list.addItem(it)
                 if c['id'] == self.cid: self.list.setCurrentItem(it)
         self.list.blockSignals(False)
+        cur = self.list.currentItem()
+        if cur is None and self.cid: self.cid = None
+        self._sel_count(); self.select(cur, remember=False)
 
-    def select(self, it, _prev=None):
+    def select(self, it, _prev=None, remember=True):
         w = self.app.work
-        if not it or not w: self.cid = None; self.show_photo(); self.refs.fill(); return
+        if not it or not w:
+            self.cid = None; self.name.clear()
+            for e in self.fields.values(): e.clear()
+            self.usage.setText(''); self.show_photo(); self.refs.fill(); self._fill_tabs(); return
         self.cid = it.data(Qt.UserRole); p = w.profile(self.cid)
         self.name.setText(p['A:이름']); self.role.setCurrentText(p['A:역할'])
         for k, e in self.fields.items(): e.setText(p.get(k, ''))
-        self.show_photo(); self.refs.fill()
+        f = w.char_flags().get(self.cid, {})
+        for k, cb in (('favorite', self.fav_cb), ('pinned', self.pin_cb), ('temporary', self.temp_cb)):
+            cb.blockSignals(True); cb.setChecked(bool(f.get(k))); cb.blockSignals(False)
+        n, scenes = w.impact(self.cid); rel = self.cid in w.related_ids()
+        self.usage.setText(f"대사 {n}개 · 씬 {scenes}개 · 관계 {'있음' if rel else '미등록'}" + (' · 보관함' if f.get('archived') else ''))
+        self.show_photo(); self.refs.fill(); self._fill_tabs()
+        if remember: self._remember(self.cid)
 
+    def _fill_tabs(self):
+        self.completion.fill(); self.memo.fill(); self.scenes.fill()
+
+    def set_flag(self, k, v):
+        w = self.app.work
+        if not w or not self.cid: return
+        w.set_char_flags([self.cid], **{k: bool(v)}); self.app.changed(); self.refresh()
+
+    def context_menu(self, pos):
+        """빠른 정보 수정·일괄 작업 (여러 명 선택 가능)."""
+        from PySide6.QtWidgets import QMenu
+        w = self.app.work; ids = self.selected_ids()
+        if not w or not ids or self.show_trash.isChecked(): return
+        f = w.char_flags(); n = len(ids); m = QMenu(self)
+        m.addSection(f'{n}명 선택' if n > 1 else w.profile(ids[0])['A:이름'])
+        all_on = lambda k: all(f.get(c, {}).get(k) for c in ids)
+        m.addAction('즐겨찾기 해제' if all_on('favorite') else '즐겨찾기', lambda: self.batch(favorite=not all_on('favorite')))
+        m.addAction('고정 해제' if all_on('pinned') else '목록 위에 고정', lambda: self.batch(pinned=not all_on('pinned')))
+        m.addAction('보관함에서 꺼내기' if all_on('archived') else '보관함으로', lambda: self.batch(archived=not all_on('archived')))
+        m.addAction('임시 표시 해제' if all_on('temporary') else '임시로 표시', lambda: self.batch(temporary=not all_on('temporary')))
+        rm = m.addMenu('역할 바꾸기')
+        for r in ROLES: rm.addAction(r, lambda r=r: self.batch_role(r))
+        m.addSeparator()
+        if n == 1: m.addAction('이름 바꾸기  F2', self.rename_focus); m.addAction('복제  Ctrl+D', self.dup)
+        if 2 <= n <= 4: m.addAction('선택한 인물 비교…', self.compare)
+        m.addAction('휴지통으로  Delete', self.trash)
+        m.exec(self.list.mapToGlobal(pos))
+
+    def batch(self, **flags):
+        w = self.app.work; ids = self.selected_ids()
+        if not w or not ids: return
+        w.set_char_flags(ids, **flags); self.app.changed(); self.refresh()
+        if 'archived' in flags: self.app.toast(f"{len(ids)}명을 보관함으로 옮겼습니다" if flags['archived'] else f"{len(ids)}명을 보관함에서 꺼냈습니다")
+
+    def batch_role(self, role):
+        w = self.app.work; ids = self.selected_ids()
+        if not w or not ids: return
+        w.set_roles(ids, role); self.app.changed(); self.refresh()
+
+    # ---------------------------------------------------------- edit
     def apply(self):
         w = self.app.work
         if not w or not self.cid: return
@@ -548,17 +706,122 @@ class CharactersPage(QWidget):
             QMessageBox.warning(self, '적용 실패', '이름은 비워 둘 수 없습니다.'); return
         self.app.changed(); self.refresh()
 
-    def add(self):
+    def _new(self, name, make):
+        """동명이인 확인을 거쳐 인물을 만든다. make(allow_duplicate) → cid."""
+        w = self.app.work
+        try: cid = make(False)
+        except Duplicate:
+            if not confirm(self, '동명이인 확인', f'"{name}" 이름의 인물이 이미 있습니다. 별도 인물(동명이인)로 등록할까요?'): return None
+            cid = make(True)
+        self.cid = cid
+        if self.view.currentData() not in ('all',) and not self.show_trash.isChecked(): self.view.setCurrentIndex(0)
+        self.app.changed(); self.refresh(); return cid
+
+    def add(self, temporary=False):
         w = self.app.work
         if not w: return
-        name, ok = QInputDialog.getText(self, '인물 추가', '이름')
+        name, ok = QInputDialog.getText(self, '임시 인물 등록' if temporary else '인물 추가', '이름')
         if not ok or not name.strip(): return
+        self._new(name.strip(), lambda dup: w.add_character(name.strip(), allow_duplicate=dup, temporary=bool(temporary)))
+
+    def bulk_add(self):
+        from ui_charextras import BulkAddDialog
+        w = self.app.work
+        if not w: return
+        d = BulkAddDialog(self)
+        if d.exec() != QDialog.Accepted: return
+        added, skipped = w.add_characters_bulk(d.names(), temporary=d.temp.isChecked())
+        if added: self.cid = added[0]; self.app.changed()
+        self.refresh()
+        QMessageBox.information(self, '여러 명 등록', f'{len(added)}명을 등록했습니다.' + (f'\n이미 있어서 건너뜀: {", ".join(skipped[:20])}' if skipped else ''))
+
+    def from_unregistered(self):
+        from ui_charextras import UnregisteredDialog
+        w = self.app.work
+        if not w: return
+        d = UnregisteredDialog(w, self)
+        if d.exec() != QDialog.Accepted or not d.names(): return
+        added, skipped = w.add_characters_bulk(d.names())
+        if added: self.cid = added[0]; self.app.changed()
+        self.refresh()
+        self.app.toast(f'미등록 화자 {len(added)}명을 인물로 등록했습니다 (원고 글자는 그대로)')
+
+    def add_from_template(self):
+        w = self.app.work
+        if not w: return
+        ts = w.char_templates()
+        if not ts: QMessageBox.information(self, '템플릿', '저장된 인물 템플릿이 없습니다. 인물을 고른 뒤 도구 > "선택 인물을 템플릿으로 저장"을 써 보세요.'); return
+        t, ok = QInputDialog.getItem(self, '템플릿으로 등록', '템플릿', [x['name'] for x in ts], 0, False)
+        if not ok: return
+        tid = ts[[x['name'] for x in ts].index(t)]['id']
+        name, ok = QInputDialog.getText(self, '템플릿으로 등록', '새 인물 이름')
+        if not ok or not name.strip(): return
+        self._new(name.strip(), lambda dup: w.add_from_template(tid, name.strip(), allow_duplicate=dup))
+
+    def save_template(self):
+        w = self.app.work
+        if not w or not self.cid: return
+        name, ok = QInputDialog.getText(self, '템플릿으로 저장', '템플릿 이름 (이름·별명은 넣지 않습니다)')
+        if not ok or not name.strip(): return
+        try: w.save_char_template(name.strip()[:60], self.cid)
+        except ValueError: QMessageBox.warning(self, '템플릿', '템플릿 이름을 확인해 주세요.'); return
+        self.app.changed(); self.app.toast('인물 템플릿 저장')
+
+    def delete_template(self):
+        w = self.app.work
+        if not w: return
+        ts = w.char_templates()
+        if not ts: return
+        t, ok = QInputDialog.getItem(self, '템플릿 지우기', '템플릿', [x['name'] for x in ts], 0, False)
+        if not ok or not confirm(self, '템플릿 지우기', f'"{t}" 템플릿을 지웁니다. 이 템플릿으로 만든 인물은 그대로입니다.'): return
+        w.delete_char_template(ts[[x['name'] for x in ts].index(t)]['id'], confirmed=True); self.app.changed()
+
+    def compare(self):
+        from ui_charextras import CompareDialog
+        w = self.app.work
+        if not w: return
+        ids = [c for c in self.selected_ids()][:4]
+        if len(ids) < 2:
+            others = [c['id'] for c in w.characters() if c['id'] not in ids]
+            ids = (ids + others)[:2]
+        if len(ids) < 2: QMessageBox.information(self, '인물 비교', '비교하려면 인물이 두 명 이상 있어야 합니다.'); return
+        keys = [k for k in (self.app.settings.get('char_required') or []) if k in self.fields or k == 'A:역할'] or ['A:역할', 'A:성별', 'A:나이', 'A:한 줄 소개', 'C:직업', 'D:성격', 'G:말투', 'H:목표']
+        CompareDialog(w, ids, keys, self).exec()
+
+    def export_backup(self):
+        from ui_charextras import BackupDialog
+        from ui_storage import ask_save_path
+        w = self.app.work
+        if not w or not self.cid: return
+        name = w.profile(self.cid)['A:이름']; d = BackupDialog(name, self)
+        if d.exec() != QDialog.Accepted: return
+        parts, groups = d.chosen()
+        if not parts: return
+        path = ask_save_path(self, f'인물_{self.cid[:8]}.dschar', '인물 개별 백업 (*.dschar)')
+        if not path: return
         try:
-            self.cid = w.add_character(name.strip())
-        except Duplicate:
-            if not confirm(self, '동명이인 확인', '같은 이름의 인물이 이미 있습니다. 별도 인물(동명이인)로 등록할까요?'): return
-            self.cid = w.add_character(name.strip(), allow_duplicate=True)
-        self.app.changed(); self.refresh()
+            raw = w.export_character(self.cid, parts, groups); tmp = Path(str(path) + '.tmp'); tmp.write_bytes(raw); tmp.replace(path)
+        except (OSError, ValueError):
+            QMessageBox.warning(self, '개별 백업', '파일을 저장하지 못했습니다. 작품은 그대로입니다.'); return
+        self.app.toast(f'인물 개별 백업 완료 · {Path(path).name}')
+
+    def import_backup(self):
+        from ui_charextras import RestoreDialog
+        w = self.app.work
+        if not w: return
+        path, _ = QFileDialog.getOpenFileName(self, '개별 백업 불러오기', '', '인물 개별 백업 (*.dschar)')
+        if not path: return
+        try:
+            raw = Path(path).read_bytes(); doc = w.read_character_backup(raw)
+        except (OSError, ValueError):
+            QMessageBox.warning(self, '개별 백업', '열 수 없는 파일입니다. 다른 데이터 폴더 비밀번호로 만들었거나 손상된 파일일 수 있습니다.'); return
+        d = RestoreDialog(doc, self)
+        if d.exec() != QDialog.Accepted: return
+        mode = d.mode.currentData()
+        if mode == 'new' and w.duplicate(doc.get('name', '')) and not confirm(self, '동명이인 확인', f'"{doc.get("name")}" 이름의 인물이 이미 있습니다. 새 인물(동명이인)로 추가할까요?'): return
+        try: self.cid = w.restore_character_backup(raw, mode)
+        except ValueError: QMessageBox.warning(self, '개별 백업', '불러오지 못했습니다(이미지 수 한도 등). 작품은 바뀌지 않았습니다.'); return
+        self.app.changed(); self.refresh(); self.app.toast('인물 개별 백업 불러오기 완료')
 
     def dup(self):
         if self.app.work and self.cid:
@@ -574,10 +837,15 @@ class CharactersPage(QWidget):
                 if not confirm(self, '동명이인 확인', '같은 이름의 인물이 이미 있습니다. 그래도 복원할까요? (두 인물은 서로 다른 인물로 유지됩니다)'): return
                 w.restore_character(self.cid, allow_duplicate=True)
             self.app.changed(); self.refresh(); return
+        ids = self.selected_ids()
+        if len(ids) > 1:
+            total = sum(w.impact(c)[0] for c in ids)
+            if not confirm(self, '인물 휴지통 이동', f'{len(ids)}명을 휴지통으로 옮깁니다. 연결된 대사는 모두 {total}개입니다.\n원고 본문은 바뀌지 않으며 복원할 수 있습니다. 이동할까요?'): return
+            for c in ids: w.trash_character(c, confirmed=True)
+            self.cid = None; self.app.changed(); self.refresh(); return
         n, scenes = w.impact(self.cid)
         if not confirm(self, '인물 휴지통 이동', f'이 인물은 대사 {n}개, 씬 {scenes}개에 연결되어 있습니다.\n원고 본문은 바뀌지 않으며 복원할 수 있습니다. 이동할까요?'): return
         w.trash_character(self.cid, confirmed=True); self.cid = None; self.app.changed(); self.refresh()
-
 
 # ======================================================================= backup
 # ======================================================================= export

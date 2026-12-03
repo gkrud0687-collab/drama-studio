@@ -19,7 +19,7 @@ class SettingsUi(unittest.TestCase):
         from device_settings import DeviceSettings
         from PySide6.QtWidgets import QMessageBox, QApplication, QDialog
         from PySide6.QtGui import QKeySequence
-        from PySide6.QtCore import QTimer
+        from PySide6.QtCore import QTimer, Qt
         import shortcuts as sc
         app = app_main.make_app(['x'])
         answers = []; beeps = []; execs = []
@@ -51,6 +51,17 @@ class SettingsUi(unittest.TestCase):
             # (23)(29) UI 글꼴 즉시 반영
             pg.cats.setCurrentRow(1); pg.font.setValue(16); self.assertIn('font-size: 16px', app.styleSheet())
             pg.mode.setCurrentIndex(1); self.assertEqual(settings.get('mode'), 'dark'); pg.mode.setCurrentIndex(0)
+            # 12-6 메뉴 순서 변경·숨김
+            pg.cats.setCurrentRow(ui_settings.CATS.index('화면 배치')); ml = pg.menu_list
+            i = pg._menu_keys().index('records'); ml.setCurrentRow(i); pg.move_menu(-1); pg.move_menu(-1)
+            self.assertEqual(pg._menu_keys().index('records'), i - 2); self.assertEqual(settings.get('menu_order'), pg._menu_keys())
+            mv = mw.menu_panel.layout(); order = [k for j in range(mv.count()) for k, b in mw.menu_buttons.items() if mv.itemAt(j).widget() is b]
+            self.assertEqual(order, pg._menu_keys())
+            ml.item(pg._menu_keys().index('timeline')).setCheckState(Qt.Unchecked); self.assertFalse(mw.menu_buttons['timeline'].isVisible())
+            self.assertFalse(ml.item(pg._menu_keys().index('home')).flags() & Qt.ItemIsUserCheckable)
+            app.processEvents(); mw.grab().save(os.path.join(out, 'settings_menu_order.png'))
+            pg.default_menu_order(); self.assertEqual(pg._menu_keys()[:3], ['home', 'write', 'episodes'])
+            ml.item(pg._menu_keys().index('timeline')).setCheckState(Qt.Checked); self.assertTrue(mw.menu_buttons['timeline'].isVisible())
             # 편집기 글자 크기·자동완성
             pg.ed_font.setValue(18); self.assertIn('18pt', mw.editor.editor.styleSheet())
             mw.zoom = 150; mw.apply_editor_settings(); self.assertIn('27pt', mw.editor.editor.styleSheet()); mw.zoom = 100; mw.apply_editor_settings()

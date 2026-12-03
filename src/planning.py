@@ -41,6 +41,9 @@ def _text(v, name, limit=MAX_TEXT, required=False):
 class PlanningMixin:
     def _planning_schema(self):
         self.db.executescript(SCHEMA)
+        cols = {r[1] for r in self.db.execute('PRAGMA table_info(todo)')}      # v1.55 (03-11): 우선순위·숨김
+        if 'priority' not in cols: self.db.execute('ALTER TABLE todo ADD COLUMN priority INTEGER NOT NULL DEFAULT 0')
+        if 'hidden' not in cols: self.db.execute('ALTER TABLE todo ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0')
 
     # ------------------------------------------------------------------ categories (사용자 정의 + 색상 + 순서)
     def _pset(self, key, default):
@@ -218,18 +221,25 @@ class PlanningMixin:
         return out
 
     # ------------------------------------------------------------------ todo (메모와 할 일 공통 참조)
-    def add_todo(self, text, *, due='', link=None):
+    def add_todo(self, text, *, due='', link=None, priority=0):
         _text(text, 'text', 2000, required=True); _text(due, 'due', 40)
+        if priority not in (0, 1, 2): raise ValueError('invalid priority')
         l = self._clean_links([link])[0] if link else {}
         pos = self.db.execute('SELECT COALESCE(MAX(position),0)+1 FROM todo').fetchone()[0]
-        id = uid(); self.db.execute('INSERT INTO todo VALUES(?,?,0,?,?,?,?,0)', (id, text, due, json.dumps(l), pos, now())); return id
+        id = uid(); self.db.execute('INSERT INTO todo(id,text,done,due,link,position,created,deleted,priority) VALUES(?,?,0,?,?,?,?,0,?)', (id, text, due, json.dumps(l), pos, now(), priority)); return id
 
-    def todos(self, include_done=True):
-        return [{'id': i, 'text': t, 'done': bool(d), 'due': u, 'link': json.loads(l)} for i, t, d, u, l in
-                self.db.execute('SELECT id,text,done,due,link FROM todo WHERE deleted=0 AND (?=1 OR done=0) ORDER BY done, position', (int(include_done),))]
+    def todos(self, include_done=True, include_hidden=False):
+        """priority: 0 보통·1 높음·2 낮음. 숨긴 할 일은 기본 목록에서 빠진다."""
+        return [{'id': i, 'text': t, 'done': bool(d), 'due': u, 'link': json.loads(l), 'priority': p, 'hidden': bool(h)} for i, t, d, u, l, p, h in
+                self.db.execute('SELECT id,text,done,due,link,priority,hidden FROM todo WHERE deleted=0 AND (?=1 OR done=0) AND (?=1 OR hidden=0) ORDER BY done, position',
+                                (int(include_done), int(include_hidden)))]
 
-    def set_todo(self, id, *, text=None, done=None, due=None):
+    def set_todo(self, id, *, text=None, done=None, due=None, priority=None, hidden=None):
         if not self.db.execute('SELECT 1 FROM todo WHERE id=? AND deleted=0', (id,)).fetchone(): raise ValueError('missing todo')
+        if priority is not None:
+            if priority not in (0, 1, 2): raise ValueError('invalid priority')
+            self.db.execute('UPDATE todo SET priority=? WHERE id=?', (priority, id))
+        if hidden is not None: self.db.execute('UPDATE todo SET hidden=? WHERE id=?', (int(bool(hidden)), id))
         if text is not None: _text(text, 'text', 2000, required=True); self.db.execute('UPDATE todo SET text=? WHERE id=?', (text, id))
         if done is not None: self.db.execute('UPDATE todo SET done=? WHERE id=?', (int(bool(done)), id))
         if due is not None: _text(due, 'due', 40); self.db.execute('UPDATE todo SET due=? WHERE id=?', (due, id))
