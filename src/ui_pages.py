@@ -975,6 +975,8 @@ class CharactersPage(QWidget):
         m.addAction('개별 백업 파일로 저장…', self.export_backup); m.addAction('개별 백업 불러오기…', self.import_backup); m.addSeparator()
         m.addAction('역할 색…', self.edit_role_colors); self.cols_menu = m.addMenu('표형 열 고르기'); self.cols_menu.aboutToShow.connect(self._fill_cols_menu); m.addSeparator()
         m.addAction('이름 중복 검사…', self.name_scan)
+        m.addAction('선택 인물 정보 수정 이력…', self.profile_history)
+        m.addAction('인물 휴지통 관리…', self.trash_manager)
         self.arch_ac = m.addAction('보관함 인물도 화자 자동완성에 포함'); self.arch_ac.setCheckable(True); self.arch_ac.setChecked(app.settings.get('char_archived_autocomplete'))
         self.arch_ac.toggled.connect(self._arch_ac)
         b.setMenu(m); row2.addWidget(b); self.tools_btn = b; row2.addStretch()
@@ -1520,8 +1522,33 @@ class CharactersPage(QWidget):
         self.app.changed(); self.refresh(); self.app.toast('인물 개별 백업 불러오기 완료')
 
     def dup(self):
-        if self.app.work and self.cid:
-            self.cid = self.app.work.duplicate_character(self.cid); self.app.changed(); self.refresh()
+        """03-9 복제: 새 ID·독립 데이터, 이름 기본 '원본명 - 복제본', 선택 항목, 이름 중복 검사."""
+        w = self.app.work
+        if not w or not self.cid: return
+        from ui_charlife import DuplicateCharDialog
+        src = self.cid; p = w.profile(src); d = DuplicateCharDialog(self, p['A:이름'])
+        if d.exec() != QDialog.Accepted: return
+        name, keep = d.values()
+        if not name: return
+        def make(dup, n):
+            new = w.duplicate_character(src)
+            changes = {k: p.get(k, '') for k in keep}
+            if n != w.profile(new)['A:이름']: changes['A:이름'] = n
+            if changes: w.update_profile(new, changes, allow_duplicate=True)
+            return new
+        self._new(name, make)
+
+    def profile_history(self):
+        if not self.app.work or not self.cid: return
+        from ui_charlife import ProfileHistoryDialog
+        d = ProfileHistoryDialog(self, self.app.work, self.cid); d.exec()
+        if d.changed: self.app.changed(); self.refresh()
+
+    def trash_manager(self):
+        if not self.app.work: return
+        from ui_charlife import CharTrashDialog
+        d = CharTrashDialog(self, self.app); d.exec()
+        if d.changed: self.refresh()
 
     def _trash_reviewed(self, cid):
         """3-3: 이름이 겹친 기존 인물 삭제는 영향을 보여 준 뒤 따로 승인받고 휴지통으로만 옮긴다(자동 삭제 없음)."""

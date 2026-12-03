@@ -20,6 +20,7 @@ from charimages import CharImagesMixin
 from charextras import CharExtrasMixin
 from speech import SpeechMixin
 from sceneimages import SceneImagesMixin
+from charlife import CharLifeMixin
 from templates import TemplatesMixin
 from storage import StorageCatalogMixin, VersionsMixin
 from protection import ProtectedProject
@@ -141,7 +142,7 @@ class StudioCatalog(WorkSearchMixin, StorageCatalogMixin, RecoveryCatalog):
             return {'cover': 'auto:1', 'cover_png': None}
 
 
-class StudioProject(SceneImagesMixin, SpeechMixin, CharExtrasMixin, CharImagesMixin, VersionsMixin, TemplatesMixin, RecordsMixin, PlanningMixin, FindReplaceMixin, SectionsMixin, CoverMixin, RelMapMixin, ProtectedProject):
+class StudioProject(CharLifeMixin, SceneImagesMixin, SpeechMixin, CharExtrasMixin, CharImagesMixin, VersionsMixin, TemplatesMixin, RecordsMixin, PlanningMixin, FindReplaceMixin, SectionsMixin, CoverMixin, RelMapMixin, ProtectedProject):
     # ---------- structure queries ----------
     def episodes(self):
         rows = self.db.execute("SELECT e.id,e.title,e.position,COALESCE(m.data,'{}') FROM episode e LEFT JOIN episode_meta m ON m.id=e.id WHERE COALESCE(m.deleted,0)=0 ORDER BY e.position").fetchall()
