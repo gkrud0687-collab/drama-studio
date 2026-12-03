@@ -82,6 +82,8 @@ class CharImagesUi(unittest.TestCase):
             rp.view.fitInView(rp.scene.itemsBoundingRect().adjusted(-200, -200, 200, 200), Qt.KeepAspectRatio); app.processEvents()
             mw.grab().save(os.path.join(out, 'relmap_photo.png'))
             # 복제 시 이미지 포함, 기기 설정에 이미지·글자 없음
+            import ui_charlife; from PySide6.QtWidgets import QDialog                                              # v1.71부터 복제는 선택 창을 거침
+            saved[(ui_charlife.DuplicateCharDialog, 'exec')] = ui_charlife.DuplicateCharDialog.exec; ui_charlife.DuplicateCharDialog.exec = lambda dlg: QDialog.Accepted
             mw.go('characters'); pg.list.setCurrentRow(0); pg.dup(); self.assertIsNotNone(mw.work.main_image(pg.cid))
             settings.save(); dev = (Path(os.environ['DRAMA_STUDIO_SETTINGS_DIR']) / 'device.json').read_text(encoding='utf-8'); self.assertNotIn('가상', dev)
             mw.flush_all(); self.assertNotIn(b'IHDR', r.path(wid).read_bytes(), '작품 파일 안 이미지도 암호화')
