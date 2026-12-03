@@ -503,7 +503,15 @@ def choose_folder(settings, parent=None):
 
 
 def make_app(argv=None):
-    app = QApplication.instance() or QApplication(argv or sys.argv)
+    existing = QApplication.instance()
+    app = existing or QApplication(argv or sys.argv)
+    if existing:
+        # 같은 프로세스에서 다시 부를 때(자동 시험)만: 앞서 닫힌 창을 실제로 해제한다. 남은 창이 쌓이면 테마 적용
+        # (앱 전체 스타일시트)이 창 수에 비례해 느려진다. 실제 실행에서는 한 번만 불리므로 영향 없음.
+        from PySide6.QtCore import QCoreApplication, QEvent
+        for w in app.topLevelWidgets():
+            w.hide(); w.deleteLater()
+        QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
     fams = set(QFontDatabase.families())
     for f in UI_FONTS:
         if f in fams: app.setFont(QFont(f, 10)); break
