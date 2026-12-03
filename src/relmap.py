@@ -35,6 +35,8 @@ EDGE_HIST_MAX = 30
 SCHEMA = '''CREATE TABLE IF NOT EXISTS rel_map(id TEXT PRIMARY KEY,title TEXT NOT NULL,kind TEXT NOT NULL,data TEXT NOT NULL,position INTEGER NOT NULL,deleted INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS rel_node(map_id TEXT NOT NULL REFERENCES rel_map(id),cid TEXT NOT NULL REFERENCES character(id),x REAL NOT NULL,y REAL NOT NULL,data TEXT NOT NULL,PRIMARY KEY(map_id,cid));
 CREATE TABLE IF NOT EXISTS rel_edge(id TEXT PRIMARY KEY,map_id TEXT NOT NULL REFERENCES rel_map(id),a TEXT NOT NULL REFERENCES character(id),b TEXT NOT NULL REFERENCES character(id),data TEXT NOT NULL,deleted INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS rel_group(id TEXT PRIMARY KEY,map_id TEXT NOT NULL REFERENCES rel_map(id),data TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS rel_preset(id TEXT PRIMARY KEY,name TEXT NOT NULL,data TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS rel_edge_hist(edge_id TEXT NOT NULL REFERENCES rel_edge(id),at TEXT NOT NULL,data TEXT NOT NULL);'''
 
 
@@ -79,6 +81,25 @@ def clean_edge(d):
         info[k] = [checked_id(x) for x in info[k]]
     out.update(info)
     return out
+
+
+GROUP_MAX = 50
+PRESET_KEYS = ('line', 'icon', 'show_icon', 'label_shape', 'color', 'width', 'curvature')
+
+
+def clean_group(d):
+    """그룹 영역 (3-7·12-9): 반투명 배경·점선 테두리. 이름·색·위치·크기·잠금·접기. 인물은 영역 안에 놓인 노드로 센다."""
+    out = {'name': str(d.get('name', '')).strip()[:60] or '그룹', 'color': d.get('color', '#A1A77B'), 'x': d.get('x', 0.0), 'y': d.get('y', 0.0),
+           'w': d.get('w', 420.0), 'h': d.get('h', 300.0), 'locked': bool(d.get('locked', False)), 'collapsed': bool(d.get('collapsed', False))}
+    if not _hex(out['color']) or not _finite(out['x'], out['y'], out['w'], out['h']) or not (80 <= out['w'] <= 6000 and 60 <= out['h'] <= 6000):
+        raise ValueError('invalid group')
+    return out
+
+
+def group_members(group, nodes):
+    """그룹 영역 안에 중심이 있는 노드 cid (여러 그룹에 동시에 속할 수 있음)."""
+    g = group
+    return [n['cid'] for n in nodes if g['x'] <= n['x'] <= g['x'] + g['w'] and g['y'] <= n['y'] <= g['y'] + g['h']]
 
 
 def edge_summary(e):
@@ -205,6 +226,8 @@ class RelMapMixin:
                 self.db.execute('INSERT INTO rel_node VALUES(?,?,?,?,?)', (new, cid, x, y, d))
             for a, b, d in self.db.execute('SELECT a,b,data FROM rel_edge WHERE map_id=? AND deleted=0', (id,)).fetchall():
                 self.db.execute('INSERT INTO rel_edge VALUES(?,?,?,?,?,0)', (uid(), new, a, b, d))
+            for (d,) in self.db.execute('SELECT data FROM rel_group WHERE map_id=?', (id,)).fetchall():
+                self.db.execute('INSERT INTO rel_group VALUES(?,?,?)', (uid(), new, d))
         return new
 
     def nodes(self, map_id):
@@ -271,6 +294,46 @@ class RelMapMixin:
         row = self.db.execute('SELECT data FROM rel_edge_hist WHERE edge_id=? AND rowid=?', (id, n)).fetchone()
         if not row: raise ValueError('missing history')
         self.update_edge(id, **json.loads(row[0]))
+
+    # ---------------------------------------------------------------- 그룹 영역·디자인 프리셋 (3-7·12-9)
+    def groups(self, map_id):
+        return [{'id': i, **clean_group(json.loads(d))} for i, d in self.db.execute('SELECT id,data FROM rel_group WHERE map_id=? ORDER BY rowid', (map_id,))]
+
+    def add_group(self, map_id, **d):
+        if not self.db.execute('SELECT 1 FROM rel_map WHERE id=? AND deleted=0', (map_id,)).fetchone(): raise ValueError('missing map')
+        if self.db.execute('SELECT COUNT(*) FROM rel_group WHERE map_id=?', (map_id,)).fetchone()[0] >= GROUP_MAX: raise ValueError('too many groups')
+        id = uid(); self.db.execute('INSERT INTO rel_group VALUES(?,?,?)', (id, map_id, json.dumps(clean_group(d)))); return id
+
+    def update_group(self, id, **changes):
+        row = self.db.execute('SELECT data FROM rel_group WHERE id=?', (id,)).fetchone()
+        if not row: raise ValueError('missing group')
+        self.db.execute('UPDATE rel_group SET data=? WHERE id=?', (json.dumps(clean_group({**json.loads(row[0]), **changes})), id))
+
+    def delete_group(self, id, *, confirmed=False):
+        """그룹 영역만 지운다. 안에 있던 인물·노드·관계는 그대로."""
+        if not confirmed: raise ValueError('confirmation required')
+        if self.db.execute('DELETE FROM rel_group WHERE id=?', (id,)).rowcount != 1: raise ValueError('missing group')
+
+    def rel_presets(self):
+        return [{'id': i, 'name': n, 'data': json.loads(d)} for i, n, d in self.db.execute('SELECT id,name,data FROM rel_preset ORDER BY name')]
+
+    def save_rel_preset(self, name, edge):
+        """관계선 디자인(선 종류·아이콘·라벨 모양·색·굵기·곡률)만 저장한다. 관계 내용은 넣지 않는다."""
+        name = (name or '').strip()
+        if not name or len(name) > 40: raise ValueError('invalid preset name')
+        d = {k: clean_edge(edge)[k] for k in PRESET_KEYS}
+        if self.db.execute('SELECT COUNT(*) FROM rel_preset').fetchone()[0] >= 50: raise ValueError('too many presets')
+        id = uid(); self.db.execute('INSERT INTO rel_preset VALUES(?,?,?)', (id, name, json.dumps(d))); return id
+
+    def apply_rel_preset(self, preset_id, edge_ids):
+        row = self.db.execute('SELECT data FROM rel_preset WHERE id=?', (preset_id,)).fetchone()
+        if not row: raise ValueError('missing preset')
+        d = json.loads(row[0])
+        with self.edit():
+            for e in edge_ids: self.update_edge(e, **{k: d[k] for k in PRESET_KEYS if k in d})
+
+    def delete_rel_preset(self, preset_id):
+        if self.db.execute('DELETE FROM rel_preset WHERE id=?', (preset_id,)).rowcount != 1: raise ValueError('missing preset')
 
     def move_nodes(self, map_id, positions):
         """여러 노드 위치를 한 번에 (자동 배치 확정). 잠긴 노드는 건너뛴다. 이전 위치를 돌려줘 되돌릴 수 있게 한다."""

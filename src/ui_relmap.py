@@ -13,7 +13,8 @@ from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QGraphicsScene
                                QDialogButtonBox, QDoubleSpinBox, QMessageBox, QFileDialog, QInputDialog, QColorDialog, QLabel,
                                QTabWidget, QSpinBox, QPlainTextEdit, QListWidget, QListWidgetItem)
 from relmap import (NODE_STYLES, NODE_STYLE_NAMES, LINE_STYLES, LINE_STYLE_NAMES, ICONS, ICON_NAMES, MAP_KINDS, SIZES,
-                    REL_TYPES, TRUTH, STATES, LAYOUTS, filter_map, auto_layout, edge_summary)
+                    REL_TYPES, TRUTH, STATES, LAYOUTS, filter_map, auto_layout, edge_summary, group_members)
+from PySide6.QtCore import QTimer
 from ui_theme import ROLE_COLORS, ASSETS, palette, icon_file
 
 BASE = {'polaroid': (140, 172), 'production_file': (210, 110), 'character_card': (190, 84), 'circle': (110, 136),
@@ -203,6 +204,58 @@ class EdgeItem(QGraphicsItem):
             p.setPen(QColor(self.pal['text'])); p.drawText(lr, Qt.AlignCenter, self.d['label'])
 
 
+class GroupItem(QGraphicsObject):
+    """그룹 영역 (12-9: 반투명 배경 + 점선 테두리). 인물 노드보다 뒤에 그린다."""
+    moved = Signal(str, float, float)
+
+    def __init__(self, d, pal):
+        super().__init__(); self.d, self.pal = d, pal; self.count = 0; self.setZValue(-1)
+        self.setFlags(QGraphicsItem.ItemIsSelectable | (QGraphicsItem.ItemIsMovable if not d['locked'] else QGraphicsItem.GraphicsItemFlag(0)))
+        self.setPos(d['x'], d['y'])
+
+    def boundingRect(self):
+        return QRectF(-2, -34, self.d['w'] + 4, (40 if self.d['collapsed'] else self.d['h']) + 36)
+
+    def paint(self, p, opt, widget=None):
+        p.setRenderHint(QPainter.Antialiasing); c = QColor(self.d['color'])
+        h = 40 if self.d['collapsed'] else self.d['h']; r = QRectF(0, 0, self.d['w'], h)
+        fill = QColor(c); fill.setAlpha(38); p.setBrush(fill)
+        p.setPen(QPen(c.darker(115) if not self.isSelected() else QColor(self.pal['primary']), 2.2 if self.isSelected() else 1.6, Qt.DashLine)); p.drawRoundedRect(r, 14, 14)
+        f = QFont(p.font()); f.setBold(True); f.setPointSizeF(9.5); p.setFont(f); fm = QFontMetrics(f)
+        t = f"{self.d['name']} · {self.count}명" + (' (접힘)' if self.d['collapsed'] else '')
+        tw = fm.horizontalAdvance(t) + 20; pill = QRectF(12, -30, tw, 24)                        # 이름표는 영역 위쪽: 노드에 가리지 않게
+        p.setPen(Qt.NoPen); p.setBrush(QColor(self.pal['surface'])); p.drawRoundedRect(pill, 12, 12)
+        p.setPen(QColor(self.pal['text'])); p.drawText(pill, Qt.AlignCenter, t)
+        if self.d['locked']:
+            p.setPen(QColor(self.pal['text'])); p.drawText(QRectF(r.right() - 60, -30, 50, 24), Qt.AlignRight | Qt.AlignVCenter, '잠금')
+
+    def mouseReleaseEvent(self, e):
+        super().mouseReleaseEvent(e); self.moved.emit(self.d['id'], self.pos().x(), self.pos().y())
+
+
+class MiniMap(QGraphicsView):
+    """12-9 미니맵 (왼쪽 아래, 접기·펼치기; 넓은 화면에서 잘리지 않게). 누른 곳으로 본 화면을 옮긴다."""
+    def __init__(self, main):
+        super().__init__(main.scene(), main); self.main = main
+        self.setFixedSize(220, 150); self.setInteractive(False); self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff); self.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.setRenderHint(QPainter.Antialiasing); self.setStyleSheet('border: 1px solid rgba(0,0,0,60); border-radius: 6px;')
+
+    def refit(self):
+        r = self.scene().itemsBoundingRect()
+        if not r.isNull(): self.fitInView(r.adjusted(-80, -80, 80, 80), Qt.KeepAspectRatio)
+        self.viewport().update()
+
+    def drawBackground(self, p, rect):
+        p.fillRect(rect, QColor(self.main.pal['surface']))
+
+    def drawForeground(self, p, rect):
+        vr = self.main.mapToScene(self.main.viewport().rect()).boundingRect()
+        p.setPen(QPen(QColor(self.main.pal['primary']), 0)); p.setBrush(Qt.NoBrush); p.drawRect(vr)
+
+    def mousePressEvent(self, e):
+        self.main.centerOn(self.mapToScene(e.position().toPoint())); self.viewport().update()
+
+
 class MapView(QGraphicsView):
     def __init__(self, scene):
         super().__init__(scene)
@@ -216,6 +269,16 @@ class MapView(QGraphicsView):
         step = 24; x0 = int(rect.left()) - int(rect.left()) % step; y0 = int(rect.top()) - int(rect.top()) % step
         pts = [QPointF(x, y) for x in range(x0, int(rect.right()) + step, step) for y in range(y0, int(rect.bottom()) + step, step)]
         if len(pts) < 60000: p.drawPoints(pts)
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        mm = getattr(self, 'minimap', None)
+        if mm: mm.move(8, self.viewport().height() - mm.height() - 8)
+
+    def scrollContentsBy(self, dx, dy):
+        super().scrollContentsBy(dx, dy)
+        mm = getattr(self, 'minimap', None)
+        if mm and mm.isVisible(): mm.viewport().update()
 
     def wheelEvent(self, e):
         if e.modifiers() & Qt.ControlModifier:
@@ -296,6 +359,22 @@ class EdgeDialog(QDialog):
                 'memo': self.memo.toPlainText()}
 
 
+class GroupDialog(QDialog):
+    def __init__(self, parent, d):
+        super().__init__(parent); self.setWindowTitle('그룹 영역 편집'); f = QFormLayout(self)
+        self.name = QLineEdit(d['name']); self.name.setMaxLength(60); self.color = QLineEdit(d['color'])
+        pick = QPushButton('색 선택'); pick.clicked.connect(lambda: (lambda c: c.isValid() and self.color.setText(c.name().upper()))(QColorDialog.getColor(QColor(self.color.text()), self)))
+        row = QHBoxLayout(); row.addWidget(self.color); row.addWidget(pick)
+        self.w = QSpinBox(); self.w.setRange(80, 6000); self.w.setValue(int(d['w'])); self.h = QSpinBox(); self.h.setRange(60, 6000); self.h.setValue(int(d['h']))
+        self.locked = QCheckBox('잠금 (끌어도 움직이지 않음)'); self.locked.setChecked(d['locked'])
+        for t, wd in (('이름', self.name), ('색', row), ('너비', self.w), ('높이', self.h)): f.addRow(t, wd)
+        f.addRow(self.locked); f.addRow(QLabel('인원수는 영역 안에 놓인 인물 노드로 셉니다. 한 인물이 여러 그룹에 걸쳐도 됩니다.'))
+        bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel); bb.accepted.connect(self.accept); bb.rejected.connect(self.reject); f.addRow(bb)
+
+    def values(self):
+        return {'name': self.name.text(), 'color': self.color.text().strip(), 'w': float(self.w.value()), 'h': float(self.h.value()), 'locked': self.locked.isChecked()}
+
+
 class EdgeHistoryDialog(QDialog):
     """관계 수정 이력·복원 (3-7)."""
     def __init__(self, parent, work, edge_id):
@@ -328,10 +407,24 @@ class RelationsPage(QWidget):
         self.maps = QComboBox(); self.maps.currentIndexChanged.connect(self.load_map); bar.addWidget(self.maps, 1)
         for text, fn in (('새 관계도', self.new_map), ('배경 전환', self.toggle_bg), ('관계도 복제', self.dup_map)):
             b = QPushButton(text); b.clicked.connect(fn); bar.addWidget(b)
+        from PySide6.QtWidgets import QToolButton, QMenu
+        st = app.settings
+        mb = QToolButton(); mb.setText('그룹·디자인'); mb.setPopupMode(QToolButton.InstantPopup); dm = QMenu(mb); mb.setMenu(dm); bar.addWidget(mb); self.design_btn = mb
+        gm = dm.addMenu('그룹 영역')
+        gm.addAction('그룹 영역 추가', self.add_group); gm.addAction('선택 그룹 편집…', self.edit_group)
+        gm.addAction('선택 그룹 접기/펼치기', self.toggle_group); gm.addAction('선택 그룹 삭제 (인물 유지)', self.delete_group)
+        pm = dm.addMenu('관계선 디자인 프리셋'); pm.aboutToShow.connect(lambda: self._fill_presets(pm)); self.preset_menu = pm
+        bm = dm.addMenu('배경 밝기'); self.bg_actions = {}
+        for k, n in (('theme', '전체 테마 따라가기'), ('light', '항상 밝게'), ('dark', '항상 어둡게')):
+            a = bm.addAction(n); a.setCheckable(True); a.setChecked(st.get('relmap_bg_mode') == k); a.triggered.connect(lambda _=False, k=k: self.set_bg_mode(k)); self.bg_actions[k] = a
+        dm.addSeparator()
+        self.mini_act = dm.addAction('미니맵 보기'); self.mini_act.setCheckable(True); self.mini_act.setChecked(st.get('relmap_minimap')); self.mini_act.toggled.connect(self.set_minimap)
+        self.tools_act = dm.addAction('도구 모음 보기'); self.tools_act.setCheckable(True); self.tools_act.setChecked(st.get('relmap_toolbar')); self.tools_act.toggled.connect(self.set_toolbar)
         bar.addSpacing(12)
         self.add_char = QComboBox(); bar.addWidget(self.add_char, 1)
         b = QPushButton('인물 배치'); b.setObjectName('Primary'); b.clicked.connect(self.place); bar.addWidget(b)
-        bar2 = QHBoxLayout(); lay.addLayout(bar2)
+        self.tools = QWidget(); tv = QVBoxLayout(self.tools); tv.setContentsMargins(0, 0, 0, 0); lay.addWidget(self.tools)   # 12-9 도구 모음 숨김
+        bar2 = QHBoxLayout(); tv.addLayout(bar2)
         self.node_style = QComboBox(); [self.node_style.addItem(NODE_STYLE_NAMES[k], k) for k in NODE_STYLES]; bar2.addWidget(QLabel('노드 모양')); bar2.addWidget(self.node_style)
         self.node_size = QComboBox(); [self.node_size.addItem(n, k) for k, n in (('small', '소'), ('medium', '중'), ('large', '대'))]; bar2.addWidget(self.node_size)
         b = QPushButton('선택 노드에 적용'); b.clicked.connect(self.apply_node_style); bar2.addWidget(b)
@@ -339,7 +432,7 @@ class RelationsPage(QWidget):
                          ('확대', lambda: self.view.scale(1.15, 1.15)), ('축소', lambda: self.view.scale(1 / 1.15, 1 / 1.15)), ('전체 보기', self.fit), ('이미지로 저장…', self.export)):
             b = QPushButton(text); b.clicked.connect(fn); bar2.addWidget(b)
         bar2.addStretch()
-        bar3 = QHBoxLayout(); lay.addLayout(bar3)
+        bar3 = QHBoxLayout(); tv.addLayout(bar3)
         bar3.addWidget(QLabel('보기 필터'))
         self.f_text = QLineEdit(); self.f_text.setPlaceholderText('인물 이름'); self.f_text.setMaximumWidth(110); self.f_text.textChanged.connect(self.apply_filter); bar3.addWidget(self.f_text)
         self.f_role = QComboBox(); self.f_role.addItem('모든 역할', '')
@@ -353,7 +446,7 @@ class RelationsPage(QWidget):
         self.f_unlinked = QCheckBox('미연결 인물만'); self.f_unlinked.toggled.connect(self.apply_filter); bar3.addWidget(self.f_unlinked)
         b = QPushButton('초기화'); b.clicked.connect(self.reset_filter); bar3.addWidget(b)
         bar3.addStretch()
-        bar4 = QHBoxLayout(); lay.addLayout(bar4)
+        bar4 = QHBoxLayout(); tv.addLayout(bar4)
         bar4.addWidget(QLabel('자동 배치'))
         self.layout_mode = QComboBox(); [self.layout_mode.addItem(n, k) for k, n in LAYOUTS]; bar4.addWidget(self.layout_mode)
         self.preview_btn = QPushButton('미리보기'); self.preview_btn.clicked.connect(self.preview_layout); bar4.addWidget(self.preview_btn)
@@ -366,12 +459,19 @@ class RelationsPage(QWidget):
         bar4.addStretch()
         self._preview = None; self._last_layout = None; self._layout_buttons()
         self.scene = QGraphicsScene(self); self.view = MapView(self.scene); lay.addWidget(self.view, 1)
+        self.view.minimap = MiniMap(self.view); self.view.minimap.setVisible(app.settings.get('relmap_minimap'))
+        self.tools.setVisible(app.settings.get('relmap_toolbar')); self.group_items = {}
+        self.scene.changed.connect(lambda *_: self.view.minimap.isVisible() and self.view.minimap.viewport().update())
         self.hint = QLabel(self.HINT)
         self.hint.setObjectName('Muted'); lay.addWidget(self.hint)
 
     # ---------------------------------------------------------------- data
+    def _pal(self):
+        st = self.app.settings; mode = st.get('relmap_bg_mode')
+        return palette(st.get('theme'), st.get('mode') if mode == 'theme' else mode)
+
     def refresh(self):
-        w = self.app.work; self.view.pal = palette(self.app.settings.get('theme'), self.app.settings.get('mode'))
+        w = self.app.work; self.view.pal = self._pal()
         self.maps.blockSignals(True); self.maps.clear()
         if w:
             for m in w.rel_maps(): self.maps.addItem(f"{m['title']} · {m['kind']}", m['id'])
@@ -381,7 +481,8 @@ class RelationsPage(QWidget):
         self.load_map()
 
     def load_map(self, *_):
-        self.scene.clear(); self.nodes = {}; self.edge_items = {}
+        self.remember_view()
+        self.scene.clear(); self.nodes = {}; self.edge_items = {}; self.group_items = {}
         w = self.app.work; self.map_id = self.maps.currentData() if w else None
         self.add_char.clear()
         if not w or not self.map_id: return
@@ -406,7 +507,110 @@ class RelationsPage(QWidget):
         for e in w.episodes(): self.f_ep.addItem(e['title'], e['id'])
         self.f_ep.setCurrentIndex(max(0, self.f_ep.findData(cur))); self.f_ep.blockSignals(False)
         self._chars = {cid: {'name': chars[cid]['name'], 'role': chars[cid]['role']} for cid in self.nodes}
-        self._preview = None; self._layout_buttons(); self.apply_filter()
+        for g in w.groups(self.map_id):
+            gi = GroupItem(g, self.view.pal); gi.moved.connect(self.group_moved); self.scene.addItem(gi); self.group_items[g['id']] = gi
+        self._update_groups()
+        self._preview = None; self._layout_buttons(); self.apply_filter(); self.restore_view()
+
+    # ---------------------------------------------------------------- 12-9 그룹·미니맵·도구 모음·배경·위치 기억·프리셋
+    def _update_groups(self):
+        nodes = [{'cid': c, 'x': it.pos().x(), 'y': it.pos().y()} for c, it in self.nodes.items()]
+        hidden = set()
+        for gi in self.group_items.values():
+            mem = group_members(gi.d, nodes); gi.count = len(mem); gi.update()
+            if gi.d['collapsed']: hidden |= set(mem)
+        self._collapsed_hidden = hidden
+        if self.view.minimap.isVisible(): QTimer.singleShot(0, self.view.minimap, self.view.minimap.refit)
+
+    def group_moved(self, gid, x, y):
+        self.app.work.update_group(gid, x=x, y=y); self.group_items[gid].d.update(x=x, y=y); self.app.changed(); self._update_groups(); self.apply_filter()
+
+    def add_group(self):
+        if not self.map_id: return
+        name, ok = QInputDialog.getText(self, '그룹 영역', '그룹 이름 (예: 가족, 회사)')
+        if not ok: return
+        c = self.view.mapToScene(self.view.viewport().rect().center())
+        try: self.app.work.add_group(self.map_id, name=name, x=c.x() - 210, y=c.y() - 150)
+        except ValueError: QMessageBox.warning(self, '그룹 영역', '그룹 영역은 관계도마다 50개까지 만들 수 있습니다.'); return
+        self.app.changed(); self.load_map()
+
+    def _sel_group(self):
+        gs = self.selected(GroupItem)
+        if len(gs) != 1: QMessageBox.information(self, '그룹 영역', '그룹 영역 하나를 선택해 주세요 (테두리를 누르면 선택됩니다).'); return None
+        return gs[0]
+
+    def edit_group(self):
+        g = self._sel_group()
+        if not g: return
+        d = GroupDialog(self, g.d)
+        if d.exec() != QDialog.Accepted: return
+        try: self.app.work.update_group(g.d['id'], **d.values())
+        except ValueError: QMessageBox.warning(self, '그룹 영역', '입력값을 확인해 주세요.'); return
+        self.app.changed(); self.load_map()
+
+    def toggle_group(self):
+        g = self._sel_group()
+        if g: self.app.work.update_group(g.d['id'], collapsed=not g.d['collapsed']); self.app.changed(); self.load_map()
+
+    def delete_group(self):
+        g = self._sel_group()
+        if not g: return
+        if QMessageBox.question(self, '그룹 영역 삭제', '그룹 영역만 지웁니다. 안에 있던 인물과 관계는 그대로 남습니다. 지울까요?',
+                                QMessageBox.Yes | QMessageBox.Cancel, QMessageBox.Cancel) != QMessageBox.Yes: return
+        self.app.work.delete_group(g.d['id'], confirmed=True); self.app.changed(); self.load_map()
+
+    def set_minimap(self, on):
+        st = self.app.settings; st.set('relmap_minimap', bool(on)); st.save(); self.view.minimap.setVisible(bool(on))
+        if on: self.view.minimap.move(self.view.viewport().width() - 228, self.view.viewport().height() - 158); self.view.minimap.refit()
+
+    def set_toolbar(self, on):
+        st = self.app.settings; st.set('relmap_toolbar', bool(on)); st.save(); self.tools.setVisible(bool(on))
+
+    def set_bg_mode(self, mode):
+        st = self.app.settings; st.set('relmap_bg_mode', mode); st.save()
+        for k, a in self.bg_actions.items(): a.setChecked(k == mode)
+        self.view.pal = self._pal(); self.load_map(); self.view.viewport().update()
+
+    def remember_view(self):
+        """관계도마다 마지막 확대율·화면 중심을 이 기기에 기억 (작품 내용은 저장하지 않음)."""
+        if not self.map_id or not self.nodes: return
+        st = self.app.settings; v = dict(st.get('relmap_view')); c = self.view.mapToScene(self.view.viewport().rect().center())
+        v[self.map_id] = [round(c.x(), 1), round(c.y(), 1), round(self.view.transform().m11(), 4)]
+        if len(v) > 100: v = dict(list(v.items())[-100:])
+        st.set('relmap_view', v)
+
+    def restore_view(self):
+        v = self.app.settings.get('relmap_view').get(self.map_id) if self.map_id else None
+        if not v: return
+        self.view.resetTransform(); self.view.scale(v[2], v[2]); self.view.centerOn(v[0], v[1])
+
+    def hideEvent(self, e):
+        self.remember_view(); self.app.settings.save(); super().hideEvent(e)
+
+    def _fill_presets(self, menu):
+        menu.clear(); w = self.app.work
+        menu.addAction('선택 관계선 디자인을 프리셋으로 저장…', self.save_preset)
+        if not w: return
+        ps = w.rel_presets()
+        if ps: menu.addSection('선택 관계선에 적용')
+        for p in ps: menu.addAction(p['name'], lambda pid=p['id']: self.apply_preset(pid))
+        if ps:
+            dm = menu.addMenu('프리셋 지우기')
+            for p in ps: dm.addAction(p['name'], lambda pid=p['id']: (w.delete_rel_preset(pid), self.app.changed()))
+
+    def save_preset(self):
+        es = self.selected(EdgeItem)
+        if len(es) != 1: QMessageBox.information(self, '디자인 프리셋', '디자인을 저장할 관계선 하나를 선택해 주세요.'); return
+        name, ok = QInputDialog.getText(self, '디자인 프리셋', '프리셋 이름 (선 모양·색·굵기·아이콘·라벨 모양만 저장)')
+        if not ok: return
+        try: self.app.work.save_rel_preset(name, es[0].d)
+        except ValueError: QMessageBox.warning(self, '디자인 프리셋', '이름은 1~40자, 프리셋은 50개까지입니다.'); return
+        self.app.changed(); self.app.toast('관계선 디자인 프리셋 저장')
+
+    def apply_preset(self, pid):
+        es = self.selected(EdgeItem)
+        if not es: QMessageBox.information(self, '디자인 프리셋', '적용할 관계선을 선택해 주세요.'); return
+        self.app.work.apply_rel_preset(pid, [e.d['id'] for e in es]); self.app.changed(); self.load_map()
 
     # ---------------------------------------------------------------- 3-7 필터·자동 배치·잠금·이력
     def filters(self):
@@ -418,8 +622,9 @@ class RelationsPage(QWidget):
         """걸러진 인물은 흐리게, 걸러진 관계선은 숨김 (데이터는 그대로)."""
         if not self.nodes: return
         vn, ve = filter_map(list(self.nodes), [e.d for e in self.edge_items.values()], getattr(self, '_chars', {}), self.filters())
-        for cid, it in self.nodes.items(): it.setOpacity(1.0 if cid in vn else 0.18)
-        for eid, it in self.edge_items.items(): it.setVisible(eid in ve)
+        hid = getattr(self, '_collapsed_hidden', set())
+        for cid, it in self.nodes.items(): it.setOpacity(1.0 if cid in vn else 0.18); it.setVisible(cid not in hid)   # 접힌 그룹 안 인물은 숨김
+        for eid, it in self.edge_items.items(): it.setVisible(eid in ve and it.d['a'] not in hid and it.d['b'] not in hid)
         self.visible_nodes, self.visible_edges = vn, ve
 
     def reset_filter(self):
@@ -476,7 +681,7 @@ class RelationsPage(QWidget):
         return [(e['id'], e['title']) for e in self.app.work.episodes()] if self.app.work else []
 
     def node_moved(self, cid, x, y):
-        self.app.work.move_node(self.map_id, cid, x, y); self.app.changed()
+        self.app.work.move_node(self.map_id, cid, x, y); self.app.changed(); self._update_groups()
 
     def new_map(self):
         w = self.app.work

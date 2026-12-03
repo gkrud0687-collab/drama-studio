@@ -15,7 +15,7 @@ from works import LOCK, FIELDS, LISTS, NUMBERS, now
 GROUPS = (
     ('characters', '등장인물 (프로필·이미지·말투·호칭·대사 메모·시기·별칭)',
      ('character', 'profiles', 'character_image', 'char_address', 'char_tone', 'char_line', 'char_period', 'name_alias', 'char_trash'), True, ()),
-    ('relations', '관계도', ('relation', 'rel_map', 'rel_node', 'rel_edge', 'rel_edge_hist'), True, ('characters',)),
+    ('relations', '관계도', ('relation', 'rel_map', 'rel_node', 'rel_edge', 'rel_edge_hist', 'rel_group', 'rel_preset'), True, ('characters',)),
     ('planning', '기획·시놉시스·설정·타임라인·복선 자료', ('planning_doc', 'planning_setting', 'material'), True, ()),
     ('sections', '회차·씬과 그 정보 (씬 참고 이미지 포함)', ('episode', 'episode_meta', 'scene', 'scene_meta', 'scene_image', 'section_setting'), True, ()),
     ('manuscript', '원고 (대사 유형·대체 대사 포함)', ('block', 'block_extra', 'line_swap', 'scene_appearance'), True, ('sections', 'characters')),
