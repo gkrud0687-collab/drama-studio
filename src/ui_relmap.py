@@ -429,7 +429,7 @@ class RelationsPage(QWidget):
         self.node_size = QComboBox(); [self.node_size.addItem(n, k) for k, n in (('small', '소'), ('medium', '중'), ('large', '대'))]; bar2.addWidget(self.node_size)
         b = QPushButton('선택 노드에 적용'); b.clicked.connect(self.apply_node_style); bar2.addWidget(b)
         for text, fn in (('관계선 추가 (노드 2개 선택)', self.add_edge), ('선택 관계선 편집', self.edit_edge), ('선택 항목 제거', self.remove_selected),
-                         ('확대', lambda: self.view.scale(1.15, 1.15)), ('축소', lambda: self.view.scale(1 / 1.15, 1 / 1.15)), ('전체 보기', self.fit), ('이미지로 저장…', self.export)):
+                         ('확대', lambda: self.view.scale(1.15, 1.15)), ('축소', lambda: self.view.scale(1 / 1.15, 1 / 1.15)), ('전체 보기', self.fit), ('내보내기…', self.export)):
             b = QPushButton(text); b.clicked.connect(fn); bar2.addWidget(b)
         bar2.addStretch()
         bar3 = QHBoxLayout(); tv.addLayout(bar3)
@@ -753,14 +753,29 @@ class RelationsPage(QWidget):
         r = self.scene.itemsBoundingRect()
         if not r.isNull(): self.view.fitInView(r.adjusted(-60, -60, 60, 60), Qt.KeepAspectRatio)
 
-    def render_image(self, include_secret=False, scale=2.0):
-        """전체 관계도를 이미지로. 비밀 관계·선택 표시는 기본 제외 (3-7)."""
+    def _hide_for_output(self, include_secret):
+        """출력 전 선택 표시와 비밀 관계를 숨긴다. 반환한 함수를 부르면 원래 상태로 돌아간다 (보기 필터 상태 유지)."""
+        import relmap_export
         sel = self.scene.selectedItems()
         for i in sel: i.setSelected(False)
-        hidden = [e for e in self.edge_items.values() if e.d['secret'] and not include_secret]
+        hidden = [e for e in self.edge_items.values() if e.isVisible() and relmap_export.is_secret(e.d) and not include_secret]
         for e in hidden: e.setVisible(False)
+        def undo():
+            for e in hidden: e.setVisible(True)
+            for i in sel: i.setSelected(True)
+        return undo
+
+    def _out_rect(self):
+        r = QRectF()
+        for it in self.scene.items():
+            if it.isVisible() and it.parentItem() is None: r = r.united(it.sceneBoundingRect())
+        return (r if not r.isNull() else self.scene.itemsBoundingRect()).adjusted(-40, -40, 40, 40)
+
+    def render_image(self, include_secret=False, scale=2.0):
+        """전체 관계도를 이미지로. 비밀 관계·선택 표시는 기본 제외 (3-7)."""
+        undo = self._hide_for_output(include_secret)
         try:
-            r = self.scene.itemsBoundingRect().adjusted(-40, -40, 40, 40)
+            r = self._out_rect()
             w, h = int(r.width() * scale), int(r.height() * scale)
             if w * h > 64_000_000: raise ValueError('image too large')   # 메모리 사전 확인
             img = QImage(max(1, w), max(1, h), QImage.Format_ARGB32); img.fill(QColor(self.view.pal['bg']))
@@ -768,19 +783,103 @@ class RelationsPage(QWidget):
             if self.view.background == 'dots': self.view.drawBackground(p, QRectF(0, 0, w, h))
             self.scene.render(p, QRectF(0, 0, w, h), r); p.end()
             return img
-        finally:
-            for e in hidden: e.setVisible(True)
-            for i in sel: i.setSelected(True)
+        finally: undo()
+
+    def render_svg(self, path, include_secret=False):
+        """벡터(SVG). 인물 사진은 그림으로 들어간다."""
+        from PySide6.QtSvg import QSvgGenerator
+        from PySide6.QtCore import QSize
+        undo = self._hide_for_output(include_secret)
+        try:
+            r = self._out_rect(); g = QSvgGenerator(); g.setFileName(str(path)); g.setSize(QSize(int(r.width()), int(r.height())))
+            g.setViewBox(QRectF(0, 0, r.width(), r.height())); g.setTitle(''); g.setDescription('')
+            p = QPainter(g); p.setRenderHint(QPainter.Antialiasing); p.fillRect(QRectF(0, 0, r.width(), r.height()), QColor(self.view.pal['bg']))
+            self.scene.render(p, QRectF(0, 0, r.width(), r.height()), r); ok = p.end()
+            return ok
+        finally: undo()
+
+    def render_pdf(self, path, include_secret=False, table_html=None):
+        """PDF: 1쪽 관계도(가로 A4에 맞춤), 이어서 관계 목록 표(선택)."""
+        from PySide6.QtCore import QMarginsF, QSizeF
+        from PySide6.QtGui import QPdfWriter, QPageSize, QPageLayout, QTextDocument, QFont
+        from typeset import resolve_font
+        undo = self._hide_for_output(include_secret)
+        try:
+            w = QPdfWriter(str(path)); w.setResolution(150); w.setCreator(''); w.setTitle('')
+            w.setPageLayout(QPageLayout(QPageSize(QPageSize.A4), QPageLayout.Landscape, QMarginsF(12, 12, 12, 12), QPageLayout.Millimeter))
+            p = QPainter(w); p.setRenderHint(QPainter.Antialiasing)
+            r = self._out_rect(); page = QRectF(0, 0, w.width(), w.height())
+            k = min(page.width() / r.width(), page.height() / r.height()); tw, th = r.width() * k, r.height() * k
+            self.scene.render(p, QRectF((page.width() - tw) / 2, (page.height() - th) / 2, tw, th), r)
+            if table_html:
+                doc = QTextDocument(); doc.setDefaultFont(QFont(resolve_font('맑은 고딕')[0], 8)); doc.setHtml(table_html)
+                sc = w.resolution() / 96.0; doc.setPageSize(QSizeF(w.width() / sc, w.height() / sc)); hh = doc.pageSize().height()
+                for i in range(doc.pageCount()):
+                    w.newPage(); p.save(); p.scale(sc, sc); p.translate(0, -i * hh); doc.drawContents(p, QRectF(0, i * hh, doc.pageSize().width(), hh)); p.restore()
+            return p.end()
+        finally: undo()
+
+    def table_rows(self, include_secret=False, filtered=True):
+        import relmap_export
+        w = self.app.work
+        names = {c['id']: c['name'] for c in w.characters(include_deleted=True)}
+        eps = {e['id']: e['title'] for e in w.episodes()}
+        only = {i for i, it in self.edge_items.items() if it.isVisible()} if filtered else None
+        return relmap_export.rows(relmap_export.pick(w.edges(self.map_id), include_secret, only), names, eps)
 
     def export(self):
+        """3-7 출력: PNG·SVG·PDF·XLSX. 저장 위치는 작가가 고른다."""
         if not self.map_id: return
-        path, _ = QFileDialog.getSaveFileName(self, '관계도 이미지 저장', '관계도.png', 'PNG (*.png)')
-        if not path: return
+        d = MapExportDialog(self)
+        if d.exec() != QDialog.Accepted: return
+        self.export_to(d.fmt(), d.secret.isChecked(), d.filtered.isChecked(), d.table.isChecked())
+
+    def export_to(self, fmt, include_secret=False, filtered=True, with_table=True, path=None):
+        import relmap_export
+        from ui_storage import ask_save_path
+        title = self.maps.currentText().split(' · ')[0] or '관계도'
+        name = {'png': '관계도.png', 'svg': '관계도.svg', 'pdf': '관계도.pdf', 'xlsx': '관계 목록.xlsx'}[fmt]
+        path = path or ask_save_path(self, name, {'png': 'PNG (*.png)', 'svg': 'SVG (*.svg)', 'pdf': 'PDF (*.pdf)', 'xlsx': 'Excel 통합 문서 (*.xlsx)'}[fmt])
+        if not path: return None
         try:
-            img = self.render_image()
+            if fmt == 'png':
+                ok = self.render_image(include_secret).save(str(path), 'PNG')
+            elif fmt == 'svg': ok = self.render_svg(path, include_secret)
+            elif fmt == 'pdf':
+                rows = self.table_rows(include_secret, filtered) if with_table else None
+                ok = self.render_pdf(path, include_secret, relmap_export.html(rows, title) if rows else None)
+            else:
+                from pathlib import Path as _P
+                _P(path).write_bytes(relmap_export.xlsx_bytes(self.table_rows(include_secret, filtered), title)); ok = True
         except ValueError:
-            QMessageBox.warning(self, '이미지 저장', '관계도가 너무 커서 저장할 수 없습니다. 노드를 모아서 다시 시도해 주세요.'); return
-        if not img.save(path, 'PNG'):
-            QMessageBox.warning(self, '이미지 저장', '선택한 위치에 저장하지 못했습니다.')
-        else:
-            self.app.toast('관계도 이미지 저장 완료')
+            QMessageBox.warning(self, '관계도 내보내기', '관계도가 너무 커서 저장할 수 없습니다. 노드를 모아서 다시 시도해 주세요.'); return None
+        except OSError: ok = False
+        if not ok: QMessageBox.warning(self, '관계도 내보내기', '선택한 위치에 저장하지 못했습니다.'); return None
+        self.app.toast(f'관계도 {fmt.upper()} 저장 완료' + (' (비밀 관계 포함)' if include_secret else '')); return path
+
+
+class MapExportDialog(QDialog):
+    """3-7 관계도 내보내기 형식 선택. 비밀 관계는 기본 제외."""
+    FORMATS = (('png', 'PNG 그림 (화면 그대로)'), ('svg', 'SVG 벡터 그림 (크게 인쇄해도 선명)'), ('pdf', 'PDF (관계도 + 관계 목록 표)'), ('xlsx', 'XLSX 관계 목록 (표 계산)'))
+
+    def __init__(self, parent):
+        super().__init__(parent); self.setWindowTitle('관계도 내보내기'); v = QVBoxLayout(self)
+        from PySide6.QtWidgets import QRadioButton, QCheckBox, QDialogButtonBox, QButtonGroup
+        self.group = QButtonGroup(self); self.radios = {}
+        for k, n in self.FORMATS:
+            b = QRadioButton(n); self.group.addButton(b); v.addWidget(b); self.radios[k] = b
+        self.radios['png'].setChecked(True)
+        self.filtered = QCheckBox('지금 보기 필터에 보이는 관계만'); self.filtered.setChecked(True); v.addWidget(self.filtered)
+        self.table = QCheckBox('PDF에 관계 목록 표 함께 넣기'); self.table.setChecked(True); v.addWidget(self.table)
+        self.secret = QCheckBox('비밀·실제·위장 관계도 포함 (기본은 제외)'); v.addWidget(self.secret)
+        n = QLabel('파일은 직접 고른 위치에만 저장됩니다. 그림 출력은 화면에 보이는 관계도를 그대로 담습니다.'); n.setWordWrap(True); n.setObjectName('Muted'); v.addWidget(n)
+        bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel); bb.button(QDialogButtonBox.Ok).setText('저장 위치 고르기…')
+        bb.accepted.connect(self.accept); bb.rejected.connect(self.reject); v.addWidget(bb)
+        for b in self.radios.values(): b.toggled.connect(self._sync)
+        self._sync()
+
+    def _sync(self, *_):
+        self.table.setEnabled(self.fmt() == 'pdf'); self.filtered.setEnabled(self.fmt() in ('pdf', 'xlsx'))
+
+    def fmt(self):
+        return next(k for k, b in self.radios.items() if b.isChecked())

@@ -20,14 +20,15 @@ def _col(i):
     return s
 
 
-def xlsx_bytes(rows, title='호칭표'):
-    data = [HEAD] + [tuple(r) for r in rows]
+def xlsx_bytes(rows, title='호칭표', head=HEAD, widths=(16, 16, 18, 26, 40)):
+    data = [tuple(head)] + [tuple(r) for r in rows]
+    cols = ''.join(f'<col min="{i}" max="{i}" width="{w}" customWidth="1"/>' for i, w in enumerate(widths, 1))
     sheet = ['<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
-             '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><cols>'
-             '<col min="1" max="2" width="16" customWidth="1"/><col min="3" max="3" width="18" customWidth="1"/><col min="4" max="4" width="26" customWidth="1"/><col min="5" max="5" width="40" customWidth="1"/></cols><sheetData>']
+             f'<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><cols>{cols}</cols><sheetData>']
     for r, row in enumerate(data, 1):
         style = ' s="1"' if r == 1 else ''
-        cells = ''.join(f'<c r="{_col(c)}{r}" t="inlineStr"{style}><is><t xml:space="preserve">{escape(_clean(v))}</t></is></c>' for c, v in enumerate(row))
+        cells = ''.join(f'<c r="{_col(c)}{r}"{style}><v>{v}</v></c>' if isinstance(v, int) and not isinstance(v, bool) and r > 1 else
+                        f'<c r="{_col(c)}{r}" t="inlineStr"{style}><is><t xml:space="preserve">{escape(_clean(v))}</t></is></c>' for c, v in enumerate(row))
         sheet.append(f'<row r="{r}">{cells}</row>')
     sheet.append('</sheetData></worksheet>')
     files = {
@@ -58,11 +59,11 @@ def xlsx_bytes(rows, title='호칭표'):
     return buf.getvalue()
 
 
-def html_table(rows, title):
-    head = ''.join(f'<th>{escape(h)}</th>' for h in HEAD)
+def html_table(rows, title, head=HEAD, footer='작가가 직접 입력한 호칭만 담았습니다.'):
+    hd = ''.join(f'<th>{escape(h)}</th>' for h in head)
     body = ''.join('<tr>' + ''.join(f'<td>{escape(_clean(v))}</td>' for v in r) + '</tr>' for r in rows)
     return (f'<h2>{escape(_clean(title))}</h2><table border="1" cellspacing="0" cellpadding="4" width="100%">'
-            f'<tr>{head}</tr>{body}</table><p style="font-size:9pt">작가가 직접 입력한 호칭만 담았습니다.</p>')
+            f'<tr>{hd}</tr>{body}</table><p style="font-size:9pt">{escape(footer)}</p>')
 
 
 def pdf_bytes(rows, title='호칭표'):
