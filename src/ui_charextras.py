@@ -134,7 +134,7 @@ class BackupDialog(QDialog):
         for i, (k, n) in enumerate(GROUP_NAMES.items()):
             cb = QCheckBox(n); cb.setChecked(True); g.addWidget(cb, i // 3, i % 3); self.groups[k] = cb
         self.parts['profile'].toggled.connect(lambda on: [c.setEnabled(on) for c in self.groups.values()])
-        v.addWidget(QLabel('시기별 프로필·말투·호칭 기록은 아직 별도 기능이 없어 프로필 묶음에 포함된 값만 들어갑니다.'))
+        v.addWidget(wl('시기별 프로필의 회차 범위와 회차·씬·날짜 범위 호칭은 작품마다 달라서 넣지 않습니다(작품 전체 호칭만). 대사 보관은 원고를 가리키므로 넣지 않습니다.'))
         v.addStretch(); v.addWidget(_bb(self, '파일로 저장…'))
 
     def chosen(self):

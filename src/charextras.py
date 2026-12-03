@@ -15,8 +15,8 @@ from characters import KEYS, ROLES, GROUPS
 from works import dump, load
 
 MAGIC = b'DSCHAR1\n'
-PARTS = ('profile', 'images', 'history')          # 프로필(A~J 묶음 선택), 이미지(대표·참고), 수정 이력
-PART_NAMES = {'profile': '프로필', 'images': '대표·참고 이미지', 'history': '수정 이력'}
+PARTS = ('profile', 'images', 'periods', 'tones', 'addresses', 'history')
+PART_NAMES = {'profile': '프로필', 'images': '대표·참고 이미지', 'periods': '시기별 프로필', 'tones': '말투', 'addresses': '호칭 (상대 인물이 있는 작품에서만 복원)', 'history': '수정 이력'}
 GROUP_NAMES = {'A': '기본', 'B': '외형', 'C': '사회', 'D': '성격', 'E': '취향·생활', 'F': '관계·과거', 'G': '말투·행동', 'H': '서사', 'I': '이미지', 'J': '메모'}
 MAX_COMPARE = 4
 MAX_FILE = 200 * 1024 * 1024
@@ -141,6 +141,13 @@ class CharExtrasMixin:
             doc['images'] = [{'main': m, 'category': c, 'title': t, 'note': n, 'position': pos, 'png': base64.b64encode(png).decode(), 'sha256': sh, 'width': w, 'height': h}
                              for m, c, t, n, pos, png, sh, w, h in self.db.execute(
                                  'SELECT main,category,title,note,position,png,sha256,width,height FROM character_image WHERE cid=? ORDER BY main DESC,position', (cid,))]
+        if 'periods' in parts:
+            doc['periods'] = [{'name': n, 'data': d, 'png': base64.b64encode(png).decode() if png else ''} for n, d, png in
+                              self.db.execute('SELECT name,data,png FROM char_period WHERE cid=? AND deleted=0 ORDER BY position', (cid,))]
+        if 'tones' in parts:
+            doc['tones'] = [{'situation': t['situation'], 'text': t['text']} for t in self.tones(cid)]
+        if 'addresses' in parts:
+            doc['addresses'] = [{k: x[k] for k in ('src', 'dst', 'term', 'note')} for x in self.addresses(cid) if x['scope'] == 'work']
         if 'history' in parts:
             doc['history'] = [{'at': a, 'old': o, 'new': n} for a, o, n in self.db.execute('SELECT at,old,new FROM profile_history WHERE cid=? ORDER BY rowid', (cid,))]
         plain = json.dumps(doc, ensure_ascii=False).encode('utf-8')
@@ -192,6 +199,25 @@ class CharExtrasMixin:
                 png = base64.b64decode(im['png'])
                 self.db.execute('INSERT INTO character_image VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
                                 (uid(), cid, int(bool(im['main'])), str(im['category'])[:20] or '기타', str(im['title'])[:200], str(im['note'])[:2000], int(im['position']), png, im['sha256'], int(im['width']), int(im['height']), _now()))
+        parts = doc.get('parts', [])
+        if 'periods' in parts:      # 회차 범위는 작품마다 다르므로 비워서 복원
+            for p in doc.get('periods', [])[:30]:
+                d = {k: v for k, v in json.loads(p['data']).items() if isinstance(v, str)} if isinstance(p.get('data'), str) else {}
+                pid = self.add_period(cid, str(p.get('name', '시기'))[:60] or '시기', d)
+                if p.get('png'):
+                    png = base64.b64decode(p['png'], validate=True)
+                    if png.startswith(b'\x89PNG'): self.set_period_image(pid, png)
+        if 'tones' in parts:
+            for t in doc.get('tones', [])[:200]: self.add_tone(cid, str(t.get('situation', ''))[:60], str(t.get('text', ''))[:5000] or '-')
+        self._restored_addresses = 0
+        if 'addresses' in parts:      # 상대가 이 작품에 있을 때만 (없는 인물을 만들지 않음). 작품 전체 범위만 백업됨
+            old = doc['cid']
+            for x in doc.get('addresses', []):
+                other = x['dst'] if x['src'] == old else x['src']
+                if not self.db.execute('SELECT 1 FROM character WHERE id=? AND deleted=0', (other,)).fetchone() or other == cid: continue
+                src, dst = (cid, other) if x['src'] == old else (other, cid)
+                if any(a['src'] == src and a['dst'] == dst and a['term'] == x['term'] and a['scope'] == 'work' for a in self.addresses(cid)): continue
+                self.add_address(src, dst, str(x['term'])[:60], 'work', note=str(x.get('note', ''))[:2000]); self._restored_addresses += 1
         if 'history' in doc.get('parts', []):
             for h in doc.get('history', []):
                 if all(isinstance(h.get(k), str) for k in ('at', 'old', 'new')):

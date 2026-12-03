@@ -436,8 +436,9 @@ class CharactersPage(QWidget):
     """3-4 인물 목록 + 03-11 인물 편의: 보기 필터, 고정·즐겨찾기·보관함, 여러 명 선택 일괄 작업, 빠른 수정, 비교, 템플릿,
     개별 백업, 작성 현황, 메모·할 일, 등장 씬(원고 이동), 최근 열람·작업 위치 기억, 화면 전용 단축키."""
     def __init__(self, app):
-        super().__init__(); self.app = app; self.cid = None; self.fields = {}
+        super().__init__(); self.app = app; self.cid = None; self.fields = {}; self.period = None
         from ui_charextras import MemoTab, ScenesTab, CompletionTab
+        from ui_speech import PeriodsTab, SpeechTab, LinesTab
         lay = QHBoxLayout(self)
         left = QVBoxLayout(); lay.addLayout(left, 1)
         left.addWidget(label('등장인물', 'Title'))
@@ -488,6 +489,10 @@ class CharactersPage(QWidget):
         for k, cb in (('favorite', self.fav_cb), ('pinned', self.pin_cb), ('temporary', self.temp_cb)):
             cb.toggled.connect(lambda v, k=k: self.set_flag(k, v)); rrow.addWidget(cb)
         rrow.addStretch()
+        prow2 = QHBoxLayout(); col.addLayout(prow2)
+        self.period_box = QComboBox(); self.period_box.currentIndexChanged.connect(self._period_changed)
+        prow2.addWidget(QLabel('시기')); prow2.addWidget(self.period_box, 1)
+        self.period_note = label('', 'Muted'); col.addWidget(self.period_note)
         self.usage = label('', 'Muted'); col.addWidget(self.usage)
         col.addWidget(label('이미지는 직접 고른 로컬 파일(PNG·JPG·JPEG·WEBP)만 씁니다. 작품 안에 암호화된 사본으로 저장하고 원본 파일은 바꾸지 않습니다. 등록하지 않으면 기본 실루엣을 보여 줍니다.', 'Muted'))
         col.addStretch()
@@ -505,6 +510,9 @@ class CharactersPage(QWidget):
         self.completion = CompletionTab(self); self.tabs.addTab(self.completion, '작성 현황')
         self.memo = MemoTab(self); self.tabs.addTab(self.memo, '메모·할 일')
         self.scenes = ScenesTab(self); self.tabs.addTab(self.scenes, '등장 씬')
+        self.periods_tab = PeriodsTab(self); self.tabs.addTab(self.periods_tab, '시기별 프로필')
+        self.speech = SpeechTab(self); self.tabs.addTab(self.speech, '말투·호칭')
+        self.lines = LinesTab(self); self.tabs.addTab(self.lines, '대사')
         self.tabs.setCurrentIndex(min(app.settings.get('char_tab'), self.tabs.count() - 1)); self.tabs.currentChanged.connect(self._tab_changed)
         b = QPushButton('변경 적용'); b.setObjectName('Primary'); b.clicked.connect(self.apply); right.addWidget(b)
         # 03-11 단축키 후보: 이 화면 안에서만 (편집기와 충돌 방지). Ctrl+F는 전역 찾기가 이 화면에서 검색창으로 보낸다.
@@ -563,9 +571,12 @@ class CharactersPage(QWidget):
 
     def show_photo(self):
         from ui_charimages import char_pixmap
-        w = self.app.work; png = w.main_image(self.cid) if (w and self.cid) else None
+        w = self.app.work; period = getattr(self, 'period', None)
+        png = (w.period_image(period) or w.main_image(self.cid)) if (w and self.cid and period) else (w.main_image(self.cid) if (w and self.cid) else None)
+        own = bool(w and period and w.period_image(period))
         self.photo.setPixmap(char_pixmap(png, QSize(120, 160), self.app.settings.get('char_image_ratio')))
-        self.photo_btn.setText('대표 이미지 바꾸기…' if png else '대표 이미지 등록…'); self.photo_del.setEnabled(bool(png))
+        what = '시기 이미지' if period else '대표 이미지'
+        self.photo_btn.setText(f'{what} 바꾸기…' if (own if period else png) else f'{what} 등록…'); self.photo_del.setEnabled(own if period else bool(png))
         self.photo_btn.setEnabled(bool(w and self.cid))
 
     def view_photo(self):
@@ -579,6 +590,8 @@ class CharactersPage(QWidget):
         if not w or not self.cid: return
         data = pick_image(self, MAIN_LONG_SIDE)
         if not data: return
+        if self.period:
+            w.set_period_image(self.period, data); self.app.changed(); self.show_photo(); self.periods_tab.fill(); return
         try: w.set_main_image(self.cid, data)
         except ValueError: QMessageBox.warning(self, '대표 이미지', '이 작품에 등록할 수 있는 이미지 수(400장)를 넘었습니다.'); return
         self.images_changed(); self.show_photo()
@@ -586,6 +599,9 @@ class CharactersPage(QWidget):
     def delete_photo(self):
         w = self.app.work
         if not w or not self.cid: return
+        if self.period:
+            if confirm(self, '시기 이미지 지우기', '이 시기의 이미지를 지우고 대표 이미지를 보여 줍니다.'): w.set_period_image(self.period, None); self.app.changed(); self.show_photo(); self.periods_tab.fill()
+            return
         if not confirm(self, '대표 이미지 지우기', '대표 이미지를 지우고 기본 실루엣을 표시합니다. 원본 파일은 그대로 남습니다.'): return
         w.delete_main_image(self.cid, confirmed=True); self.images_changed(); self.show_photo()
 
@@ -639,7 +655,7 @@ class CharactersPage(QWidget):
     def select(self, it, _prev=None, remember=True):
         w = self.app.work
         if not it or not w:
-            self.cid = None; self.name.clear()
+            self.cid = None; self.name.clear(); self.period = None; self.refresh_periods()
             for e in self.fields.values(): e.clear()
             self.usage.setText(''); self.show_photo(); self.refs.fill(); self._fill_tabs(); return
         self.cid = it.data(Qt.UserRole); p = w.profile(self.cid)
@@ -650,11 +666,38 @@ class CharactersPage(QWidget):
             cb.blockSignals(True); cb.setChecked(bool(f.get(k))); cb.blockSignals(False)
         n, scenes = w.impact(self.cid); rel = self.cid in w.related_ids()
         self.usage.setText(f"대사 {n}개 · 씬 {scenes}개 · 관계 {'있음' if rel else '미등록'}" + (' · 보관함' if f.get('archived') else ''))
+        self.period = None; self.refresh_periods()
         self.show_photo(); self.refs.fill(); self._fill_tabs()
         if remember: self._remember(self.cid)
 
     def _fill_tabs(self):
-        self.completion.fill(); self.memo.fill(); self.scenes.fill()
+        self.completion.fill(); self.memo.fill(); self.scenes.fill(); self.periods_tab.fill(); self.speech.fill(); self.lines.fill()
+
+    # ---------------------------------------------------------- 시기별 프로필 (3-2, 12-8 '시기별 프로필 상단 선택')
+    def refresh_periods(self, select=None):
+        w = self.app.work; keep = select or self.period
+        self.period_box.blockSignals(True); self.period_box.clear(); self.period_box.addItem('공통 (모든 시기)', None)
+        if w and self.cid:
+            for p in w.periods(self.cid): self.period_box.addItem(p['name'], p['id'])
+        i = self.period_box.findData(keep) if keep else 0
+        self.period_box.setCurrentIndex(max(0, i)); self.period_box.blockSignals(False)
+        self.period_box.setEnabled(self.period_box.count() > 1)
+        self._period_changed()
+
+    def _period_changed(self, *_):
+        self.period = self.period_box.currentData()
+        from speech import PERIOD_KEYS
+        w = self.app.work
+        if not (w and self.cid): return
+        p = w.profile_at(self.cid, self.period); own = {}
+        if self.period:
+            own = next((x['data'] for x in w.periods(self.cid) if x['id'] == self.period), {})
+        for k, e in self.fields.items():
+            e.setText(p.get(k, '')); on = (not self.period) or k in PERIOD_KEYS; e.setEnabled(on)
+            e.setStyleSheet('font-weight: 700;' if k in own else '')
+        self.name.setEnabled(not self.period); self.role.setEnabled(not self.period)
+        self.period_note.setText(f'"{self.period_box.currentText()}" 시기 보기: 굵은 칸은 이 시기에 따로 적은 값, 나머지는 공통 정보입니다. 시기마다 다를 수 있는 칸만 고칠 수 있습니다.' if self.period else '')
+        self.show_photo()
 
     def set_flag(self, k, v):
         w = self.app.work
@@ -696,6 +739,13 @@ class CharactersPage(QWidget):
     def apply(self):
         w = self.app.work
         if not w or not self.cid: return
+        if self.period:
+            from speech import PERIOD_KEYS
+            common = w.profile(self.cid)
+            data = {k: e.text() for k, e in self.fields.items() if k in PERIOD_KEYS and e.text().strip() and e.text() != common.get(k, '')}
+            try: w.update_period(self.period, data=data)
+            except ValueError: QMessageBox.warning(self, '적용 실패', '시기 정보를 저장하지 못했습니다.'); return
+            self.app.changed(); self._period_changed(); self.periods_tab.fill(); return
         changes = {k: e.text() for k, e in self.fields.items()}; changes['A:이름'] = self.name.text(); changes['A:역할'] = self.role.currentText()
         try:
             w.update_profile(self.cid, changes)

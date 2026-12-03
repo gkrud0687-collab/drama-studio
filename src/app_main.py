@@ -99,8 +99,11 @@ class MainWindow(QMainWindow):
         self.ref_chars = QListWidget(); self.ref_scene = QLabel(); self.ref_scene.setWordWrap(True); self.ref_scene.setAlignment(Qt.AlignTop)
         self.ref_lines = QListWidget()
         self.ref_tabs.addTab(self.ref_chars, '등장인물'); self.ref_tabs.addTab(self.ref_scene, '씬 정보')
-        for t in ('설정', '메모', '호칭'):
-            l = QLabel(f'{t} 참고 자료는 아직 구현되지 않았습니다.'); l.setWordWrap(True); l.setAlignment(Qt.AlignTop); self.ref_tabs.addTab(l, t)
+        # 12-7 참고 탭: 작가가 등록한 자료와 구조화된 연결만 보여 준다 (추천·분석 없음)
+        self.ref_settings = QListWidget(); self.ref_settings.setWordWrap(True); self.ref_tabs.addTab(self.ref_settings, '설정')
+        self.ref_memo = QListWidget(); self.ref_memo.setWordWrap(True); self.ref_tabs.addTab(self.ref_memo, '메모')
+        from PySide6.QtWidgets import QTextBrowser
+        self.ref_address = QTextBrowser(); self.ref_tabs.addTab(self.ref_address, '호칭')
         self.ref_tabs.addTab(self.ref_lines, '대사 기록')
         self.split.addWidget(self.reference)
         self.split.setSizes([260, 1000, 320]); self.split.setCollapsible(1, False)
@@ -345,7 +348,7 @@ class MainWindow(QMainWindow):
         if self.editor.load_scene(sid): self.go('write'); self.refresh_tree()
 
     def refresh_reference(self):
-        self.ref_chars.clear(); self.ref_lines.clear()
+        self.ref_chars.clear(); self.ref_lines.clear(); self.ref_settings.clear(); self.ref_memo.clear(); self.ref_address.clear()
         if not self.work: self.ref_scene.setText(''); return
         self.ref_chars.setIconSize(QSize(30, 40))
         for c in self.work.characters():
@@ -355,7 +358,33 @@ class MainWindow(QMainWindow):
             m = self.work.scene_meta(sc)
             self.ref_scene.setText('\n'.join(f'{k}: {m.get(v) or "-"}' for k, v in (('장소', 'place'), ('시간대', 'time'), ('내·외부', 'io'), ('요약', 'summary'))))
             for b in self.work.blocks(sc):
-                if b[1] == 'dialogue': self.ref_lines.addItem(f'{b[3]}: {b[4][:40]}')
+                if b[1] == 'dialogue': self.ref_lines.addItem(f'{self.char_name(b[2]) if b[2] else b[3]}: {b[4][:40]}')
+            try: self._fill_ref_extras(sc)
+            except Exception: pass       # 참고 패널 오류가 집필을 막지 않게
+
+    def _fill_ref_extras(self, sc):
+        from html import escape
+        w = self.work
+        speakers = list(dict.fromkeys(b[2] for b in w.blocks(sc) if b[2]))
+        for m in w.backlinks('scene', sc) + [m for c in speakers for m in w.backlinks('character', c)]:
+            if not self.ref_settings.findItems(f"[{m['category']}] {m['title']}", Qt.MatchExactly): self.ref_settings.addItem(f"[{m['category']}] {m['title']}")
+        if not self.ref_settings.count(): self.ref_settings.addItem('이 씬이나 등장인물에 연결된 자료가 없습니다.')
+        for t in w.todos(include_done=False):
+            l = t['link']
+            if (l.get('kind') == 'scene' and l.get('id') == sc) or (l.get('kind') == 'character' and l.get('id') in speakers):
+                self.ref_memo.addItem(('[높음] ' if t['priority'] == 1 else '') + t['text'] + (f"  (마감 {t['due']})" if t['due'] else ''))
+        if not self.ref_memo.count(): self.ref_memo.addItem('이 씬이나 등장인물에 연결된 할 일이 없습니다.')
+        html = []
+        for c in speakers:
+            p = w.period_for_scene(c, sc); age = w.age_at(c, sc)
+            head = escape(self.char_name(c)) + (f' · {escape(next(x["name"] for x in w.periods(c) if x["id"] == p))}' if p else '') + (f' · {escape(age["age"])}' if age else '')
+            html.append(f'<p><b>{head}</b></p>')
+            for o in speakers:
+                if o == c: continue
+                x = w.address_at(c, o, sc)
+                if x: html.append(f'<p>→ {escape(self.char_name(o))}: <b>{escape(x["term"])}</b> <span style="color:#7A776B">({escape(w.scope_text(x))})</span></p>')
+            for t in w.tones(c): html.append(f'<p style="color:#5E5B50">말투{(" · " + escape(t["situation"])) if t["situation"] else ""}: {escape(t["text"])}</p>')
+        self.ref_address.setHtml(''.join(html) or '<p>이 씬의 화자에 대해 적어 둔 호칭·말투가 없습니다.</p>')
 
     def set_save_state(self, text, error=False):
         """자동 저장·대기는 상태줄만 (12-15 (7)). 저장 실패는 해결되거나 확인할 때까지 상단에 유지 (14)."""
