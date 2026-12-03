@@ -99,7 +99,7 @@ class SettingsPage(QWidget):
             self.strong.setChecked(bool(s.get('theme_strong'))); self.strong.toggled.connect(self.apply_theme)
             b = QPushButton('색 대비 점검…'); b.clicked.connect(self.contrast_report); l.addWidget(b); words += ['색 대비 점검', '명도 대비']
             note('바꾸면 바로 반영됩니다. 테마는 이 기기에만 저장되며 작품 데이터는 바뀌지 않습니다.')
-            note('글자 대비 높이기: 작은 안내 글자·삭제 단추·테두리·태그 글자만 진하게 합니다.')
+            note('글자 대비 높이기(기본 켜짐): 작은 안내 글자·삭제 단추·테두리·태그 글자만 진하게 합니다.')
             note('승인된 기본 색 5가지(배경·패널·메인·서브·글자)는 바뀌지 않습니다.')
         elif c == '화면 배치':
             l.addWidget(label('메뉴 표시와 순서 (숨김은 데이터 삭제가 아닙니다)', 'Heading')); words += ['메뉴 표시 숨김', '메뉴 순서']

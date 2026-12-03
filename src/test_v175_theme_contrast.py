@@ -17,7 +17,7 @@ class Data(unittest.TestCase):
         self.assertEqual((p['bg'], p['surface'], p['primary'], p['secondary'], p['text']), ('#F6F2E8', '#FFFCF5', '#EED583', '#A1A77B', '#3C3B30'))
         q = ui_theme.palette('butter_olive', 'dark')
         self.assertEqual((q['bg'], q['surface'], q['primary'], q['secondary'], q['text']), ('#25251F', '#35352C', '#EED583', '#B0B88A', '#F0ECDF'))
-        css = ui_theme.stylesheet(p); self.assertIn('#B86E62', css); self.assertIn('color: #3C3B30', css)   # 기본(꺼짐)은 예전과 같음
+        css = ui_theme.stylesheet(p); self.assertIn('#B86E62', css); self.assertIn('color: #3C3B30', css)   # 꺼짐(strong=False)은 예전과 같음
         strong = ui_theme.stylesheet(p, 14, True); self.assertNotEqual(css, strong)
         for c in ('#F6F2E8', '#FFFCF5', '#EED583', '#A1A77B', '#3C3B30'): self.assertIn(c, strong)        # 승인 기본색은 그대로 쓰임
 
@@ -58,9 +58,10 @@ class Ui(unittest.TestCase):
             st = DeviceSettings(); st.set('data_folder', d)
             mw = app_main.MainWindow(r, st); mw.resize(1400, 900); mw.show(); app.processEvents()
             mw.go('settings'); sp = mw.pages['settings']; sp.cats.setCurrentRow(list(ui_settings.CATS).index('화면 및 테마')); app.processEvents()
-            before = QApplication.instance().styleSheet(); self.assertFalse(sp.strong.isChecked())
-            sp.strong.setChecked(True); app.processEvents()
-            self.assertTrue(st.get('theme_strong')); self.assertNotEqual(QApplication.instance().styleSheet(), before)
+            before = QApplication.instance().styleSheet(); self.assertTrue(sp.strong.isChecked())                       # v1.79부터 기본 켜짐
+            sp.strong.setChecked(False); app.processEvents()
+            self.assertFalse(st.get('theme_strong')); self.assertNotEqual(QApplication.instance().styleSheet(), before)
+            sp.strong.setChecked(True); app.processEvents(); self.assertEqual(QApplication.instance().styleSheet(), before)
             seen = []
             def ex(dlg):
                 self.assertTrue(dlg.strong.isChecked()); self.assertEqual(dlg.table.rowCount(), 11)
@@ -70,7 +71,7 @@ class Ui(unittest.TestCase):
             sp.contrast_report(); self.assertIn('미달', seen[0])
             self.assertEqual(st.get('theme_strong'), True)                                                  # 점검 창은 설정을 바꾸지 않음
             mw.grab().save(os.path.join(out, 'theme_settings.png'))
-            sp.strong.setChecked(False); app.processEvents(); self.assertEqual(QApplication.instance().styleSheet(), before)
+            sp.strong.setChecked(False); app.processEvents(); self.assertNotEqual(QApplication.instance().styleSheet(), before); sp.strong.setChecked(True)
             mw.flush_all(); mw.close(); st.save()
             txt = (Path(sdir) / 'device.json').read_text(encoding='utf-8'); self.assertIn('theme_strong', txt); self.assertNotIn('가상', txt)
         finally:
