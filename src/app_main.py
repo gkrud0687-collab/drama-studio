@@ -247,7 +247,7 @@ class MainWindow(QMainWindow):
         try:
             c = ed.textCursor(); c.setPosition(max(0, min(entry.get('pos', 0), ed.document().characterCount() - 1))); ed.setTextCursor(c)
             v = entry.get('scroll', 0); ed.verticalScrollBar().setValue(v)
-            QTimer.singleShot(0, lambda: ed.verticalScrollBar().setValue(v))
+            sb = ed.verticalScrollBar(); QTimer.singleShot(0, sb, lambda: sb.setValue(v))   # 창이 먼저 닫히면 자동 취소
         except Exception: pass   # 위치만 포기, 원고는 그대로
 
     def ask_open_target(self):

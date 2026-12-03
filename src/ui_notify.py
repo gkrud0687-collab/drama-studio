@@ -47,7 +47,7 @@ class ToastHost(QWidget):
     def show_notice(self, notice, ms):
         card = NoticeCard(notice); card.setFixedWidth(360); self.v.addWidget(card); self.cards.append(card)
         while len(self.cards) > self.MAX: self._drop(self.cards[0])
-        QTimer.singleShot(ms, lambda c=card: self._drop(c))
+        QTimer.singleShot(ms, card, lambda c=card: self._drop(c))   # 창·카드가 먼저 사라지면 자동 취소
         self.relayout(); self.show(); self.raise_()
 
     def _drop(self, card):
