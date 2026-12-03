@@ -103,6 +103,7 @@ class WorkInfoDialog(QDialog):
         for name, keys in GROUPS:
             page = QWidget(); f = QFormLayout(page); self.tabs.addTab(page, name)
             for k in keys: self.w[k] = self._widget(k); f.addRow(LABELS[k], self.w[k])
+            if name == '집필 목표': self._progress_rows(f)
         self.w['type'].currentTextChanged.connect(self._type_changed); self._type_changed(self.info['type'])
         for k in ('target_episodes', 'episode_runtime'): self.w[k].valueChanged.connect(self._auto_total)
         self.w['has_original'].toggled.connect(self._orig); self._orig(self.info['has_original'] is True)
@@ -130,6 +131,24 @@ class WorkInfoDialog(QDialog):
         if k in ('start_date', 'target_date'):
             w = QLineEdit(v); w.setPlaceholderText('예: 2026-12-31'); w.setInputMask(''); return w
         return QLineEdit(v)
+
+    def _progress_rows(self, f):
+        """2-6 진행률 기준(작품별). 상태와 독립, 목표가 없으면 미설정."""
+        import progress
+        self.pcfg = progress.config(self.work)
+        self.p_mode = QComboBox(); self.p_mode.addItem('유형 기본값', None)
+        for k, n in progress.MODES: self.p_mode.addItem(n, k)
+        self.p_mode.setCurrentIndex(max(0, self.p_mode.findData(self.pcfg['mode'])) if self.pcfg['mode'] else 0)
+        def spin(v, hi, suffix):
+            w = QSpinBox(); w.setRange(-1, hi); w.setSpecialValueText('미정'); w.setSuffix(suffix); w.setValue(-1 if v is None else v); return w
+        self.p_scenes = spin(self.pcfg['target_scenes'], 100000, ' 씬'); self.p_chars = spin(self.pcfg['target_chars'], 100_000_000, ' 자')
+        self.p_manual = spin(self.pcfg['manual'], 100, ' %')
+        f.addRow('진행률 기준', self.p_mode); f.addRow('목표 씬 수', self.p_scenes); f.addRow('목표 글자 수', self.p_chars); f.addRow('진행률 직접 입력', self.p_manual)
+        f.addRow('', QLabel('완료 회차·씬은 회차·씬 상태를 직접 \'완료\'로 지정한 것만 셉니다. 진행률은 진행 상태를 바꾸지 않습니다.'))
+
+    def progress_values(self):
+        n = lambda w: None if w.value() < 0 else w.value()
+        return {'mode': self.p_mode.currentData(), 'target_scenes': n(self.p_scenes), 'target_chars': n(self.p_chars), 'manual': n(self.p_manual)}
 
     def _type_changed(self, kind):
         vis = runtime_visibility(kind)
@@ -243,6 +262,9 @@ class WorkInfoDialog(QDialog):
         try:
             if changes: w.update_info(changes)
             if self.custom.items() != self.custom0: w.set_custom_fields(self.custom.items())
+            if hasattr(self, 'p_mode') and self.progress_values() != self.pcfg:
+                import progress
+                progress.set_config(w, **self.progress_values())
             if self.new_png: w.set_cover_image(self.new_png)
             if self.delete_png and w.cover_png() is not None: w.delete_cover_image(confirmed=True)
             if self.cover != (w.info()['cover'] or 'auto:1'):

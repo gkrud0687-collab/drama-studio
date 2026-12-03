@@ -6,6 +6,7 @@
 * 검색 조건 저장·최근 검색어·필터 기억은 작품 글자가 들어가므로 기기 설정(평문)이 아니라
   데이터 폴더의 암호화 파일 `search.vault`에 둔다. 최근 검색어 저장은 기본 꺼짐.
 """
+import progress
 import json, re
 from contextlib import closing
 from datetime import datetime
@@ -214,9 +215,12 @@ class WorkSearchMixin:
                                                      'has_original', 'start_date', 'target_date')}
                     srch.update({'char_names': names, 'char_aliases': [a for a in aliases if a]})
                     target = info.get('target_episodes')
+                    try: prog = progress.compute(w, chars)            # 2-6 작품별 진행률 기준
+                    except Exception: prog = {'percent': None, 'basis': '계산 실패', 'name': '', 'mode': 'none'}
                     num = {'chars': chars, 'episodes': len(eps), 'target_episodes': target, 'scenes': scenes, 'characters': len(names),
-                           'runtime': info.get('total_runtime'), 'progress': (len(eps) / target) if target else None}
-                    row = {'id': id, 'title': info['title'], 'type': info['type'], 'genre': info['main_genre'], **flags, 'search': srch, 'num': num}
+                           'runtime': info.get('total_runtime'), 'progress': prog['percent'] / 100 if prog['percent'] is not None else None}
+                    row = {'id': id, 'title': info['title'], 'type': info['type'], 'genre': info['main_genre'], **flags, 'search': srch, 'num': num, 'prog': prog}
+                    row.pop(progress.FLAG, None)
                     row.update(self._listing_extra(w, info))
                     rows.append(row)
                 finally: w.close()

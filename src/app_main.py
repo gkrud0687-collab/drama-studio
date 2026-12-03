@@ -8,6 +8,7 @@ Security notes:
 """
 import dialogue_types
 import workpos
+import progress
 import os, sys
 from pathlib import Path
 import core
@@ -231,7 +232,7 @@ class MainWindow(QMainWindow):
             if sid == entry.get('scene'): self.restore_cursor(entry)
         if isinstance(entry.get('ref_tab'), int) and entry['ref_tab'] < self.ref_tabs.count(): self.ref_tabs.setCurrentIndex(entry['ref_tab'])
         if notice: self.toast(notice)
-        self.set_save_state('저장됨')
+        self.set_save_state('저장됨'); self.check_progress()
         if go_editor:
             target = workpos.target_for(self.settings, id)
             if target == 'ask': target = self.ask_open_target()
@@ -362,6 +363,18 @@ class MainWindow(QMainWindow):
         if self.draft:
             try: self.draft.clear_own()
             except Exception: pass
+        self.check_progress()
+
+    def check_progress(self):
+        """2-6: 진행률이 100%에 처음 닿으면 안내만 한다(상태는 바꾸지 않음)."""
+        if not self.work: return
+        try:
+            p = progress.compute(self.work)['percent']
+        except Exception: return
+        last = getattr(self, '_prog_last', {}); prev = last.get(self.work.id)
+        last[self.work.id] = p; self._prog_last = last
+        if p is not None and p >= 100 and prev is not None and prev < 100:
+            self.notify('info', '진행률이 100%에 도달했습니다. 진행 상태는 그대로이니 필요하면 직접 바꿔 주세요.', 'toast')
 
     def check_recovery(self):
         if not self.draft: return

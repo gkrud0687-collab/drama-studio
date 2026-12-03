@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
 from core import TYPES
 from characters import GROUPS, ROLES, Duplicate
 from works import STATES
+import progress
 from ui_theme import asset_path, icon_file, THEME_NAMES, MENUS, ROLE_COLORS, APP_VERSION, ASSETS
 from ui_editor import ScriptEditor, KIND_NAMES
 
@@ -78,6 +79,7 @@ class HomePage(QWidget):
         frow = QHBoxLayout(); l.addLayout(frow)      # 2-9 가상 폴더 (실제 저장 위치는 그대로)
         self.folder = QComboBox(); self.folder.setToolTip('가상 폴더로 거르기'); self.folder.activated.connect(lambda _: self.fill()); frow.addWidget(QLabel('폴더')); frow.addWidget(self.folder, 1)
         b = QPushButton('폴더 관리…'); b.clicked.connect(self.manage_folders); frow.addWidget(b)
+        b = QPushButton('진행 보드…'); b.clicked.connect(self.progress_board); frow.addWidget(b)   # 2-6
         self.works.setContextMenuPolicy(Qt.CustomContextMenu); self.works.customContextMenuRequested.connect(self.context_menu)
         self.works.itemSelectionChanged.connect(self._sel_info)
         l.addWidget(self.works, 1)
@@ -110,7 +112,9 @@ class HomePage(QWidget):
         self.info_btn = QPushButton('상세 정보·표지 수정'); self.info_btn.clicked.connect(self.edit_info); brow.addWidget(self.info_btn)
         self.fav_btn = QPushButton('즐겨찾기'); self.fav_btn.clicked.connect(self.toggle_favorite); brow.addWidget(self.fav_btn)
         self.pin_btn = QPushButton('상단 고정'); self.pin_btn.clicked.connect(self.toggle_pinned); brow.addWidget(self.pin_btn)
-        self.status = QComboBox(); self.status.addItems(STATES); self.status.activated.connect(self.change_status); col.addWidget(self.status)
+        srow = QHBoxLayout(); col.addLayout(srow)
+        self.status = QComboBox(); self.status.addItems(STATES); self.status.activated.connect(self.change_status); srow.addWidget(self.status, 1)
+        self.hist_btn = QPushButton('상태 이력…'); self.hist_btn.clicked.connect(self.status_history); srow.addWidget(self.hist_btn)
         col.addStretch()
         self.status_panel = grid.itemAtPosition(0, 1).widget()
         # 12-4 A안 + C안 메모·할 일: 오늘의 집필량·목표, 오늘의 메모, 할 일, 이어서 집필
@@ -275,7 +279,7 @@ class HomePage(QWidget):
         """12-5 표시 항목: 제목·장르·진행 상태·전체 및 현재 회차·최근 수정일·즐겨찾기·작품 소개·등장인물 수. 원고 본문은 보이지 않는다."""
         from ui_workinfo import render_cover
         r = self._rows.get(self.selected())
-        for b in (self.info_btn, self.fav_btn, self.pin_btn, self.status): b.setEnabled(bool(r) and not self.show_trash.isChecked())
+        for b in (self.info_btn, self.fav_btn, self.pin_btn, self.status, self.hist_btn): b.setEnabled(bool(r) and not self.show_trash.isChecked())
         if not r:
             self.detail_text.setText('작품을 선택하세요.'); self.cover_lbl.clear(); return
         self.cover_lbl.setPixmap(render_cover({'title': r['title'], 'author': r.get('author', ''), 'cover': r.get('cover')}, r.get('cover_png'), QSize(120, 180)))
@@ -284,7 +288,9 @@ class HomePage(QWidget):
         self.detail_text.setText('\n'.join([
             r['title'], f"{r['type']} · {r.get('genre') or '장르 미정'}", f"진행 상태: {r['status']}",
             f"회차: 현재 {eps}개 / 전체 목표 {target if target is not None else '미정'}", f"최근 수정(UTC): {mod or '-'}",
-            f"즐겨찾기: {'예' if r['favorite'] else '아니요'} · 등장인물 {r.get('characters', 0)}명", '',
+            f"즐겨찾기: {'예' if r['favorite'] else '아니요'} · 등장인물 {r.get('characters', 0)}명",
+            f"진행률: {progress.fmt_percent(r.get('prog', {}).get('percent'))} ({r.get('prog', {}).get('basis', '-')})",
+            f"일정: {progress.schedule_lines(r.get('search', {}), r.get('prog', {}))}", '',
             (r.get('introduction') or '작품 소개 없음')[:300]]))
         self.fav_btn.setText('즐겨찾기 해제' if r['favorite'] else '즐겨찾기'); self.pin_btn.setText('고정 해제' if r.get('pinned') else '상단 고정')
         fs = {f['id']: f['name'] for f, _ in self.folders().folders()}
@@ -394,6 +400,21 @@ class HomePage(QWidget):
         a = m.addAction('작품 비교…', self.compare); a.setEnabled(2 <= n <= 4)
         m.addAction('휴지통으로…', self.trash_many)
         m.exec(self.works.viewport().mapToGlobal(pos))
+
+    def progress_board(self):
+        from ui_progress import ProgressBoard
+        self.refresh(); ProgressBoard(self).exec(); self.refresh()
+
+    def status_history(self):
+        from ui_progress import StatusHistoryDialog
+        id = self.selected()
+        if not id: return
+        def run(w):
+            d = StatusHistoryDialog(self, w); d.exec()
+            if d.changed:
+                if self.app.work and self.app.work.id == id: self.app.changed()
+                else: w.save()
+        self.app.with_work(id, run); self.refresh()
 
     def set_open_target(self, id, target):
         import workpos

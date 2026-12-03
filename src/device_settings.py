@@ -22,9 +22,10 @@ DEFAULTS = {
     'char_view': 'all', 'char_recent': {}, 'char_last': {}, 'char_tab': 0, 'char_required': [], 'char_archived_autocomplete': False,
     'char_display': 'card', 'char_group': 'role', 'char_group_collapsed': [], 'role_colors': {}, 'char_table_cols': [],
     'open_target': 'last', 'work_pos': {}, 'work_open_target': {}, 'window_geom': [],
+    'board_hide_empty': True, 'board_show_progress': True, 'board_sort': 'worked', 'board_hidden_states': [],
 }
 _CHOICES = {'char_display': ('card', 'list', 'table'), 'char_group': ('role', 'none'),
-            'open_target': ('last', 'write', 'episodes', 'characters', 'planning', 'home', 'ask')}
+            'open_target': ('last', 'write', 'episodes', 'characters', 'planning', 'home', 'ask'), 'board_sort': ('worked', 'title', 'progress')}
 _GROUP_KEYS = ('주연', '조연', '악역', '단역', '특수', '미정·기타', '임시')
 ALLOWED_TYPES = {k: type(v) for k, v in DEFAULTS.items()}
 _HEX = set('0123456789abcdef')
@@ -65,6 +66,9 @@ class DeviceSettings:
                         if k == 'work_pos': v = workpos.clean_positions(v)
                         if k == 'work_open_target': v = workpos.clean_targets(v)
                         if k == 'window_geom': v = workpos.clean_geom(v)
+                        if k == 'board_hidden_states':
+                            from works import STATES
+                            v = [x for x in v if x in STATES]
                         self.values[k] = v
         except Exception:
             # 12-15 (30): 저장 실패 시 정상 설정 보호 — broken file is left untouched, defaults used.

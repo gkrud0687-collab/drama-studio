@@ -29,7 +29,7 @@ class WorkSearch(unittest.TestCase):
     def test_index_has_counts_and_no_body(self):
         a = next(x for x in self.rows if x['id'] == self.a)
         self.assertEqual((a['num']['episodes'], a['num']['scenes'], a['num']['characters'], a['num']['chars']), (2, 1, 1, 500))
-        self.assertAlmostEqual(a['num']['progress'], 0.5)
+        self.assertAlmostEqual(a['num']['progress'], 0.0)   # v1.63: 2-6 진행률 = 완료로 지정한 회차 ÷ 목표 회차 (작성한 회차 수가 아님)
         self.assertNotIn('가' * 500, repr(a['search']), '원고 본문은 색인에 넣지 않음')
         self.assertEqual(len(self.rows), 3); self.assertEqual(len(self.r.search_index(trash=True)[0]), 0)
 
