@@ -58,6 +58,13 @@ NOT_IMPLEMENTED = {
 
 
 # ======================================================================= home
+HOME_VIEWS = (('shelf', '책장형'), ('gallery', '카드형'), ('list', '목록형'))
+HOME_SIZES = (('small', '작게'), ('medium', '보통'), ('large', '크게'))
+HOME_FIELDS = (('type', '대본 유형'), ('genre', '메인 장르'), ('status', '진행 상태'), ('modified', '최근 수정일'), ('subgenres', '서브 장르'),
+               ('episodes', '작성/목표 회차'), ('chars', '글자 수'), ('created', '생성일'), ('author', '작가명'), ('tags', '키워드'), ('target_date', '목표일'))
+RECENT_COUNTS = (3, 6, 9, 12)
+
+
 class HomePage(QWidget):
     openWork = Signal(str)
 
@@ -90,9 +97,15 @@ class HomePage(QWidget):
         self.trash_btn = QPushButton('휴지통으로 이동'); self.trash_btn.setObjectName('Danger'); self.trash_btn.clicked.connect(self.trash_selected); row.addWidget(self.trash_btn)
         self.show_trash = QCheckBox('휴지통 보기'); self.show_trash.toggled.connect(self.refresh); row.addWidget(self.show_trash)
         tb = QPushButton('휴지통 관리…'); tb.clicked.connect(lambda: app.open_trash()); row.addWidget(tb)
-        self.view_mode = QComboBox(); self.view_mode.addItem('갤러리 보기', 'gallery'); self.view_mode.addItem('목록 보기', 'list')
-        self.view_mode.setCurrentIndex(1 if app.settings.get('home_view') == 'list' else 0)
+        self.view_mode = QComboBox()       # 2-3: 책장형 기본, 카드형·목록형
+        for k, n in HOME_VIEWS: self.view_mode.addItem(n, k)
+        self.view_mode.setCurrentIndex(max(0, self.view_mode.findData(app.settings.get('home_view'))))
         self.view_mode.currentIndexChanged.connect(self._view_changed); row.addWidget(self.view_mode)
+        self.size_mode = QComboBox()
+        for k, n in HOME_SIZES: self.size_mode.addItem(n, k)
+        self.size_mode.setCurrentIndex(max(0, self.size_mode.findData(app.settings.get('home_size'))))
+        self.size_mode.currentIndexChanged.connect(self._view_changed); row.addWidget(self.size_mode)
+        self.fields_btn = QPushButton('표시 항목…'); self.fields_btn.clicked.connect(self.choose_fields); row.addWidget(self.fields_btn)
         # status cards
         w, l = panel(); grid.addWidget(w, 0, 1)
         l.addWidget(label('저장 상태', 'Heading'))
@@ -117,9 +130,28 @@ class HomePage(QWidget):
         self.hist_btn = QPushButton('상태 이력…'); self.hist_btn.clicked.connect(self.status_history); srow.addWidget(self.hist_btn)
         col.addStretch()
         self.status_panel = grid.itemAtPosition(0, 1).widget()
+        self.home_cards = {}
+        # 2-1 마지막 작품(이어서 집필)·최근 작품. 원고 본문은 보여 주지 않는다.
+        rrow = QHBoxLayout(); rrow.setSpacing(12); lay.addLayout(rrow)
+        w, l = panel(); self.home_cards['last'] = w; rrow.addWidget(w, 2)
+        l.addWidget(label('마지막 작품', 'Heading'))
+        h = QHBoxLayout(); l.addLayout(h); self.last_cover = QLabel(); self.last_cover.setFixedSize(60, 90); h.addWidget(self.last_cover, 0, Qt.AlignTop)
+        self.last_text = label(''); self.last_text.setTextFormat(Qt.PlainText); h.addWidget(self.last_text, 1)
+        self.last_btn = QPushButton('이어서 집필'); self.last_btn.setObjectName('Primary'); self.last_btn.clicked.connect(self.continue_writing); l.addWidget(self.last_btn)
+        w, l = panel(); self.home_cards['recent'] = w; rrow.addWidget(w, 3)
+        hh = QHBoxLayout(); l.addLayout(hh); hh.addWidget(label('최근 작품', 'Heading'), 1)
+        self.recent_n = QComboBox()
+        for n in RECENT_COUNTS: self.recent_n.addItem(f'{n}개', n)
+        self.recent_n.setCurrentIndex(max(0, self.recent_n.findData(app.settings.get('home_recent_count'))))
+        self.recent_n.currentIndexChanged.connect(self._recent_count); hh.addWidget(self.recent_n)
+        b = QPushButton('기록 모두 지우기'); b.clicked.connect(self.clear_recent); hh.addWidget(b)
+        self.recent = QListWidget(); self.recent.setViewMode(QListView.IconMode); self.recent.setFlow(QListView.LeftToRight); self.recent.setWrapping(False)
+        self.recent.setIconSize(QSize(48, 72)); self.recent.setGridSize(QSize(110, 118)); self.recent.setFixedHeight(132); self.recent.setMovement(QListView.Static); self.recent.setWordWrap(True)
+        self.recent.itemDoubleClicked.connect(lambda it: it.data(Qt.UserRole) and self.openWork.emit(it.data(Qt.UserRole)))
+        self.recent.setContextMenuPolicy(Qt.CustomContextMenu); self.recent.customContextMenuRequested.connect(self._recent_menu)
+        l.addWidget(self.recent)
         # 12-4 A안 + C안 메모·할 일: 오늘의 집필량·목표, 오늘의 메모, 할 일, 이어서 집필
         today = QHBoxLayout(); today.setSpacing(12); lay.addLayout(today)
-        self.home_cards = {}
         w, l = panel(); self.home_cards['today'] = w; today.addWidget(w, 1)
         l.addWidget(label('오늘의 집필량 및 목표', 'Heading')); self.today_text = label(''); self.today_text.setTextFormat(Qt.PlainText); l.addWidget(self.today_text)
         r = QHBoxLayout(); l.addLayout(r)
@@ -140,7 +172,7 @@ class HomePage(QWidget):
         for key, fn in (('Return', self.open_selected), ('Enter', self.open_selected), ('Delete', self.trash_selected), ('Escape', self.works.clearSelection)):
             QShortcut(QKeySequence(key), self.works, activated=fn, context=Qt.WidgetShortcut)
 
-    HOME_CARDS = (('status', '저장 상태·기기 동기화'), ('detail', '선택 작품 상세'), ('today', '오늘의 집필량 및 목표'), ('memo', '오늘의 메모'), ('todo', '할 일 목록'))
+    HOME_CARDS = (('status', '저장 상태·기기 동기화'), ('detail', '선택 작품 상세'), ('last', '마지막 작품'), ('recent', '최근 작품'), ('today', '오늘의 집필량 및 목표'), ('memo', '오늘의 메모'), ('todo', '할 일 목록'))
 
     def apply_hidden(self):
         hidden = set(self.app.settings.get('home_hidden'))
@@ -157,6 +189,61 @@ class HomePage(QWidget):
         bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel); bb.accepted.connect(d.accept); bb.rejected.connect(d.reject); v.addWidget(bb)
         if d.exec() != QDialog.Accepted: return
         self.app.settings.set('home_hidden', [k for k, c in boxes.items() if not c.isChecked()]); self.app.settings.save(); self.apply_hidden()
+
+    # ------------------------------------------------------------ 2-1 최근·마지막 작품
+    def recent_rows(self):
+        hidden = self.app.settings.get('home_recent_hidden'); opened = self.app.settings.get('recent_opened')
+        stamp = lambda r: max(r.get('worked') or r.get('modified') or '', opened.get(r['id'], ''))
+        rows = [r for r in self._index[0] if not r.get('archived') and not (r['id'] in hidden and hidden[r['id']] >= stamp(r))]
+        rows.sort(key=stamp, reverse=True); return rows[:self.app.settings.get('home_recent_count')]
+
+    def refresh_recent(self):
+        from ui_workinfo import render_cover
+        self.recent.clear()
+        for r in self.recent_rows():
+            it = QListWidgetItem(QIcon(render_cover({'title': r['title'], 'author': '', 'cover': r.get('cover')}, r.get('cover_png'), QSize(48, 72))),
+                                 f"{r['title']}\n{r['type']} · {r['status']}\n{(r.get('modified') or '')[:10]}")
+            it.setData(Qt.UserRole, r['id']); it.setToolTip(r['title']); self.recent.addItem(it)
+        if not self.recent.count(): it = QListWidgetItem('최근 작품 기록이 없습니다.'); it.setFlags(Qt.NoItemFlags); self.recent.addItem(it)
+        # 마지막 작품: 표지·제목·유형·장르·상태·작업 위치·수정일
+        last = self.app.settings.get('last_work'); r = next((x for x in self._index[0] if x['id'] == last), None)
+        self.last_btn.setEnabled(bool(r))
+        if not r:
+            self.last_text.setText('마지막으로 연 작품이 없습니다.'); self.last_cover.clear(); return
+        self.last_cover.setPixmap(render_cover({'title': r['title'], 'author': '', 'cover': r.get('cover')}, r.get('cover_png'), QSize(60, 90)))
+        from ui_theme import MENUS
+        pos = self.app.settings.get('work_pos').get(last, {}); where = dict((k, n) for k, n, _ in MENUS).get(pos.get('menu'), '')
+        if self.app.work and self.app.work.id == last and self.app.editor.scene:
+            row = self.app.work.db.execute('SELECT heading FROM scene WHERE id=?', (self.app.editor.scene,)).fetchone()
+            if row: where = (where + ' · ' if where else '') + row[0]
+        elif pos.get('scene'): where = (where + ' · ' if where else '') + '마지막 씬 기억됨'
+        self.last_text.setText('\n'.join([r['title'], f"{r['type']} · {r.get('genre') or '장르 미정'} · {r['status']}",
+                                          f"작업 위치: {where or '처음부터'}", f"수정: {(r.get('modified') or '')[:16].replace('T', ' ')} (UTC)"]))
+
+    def _recent_count(self, *_):
+        self.app.settings.set('home_recent_count', self.recent_n.currentData()); self.app.settings.save(); self.refresh_recent()
+
+    def _recent_menu(self, pos):
+        from PySide6.QtWidgets import QMenu
+        it = self.recent.itemAt(pos)
+        if not it or not it.data(Qt.UserRole): return
+        m = QMenu(self); m.addAction('열기', lambda: self.openWork.emit(it.data(Qt.UserRole))); m.addAction('최근 목록에서 숨기기', lambda: self.hide_recent(it.data(Qt.UserRole)))
+        m.exec(self.recent.viewport().mapToGlobal(pos))
+
+    def hide_recent(self, id):
+        """개별 숨기기: 다시 작업하면 다시 나타난다. 작품에는 영향 없음."""
+        r = next((x for x in self._index[0] if x['id'] == id), None)
+        if not r: return
+        opened = self.app.settings.get('recent_opened')
+        h = dict(self.app.settings.get('home_recent_hidden')); h[id] = max(r.get('worked') or r.get('modified') or '', opened.get(id, ''))
+        self.app.settings.set('home_recent_hidden', h); self.app.settings.save(); self.refresh_recent()
+
+    def clear_recent(self):
+        if not confirm(self, '최근 작품 기록 지우기', '최근 작품 기록을 모두 지울까요?\n작품과 원고는 지워지지 않습니다.'): return
+        h = dict(self.app.settings.get('home_recent_hidden'))
+        opened = self.app.settings.get('recent_opened')
+        for r in self._index[0]: h[r['id']] = max(r.get('worked') or r.get('modified') or '', opened.get(r['id'], ''))
+        self.app.settings.set('home_recent_hidden', h); self.app.settings.save(); self.refresh_recent()
 
     def refresh_today(self):
         w = self.app.work
@@ -181,23 +268,86 @@ class HomePage(QWidget):
         id = it.data(Qt.UserRole)
         if id and self.app.work: self.app.work.set_todo(id, done=it.checkState() == Qt.Checked); self.app.changed(); self.refresh_today()
 
+    def continue_work(self, id):
+        if not (self.app.work and self.app.work.id == id): self.app.open_work(id, go_editor=False)
+        if self.app.work and self.app.work.id == id: self.continue_writing()
+
+    def backup_selected(self):
+        """2-3 백업(일괄 가능): 작품 파일 사본을 데이터 폴더 안에 만든다. 열린 작품은 먼저 저장."""
+        ids = self.selected_ids(); done = 0; fails = []
+        for id in ids:
+            try:
+                if self.app.work and self.app.work.id == id and not self.app.flush_all(ask=True): raise IOError('save')
+                with self.app.store.write_guard(id): self.app.store.manual_backup(id)
+                done += 1
+            except Exception: fails.append(self._rows.get(id, {}).get('title', id))
+        msg = f'{len(ids)}개 중 {done}개 작품을 백업했습니다.' + (f"\n백업하지 못한 작품: {', '.join(fails)}" if fails else '')
+        QMessageBox.information(self, '백업 만들기', msg)
+
+    def open_data_folder(self):
+        """2-3 저장 폴더 열기: 작가가 지정한 데이터 폴더만 운영체제 파일 탐색기로 연다(파일 실행·통신 없음)."""
+        from PySide6.QtGui import QDesktopServices
+        from PySide6.QtCore import QUrl
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.app.store.root)))
+
     def continue_writing(self):
-        """이어서 집필: 마지막으로 연 씬, 없으면 첫 씬."""
+        """이어서 집필: 마지막으로 연 씬, 없으면 첫 씬. 열린 작품이 없으면 마지막 작품을 연다."""
+        if not self.app.work:
+            last = self.app.settings.get('last_work')
+            if last and last in self._rows: self.app.open_work(last, go_editor=False)
         w = self.app.work
         if not w: return
         sid = self.app.editor.scene or next((s['id'] for e in w.episodes() for s in w.scenes(e['id'])), None)
         if sid: self.app.open_scene(sid)
         else: self.app.go('episodes')
 
+    def _cover_size(self):
+        view, size = self.view_mode.currentData(), self.size_mode.currentData()
+        f = {'small': .75, 'medium': 1.0, 'large': 1.25}.get(size, 1.0)
+        base = {'shelf': (80, 120), 'gallery': (120, 180), 'list': (32, 48)}[view]
+        return QSize(int(base[0] * f), int(base[1] * f))
+
     def _view_changed(self, *_):
-        gallery = self.view_mode.currentData() == 'gallery'
-        self.works.setViewMode(QListView.IconMode if gallery else QListView.ListMode)
-        self.works.setIconSize(QSize(120, 180) if gallery else QSize(32, 48))
+        view = self.view_mode.currentData(); icon = view != 'list'
+        self.works.setViewMode(QListView.IconMode if icon else QListView.ListMode)
+        cs = self._cover_size(); self.works.setIconSize(cs)
         self.works.setResizeMode(QListView.Adjust); self.works.setMovement(QListView.Static); self.works.setWordWrap(True)
-        self.works.setGridSize(QSize(150, 240) if gallery else QSize())
-        if self.app.settings.get('home_view') != self.view_mode.currentData():
-            self.app.settings.set('home_view', self.view_mode.currentData()); self.app.settings.save()
+        n = len(self.app.settings.get('shelf_fields' if view == 'shelf' else 'home_fields'))
+        extra = 20 * (n if view == 'shelf' else min(n, 4))
+        self.works.setGridSize(QSize(cs.width() + 30, cs.height() + 60 + extra) if icon else QSize())
+        s = self.app.settings
+        if s.get('home_view') != view or s.get('home_size') != self.size_mode.currentData():
+            s.set('home_view', view); s.set('home_size', self.size_mode.currentData()); s.save()
         self.refresh()
+
+    def choose_fields(self):
+        """2-3 표시 항목 선택: 책장형은 유형·장르·상태, 카드·목록형은 추가 항목까지."""
+        from PySide6.QtWidgets import QMenu
+        shelf = self.view_mode.currentData() == 'shelf'; key = 'shelf_fields' if shelf else 'home_fields'
+        cur = set(self.app.settings.get(key)); m = QMenu(self)
+        for k, n in (HOME_FIELDS[:3] if shelf else HOME_FIELDS):
+            a = m.addAction(n); a.setCheckable(True); a.setChecked(k in cur)
+            a.toggled.connect(lambda on, k=k: self.set_field(key, k, on))
+        m.exec(self.fields_btn.mapToGlobal(self.fields_btn.rect().bottomLeft()))
+
+    def set_field(self, key, k, on):
+        cur = [x for x in self.app.settings.get(key) if x != k] + ([k] if on else [])
+        self.app.settings.set(key, [x for x, _ in HOME_FIELDS if x in cur]); self.app.settings.save(); self._view_changed()
+
+    def field_text(self, r, k):
+        sr, num = r.get('search', {}), r.get('num', {})
+        if k == 'type': return r['type']
+        if k == 'genre': return r.get('genre') or '장르 미정'
+        if k == 'status': return r['status']
+        if k == 'modified': return '수정 ' + ((r.get('modified') or '')[:10] or '-')
+        if k == 'subgenres': return ', '.join(sr.get('subgenres') or []) or '서브 장르 없음'
+        if k == 'episodes': return f"회차 {num.get('episodes', 0)}/{num.get('target_episodes') if num.get('target_episodes') is not None else '미정'}"
+        if k == 'chars': return f"{num.get('chars', 0):,}자"
+        if k == 'created': return '생성 ' + ((r.get('created') or '')[:10] or '-')
+        if k == 'author': return sr.get('author') or '작가 미정'
+        if k == 'tags': return '#' + ' #'.join(sr.get('tags')) if sr.get('tags') else '키워드 없음'
+        if k == 'target_date': return '목표일 ' + (sr.get('target_date') or '미정')
+        return ''
 
     def _toggle_fold(self):
         v = not self.detail_body.isVisible(); self.detail_body.setVisible(v); self.fold.setText('접기' if v else '펼치기')
@@ -213,6 +363,7 @@ class HomePage(QWidget):
             if order != self.app.settings.get('work_order'): self.app.settings.set('work_order', order); self.app.settings.save()
         self.fill()
         self.save_info.setText(self.app.save_status_text())
+        if not trash: self.refresh_recent()
         self.refresh_today()
 
     def fill(self):
@@ -221,7 +372,8 @@ class HomePage(QWidget):
         import worksearch as ws
         cur = self.selected()
         self.works.blockSignals(True); self.works.clear(); self._rows = {}
-        trash = self.show_trash.isChecked(); gallery = self.view_mode.currentData() == 'gallery'
+        trash = self.show_trash.isChecked(); view = self.view_mode.currentData(); gallery = view != 'list'
+        fields = self.app.settings.get('shelf_fields' if view == 'shelf' else 'home_fields'); cs = self._cover_size()
         rows, errors = self._index
         st = self.sb.state(); res = ws.apply(rows, order=self.app.settings.get('work_order'), **st)
         fsel = self._fill_folders([r['id'] for r in rows]) if not trash else None
@@ -230,9 +382,12 @@ class HomePage(QWidget):
         if st['sort'] != 'free': res = [x for x in res if x[0].get('pinned')] + [x for x in res if not x[0].get('pinned')]     # 상단 고정 (즐겨찾기와 별개)
         for r, hit in res:
             self._rows[r['id']] = r
-            text = f"{'[고정] ' if r.get('pinned') else ''}{'★ ' if r['favorite'] else ''}{r['title']}" + ('' if gallery else f"   ·  {r['type']}  ·  {r.get('genre') or '장르 미정'}  ·  {r['status']}")
+            extra = [self.field_text(r, k) for k in fields]
+            text = f"{'[고정] ' if r.get('pinned') else ''}{'★ ' if r['favorite'] else ''}{r['title']}" + (('\n' + '\n'.join(extra[:4] if view == 'gallery' else extra)) if gallery and extra else ''.join(f'   ·  {x}' for x in extra) if extra else '')
             if hit and hit != ['현재 제목']: text += ('\n' if gallery else '   ') + '[일치: ' + ', '.join(hit) + ']'
-            it = QListWidgetItem(QIcon(render_cover({'title': r['title'], 'author': r.get('author', ''), 'cover': r.get('cover')}, r.get('cover_png'), QSize(120, 180))), text)
+            try: icon = QIcon(render_cover({'title': r['title'], 'author': r.get('author', ''), 'cover': r.get('cover')}, r.get('cover_png'), cs))
+            except Exception: icon = QIcon(render_cover({'title': r['title'], 'author': '', 'cover': 'auto:1'}, None, cs))   # 손상 표지 자동 대체
+            it = QListWidgetItem(icon, text)
             it.setData(Qt.UserRole, r['id']); it.setToolTip(f"{r['title']} · {r['type']} · {r['status']}" + (' · 일치: ' + ', '.join(hit) if hit else '')); self.works.addItem(it)
             if r['id'] == cur: self.works.setCurrentItem(it)
         if not rows and trash:
@@ -375,6 +530,9 @@ class HomePage(QWidget):
         if not ids or self.show_trash.isChecked(): return
         rows = [self._rows[i] for i in ids if i in self._rows]; n = len(ids); m = QMenu(self)
         m.addSection(f'{n}개 선택' if n > 1 else rows[0]['title'] if rows else '')
+        if n == 1:   # 2-3 빠른 메뉴: 열기·이어서 집필·상세 정보·기본 정보/표지
+            m.addAction('열기', self.open_selected); m.addAction('이어서 집필', lambda i=ids[0]: self.continue_work(i))
+            m.addAction('상세 정보·기본 정보·표지 수정…', self.edit_info); m.addSeparator()
         allf = lambda k: all(r.get(k) for r in rows)
         m.addAction('즐겨찾기 해제' if allf('favorite') else '즐겨찾기', lambda: self.batch('즐겨찾기', lambda w, v=not allf('favorite'): w.set_favorite(v)))
         m.addAction('고정 해제' if allf('pinned') else '상단 고정', lambda: self.batch('상단 고정', lambda w, v=not allf('pinned'): w.set_pinned(v)))
@@ -397,6 +555,8 @@ class HomePage(QWidget):
                 act.triggered.connect(lambda _=False, i=ids[0], k=k: self.set_open_target(i, k))
             a = m.addAction('위치 기록 지우기', lambda i=ids[0]: self.forget_position(i)); a.setEnabled(ids[0] in self.app.settings.get('work_pos'))
             m.addAction('복제…', self.duplicate_selected)   # 2-7
+        m.addAction('백업 만들기', self.backup_selected)
+        m.addAction('저장 폴더 열기', self.open_data_folder)
         m.addSeparator()
         a = m.addAction('작품 비교…', self.compare); a.setEnabled(2 <= n <= 4)
         m.addAction('휴지통으로…', self.trash_many)

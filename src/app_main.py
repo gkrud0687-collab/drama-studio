@@ -221,6 +221,8 @@ class MainWindow(QMainWindow):
         except Exception: pass
         self._char_cache = {}; self._img_cache = None
         self.work_label.setText(self.work.info()['title'])
+        ro = {k: v for k, v in self.settings.get('recent_opened').items() if k != id}; ro[id] = __import__('works').now()   # 2-1 최근 작품(연 시각, ID·시각만)
+        self.settings.set('recent_opened', dict(list(ro.items())[-100:]))
         self.settings.set('last_work', id); self.settings.save()
         self.refresh_tree(); self.editor.load_scene(None); self._work_menu = None; self._skip_remember = False
         # 2-8 위치 기억: 작품별 마지막 씬·커서·스크롤·참고 탭. 지워진 씬이면 가까운 유효 항목으로.

@@ -9,7 +9,7 @@ DEFAULTS = {
     'theme': 'butter_olive', 'mode': 'light', 'data_folder': '',
     'menu_order': [], 'menu_hidden': [], 'menu_collapsed': False,
     'show_detail': True, 'show_reference': True, 'last_menu': 'home',
-    'last_work': '', 'editor_font_pt': 13, 'editor_zoom': 100, 'ui_font_px': 14, 'home_view': 'gallery',
+    'last_work': '', 'editor_font_pt': 13, 'editor_zoom': 100, 'ui_font_px': 14, 'home_view': 'shelf',
     'episode_view': 'cards', 'scene_view': 'story', 'card_size': 'medium', 'sections_detail': True,
     'planning_view': 'mixed', 'material_view': 'cards', 'planning_ref': True, 'planning_last': '',
     'records_view': 'mixed', 'records_unit': 'chars', 'records_stamp': True, 'records_hidden': [], 'records_order': [], 'records_range': 30,
@@ -23,9 +23,12 @@ DEFAULTS = {
     'char_display': 'card', 'char_group': 'role', 'char_group_collapsed': [], 'role_colors': {}, 'char_table_cols': [],
     'open_target': 'last', 'work_pos': {}, 'work_open_target': {}, 'window_geom': [],
     'board_hide_empty': True, 'board_show_progress': True, 'board_sort': 'worked', 'board_hidden_states': [],
+    'home_size': 'medium', 'home_fields': ['type', 'genre', 'status', 'modified'], 'shelf_fields': [], 'home_recent_count': 6, 'home_recent_hidden': {}, 'recent_opened': {},
 }
+_HOME_FIELDS = ('type', 'genre', 'status', 'modified', 'subgenres', 'episodes', 'chars', 'created', 'author', 'tags', 'target_date')
 _CHOICES = {'char_display': ('card', 'list', 'table'), 'char_group': ('role', 'none'),
-            'open_target': ('last', 'write', 'episodes', 'characters', 'planning', 'home', 'ask'), 'board_sort': ('worked', 'title', 'progress')}
+            'open_target': ('last', 'write', 'episodes', 'characters', 'planning', 'home', 'ask'), 'board_sort': ('worked', 'title', 'progress'),
+            'home_view': ('shelf', 'gallery', 'list'), 'home_size': ('small', 'medium', 'large'), 'home_recent_count': (3, 6, 9, 12)}
 _GROUP_KEYS = ('주연', '조연', '악역', '단역', '특수', '미정·기타', '임시')
 ALLOWED_TYPES = {k: type(v) for k, v in DEFAULTS.items()}
 _HEX = set('0123456789abcdef')
@@ -66,6 +69,8 @@ class DeviceSettings:
                         if k == 'work_pos': v = workpos.clean_positions(v)
                         if k == 'work_open_target': v = workpos.clean_targets(v)
                         if k == 'window_geom': v = workpos.clean_geom(v)
+                        if k in ('home_fields', 'shelf_fields'): v = [x for x in _HOME_FIELDS if x in v]
+                        if k in ('home_recent_hidden', 'recent_opened'): v = {a: b for a, b in v.items() if _is_id(a) and isinstance(b, str) and len(b) < 40}
                         if k == 'board_hidden_states':
                             from works import STATES
                             v = [x for x in v if x in STATES]

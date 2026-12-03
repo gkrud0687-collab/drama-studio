@@ -95,7 +95,7 @@ class WorkSearchUi(unittest.TestCase):
             hp.sb.filters = ws.empty_filters(); hp.show_trash.setChecked(True); app.processEvents(); self.assertEqual(titles(), ['가상 밤의 기록'])
             sb.q.setText('바다'); sb.timer.timeout.emit(); self.assertEqual(titles(), [])
             hp.show_trash.setChecked(False); sb.q.clear(); sb.timer.timeout.emit()
-            hp.view_mode.setCurrentIndex(0); app.processEvents(); mw.grab().save(os.path.join(out, 'home_gallery_sort.png'))
+            hp.view_mode.setCurrentIndex(hp.view_mode.findData('gallery')); app.processEvents(); mw.grab().save(os.path.join(out, 'home_gallery_sort.png'))
         finally:
             for (c, n), v in saved.items(): setattr(c, n, v)
 

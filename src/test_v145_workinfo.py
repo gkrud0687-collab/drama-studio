@@ -120,7 +120,7 @@ class WorkInfoUi(unittest.TestCase):
             self.assertIn('회차: 현재 0개 / 전체 목표 16', home.detail_text.text())
             home.toggle_favorite(); self.assertTrue(home._rows[a]['favorite'])
             mw.grab().save(os.path.join(out, 'home_gallery.png'))
-            home.view_mode.setCurrentIndex(1); app.processEvents(); self.assertEqual(settings.get('home_view'), 'list')
+            home.view_mode.setCurrentIndex(home.view_mode.findData('list')); app.processEvents(); self.assertEqual(settings.get('home_view'), 'list')
             mw.grab().save(os.path.join(out, 'home_list.png'))
             mw.close()
         finally:
