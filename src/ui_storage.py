@@ -135,7 +135,11 @@ class BackupPage(QWidget):
     # ------------------------------------------------------------ refresh
     def refresh(self):
         st = self.app.store; s = self.app.settings
-        self.cards['save'].setText(self.app.save_status_text())
+        saved_at = None
+        if self.app.work:
+            try: saved_at = self.app.work.flags().get('modified')
+            except Exception: saved_at = None
+        self.cards['save'].setText(self.app.save_status_text() + (f'\n마지막 저장 {local_time(saved_at)}' if saved_at else ''))
         self.cards['backup'].setText(local_time(st.last_backup_time()))
         self.cards['sync'].setText('꺼짐 · 통신 없음')
         self.cards['folder'].setText(str(st.root)); self.cards['folder'].setToolTip(str(st.root))
