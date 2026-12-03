@@ -20,13 +20,14 @@ from autosave import Autosave
 from draft_recovery import DraftRecovery
 from device_settings import DeviceSettings
 from ui_theme import palette, stylesheet, MENUS, icon_file, asset_path, APP_VERSION, STATUS
-from ui_pages import (HomePage, EditorPage, CharactersPage, BackupPage, SettingsPage,
+from ui_pages import (HomePage, EditorPage, CharactersPage, SettingsPage,
                       NotImplementedPage, NOT_IMPLEMENTED, NamesPage, label, panel)
 from ui_relmap import RelationsPage
 from ui_sections import EpisodesPage
 from ui_planning import PlanningPage, TimelinePage, NotesPage
 from ui_records import RecordsPage
 from ui_export import ExportPage
+from ui_storage import BackupPage, TrashDialog, VersionsDialog
 
 UI_FONTS = ['Pretendard', 'Malgun Gothic', '맑은 고딕', 'Noto Sans CJK KR', 'Noto Sans KR', 'Apple SD Gothic Neo']
 
@@ -103,6 +104,11 @@ class MainWindow(QMainWindow):
         self.apply_theme(); self.apply_menu()
         if settings.get('menu_collapsed'): self.toggle_collapse()
         self.detail.setVisible(settings.get('show_detail')); self.reference.setVisible(settings.get('show_reference'))
+        if settings.get('trash_auto_delete') and settings.get('trash_days'):
+            try:      # 사용자가 직접 켰을 때만 (기본 꺼짐). 보관 기간이 지난 휴지통 작품만.
+                gone = store.purge_expired(settings.get('trash_days'), confirmed=True)
+                if gone: self.toast(f'보관 기간이 지난 휴지통 작품 {len(gone)}개를 영구 삭제했습니다')
+            except Exception: pass
         last = settings.get('last_work')
         if last and self._exists(last):
             try: self.open_work(last, go_editor=False)
@@ -225,6 +231,12 @@ class MainWindow(QMainWindow):
 
     def manual_save(self):
         if self.flush_all(): self.toast('저장 완료')
+
+    def open_versions(self):
+        if self.work: VersionsDialog(self, self).exec()
+
+    def open_trash(self):
+        TrashDialog(self, self).exec(); self.home.refresh()
 
     def find_replace(self):
         if not self.work: return

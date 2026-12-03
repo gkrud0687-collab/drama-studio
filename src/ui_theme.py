@@ -2,7 +2,7 @@
 import csv, json, os, sys
 from pathlib import Path
 
-APP_VERSION = '1.50-dev'
+APP_VERSION = '1.51-dev'
 
 
 def resource_dir():

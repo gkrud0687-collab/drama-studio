@@ -77,6 +77,7 @@ class HomePage(QWidget):
         b = QPushButton('선택 작품 열기'); b.clicked.connect(self.open_selected); row.addWidget(b)
         self.trash_btn = QPushButton('휴지통으로 이동'); self.trash_btn.setObjectName('Danger'); self.trash_btn.clicked.connect(self.trash_selected); row.addWidget(self.trash_btn)
         self.show_trash = QCheckBox('휴지통 보기'); self.show_trash.toggled.connect(self.refresh); row.addWidget(self.show_trash)
+        tb = QPushButton('휴지통 관리…'); tb.clicked.connect(lambda: app.open_trash()); row.addWidget(tb)
         self.view_mode = QComboBox(); self.view_mode.addItem('갤러리 보기', 'gallery'); self.view_mode.addItem('목록 보기', 'list')
         self.view_mode.setCurrentIndex(1 if app.settings.get('home_view') == 'list' else 0)
         self.view_mode.currentIndexChanged.connect(self._view_changed); row.addWidget(self.view_mode)
@@ -295,6 +296,7 @@ class EditorPage(QWidget):
         self.title = label('씬을 선택하세요', 'Title'); col.addWidget(self.title)
         col.addWidget(label('전문 편집기 · 모든 보기는 같은 원고를 참조합니다', 'Muted'))
         fr = QPushButton('찾기·바꾸기'); fr.setToolTip('Ctrl+F / Ctrl+H'); fr.clicked.connect(app.find_replace); head.addWidget(fr)
+        vb = QPushButton('원고 버전'); vb.setToolTip('이름을 붙여 원고 상태를 저장하고 비교·씬 복원'); vb.clicked.connect(lambda: app.open_versions()); head.addWidget(vb)
         self.focus_btn = QPushButton('집중 모드'); self.focus_btn.setObjectName('Primary'); self.focus_btn.clicked.connect(app.toggle_focus); head.addWidget(self.focus_btn)
         bar = QHBoxLayout(); lay.addLayout(bar)
         self.kind = QComboBox(); self.kind.addItems([KIND_NAMES[k] for k in ('action', 'speaker', 'parenthetical', 'transition', 'other')])
@@ -481,54 +483,6 @@ class CharactersPage(QWidget):
 
 
 # ======================================================================= backup
-class BackupPage(QWidget):
-    KIND = {'auto': '자동(하루 1회)', 'manual': '수동', 'snapshot': '복원 전 안전 백업'}
-
-    def __init__(self, app):
-        super().__init__(); self.app = app
-        lay = QVBoxLayout(self)
-        lay.addWidget(label('백업·동기화', 'Title'))
-        lay.addWidget(label('백업 기록 (현재 작품)', 'Heading'))
-        self.table = QTableWidget(0, 3); self.table.setHorizontalHeaderLabels(['날짜', '유형', '크기']); self.table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
-        self.table.setSelectionBehavior(QAbstractItemView.SelectRows); self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
-        lay.addWidget(self.table, 1)
-        row = QHBoxLayout(); lay.addLayout(row)
-        b = QPushButton('지금 수동 백업'); b.setObjectName('Primary'); b.clicked.connect(self.manual); row.addWidget(b)
-        b = QPushButton('선택 백업으로 복원'); b.clicked.connect(self.restore); row.addWidget(b); row.addStretch()
-        self.over = label('', 'Muted'); lay.addWidget(self.over)
-        w, l = panel(); lay.addWidget(w)
-        l.addWidget(label('기기 직접 동기화', 'Heading'))
-        l.addWidget(label('상태: 꺼짐 · 미구현. 동기화가 꺼진 상태에서 이 프로그램은 네트워크 통신을 하지 않습니다.\n등록 기기 2대 간 암호화 직접 동기화는 검증 후에만 활성화됩니다 (최상위 보안 정책 v1.2).'))
-
-    def refresh(self):
-        self.table.setRowCount(0); w = self.app.work
-        if not w: return
-        rows = list(reversed(self.app.store.backup_details(w.id)))
-        self.rows = rows
-        for r in rows:
-            i = self.table.rowCount(); self.table.insertRow(i)
-            self.table.setItem(i, 0, QTableWidgetItem(datetime.fromtimestamp(r['mtime']).strftime('%Y-%m-%d %H:%M')))
-            self.table.setItem(i, 1, QTableWidgetItem(self.KIND.get(r['kind'], r['kind'])))
-            self.table.setItem(i, 2, QTableWidgetItem(f"{r['size'] / 1024:.1f} KB"))
-        over = self.app.store.auto_backups_over_limit(w.id)
-        self.over.setText(f'보관 개수(10개)를 넘은 자동 백업 {len(over)}개가 있습니다. 자동 삭제는 하지 않습니다.' if over else '자동 백업은 변경이 있는 날 하루 1회 만들어지며, 수동 백업은 자동으로 지우지 않습니다.')
-
-    def manual(self):
-        w = self.app.work
-        if not w: return
-        self.app.flush_all()
-        with self.app.store.write_guard(w.id): self.app.store.manual_backup(w.id)
-        self.app.toast('수동 백업 완료'); self.refresh()
-
-    def restore(self):
-        w = self.app.work; i = self.table.currentRow()
-        if not w or i < 0: return
-        if not confirm(self, '백업 복원', '현재 작품을 선택한 백업으로 되돌립니다.\n현재 상태는 "복원 전 안전 백업"으로 먼저 보관됩니다. 진행할까요?'): return
-        self.app.flush_all()
-        self.app.store.restore_snapshot(w.id, self.rows[i]['name'])
-        self.app.reopen_work(); self.app.toast('복원 완료 · 이전 상태는 안전 백업으로 보관됨')
-
-
 # ======================================================================= export
 # ======================================================================= settings
 class SettingsPage(QWidget):

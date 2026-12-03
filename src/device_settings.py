@@ -12,7 +12,7 @@ DEFAULTS = {
     'episode_view': 'cards', 'scene_view': 'story', 'card_size': 'medium', 'sections_detail': True,
     'planning_view': 'mixed', 'material_view': 'cards', 'planning_ref': True, 'planning_last': '',
     'records_view': 'mixed', 'records_unit': 'chars', 'records_stamp': True, 'records_hidden': [], 'records_order': [], 'records_range': 30,
-    'home_hidden': [],
+    'home_hidden': [], 'trash_days': 30, 'trash_auto_delete': False, 'backup_view': 'dashboard',
 }
 ALLOWED_TYPES = {k: type(v) for k, v in DEFAULTS.items()}
 
