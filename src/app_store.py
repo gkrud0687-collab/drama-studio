@@ -14,6 +14,7 @@ from sections import SectionsMixin
 from findreplace import FindReplaceMixin
 from planning import PlanningMixin
 from records import RecordsMixin
+from worksearch import WorkSearchMixin
 from templates import TemplatesMixin
 from storage import StorageCatalogMixin, VersionsMixin
 from protection import ProtectedProject
@@ -105,7 +106,7 @@ def name_match(query, value):
     return None
 
 
-class StudioCatalog(StorageCatalogMixin, RecoveryCatalog):
+class StudioCatalog(WorkSearchMixin, StorageCatalogMixin, RecoveryCatalog):
     _final_layer = True
 
     def open(self, id):

@@ -68,8 +68,12 @@ class HomePage(QWidget):
         grid = QGridLayout(); grid.setSpacing(12); lay.addLayout(grid, 1)
         # recent / works list
         w, l = panel(); grid.addWidget(w, 0, 0, 2, 1)
-        l.addWidget(label('작품 목록 · 최근 작업 순', 'Heading'))
-        self.works = QListWidget(); self.works.itemDoubleClicked.connect(lambda it: it.data(Qt.UserRole) and self.openWork.emit(it.data(Qt.UserRole)))
+        l.addWidget(label('작품 목록', 'Heading'))
+        from ui_worksearch import SearchBar
+        self.sb = SearchBar(app, self); self.sb.changed.connect(self.fill); l.addWidget(self.sb)
+        self.sb.up.clicked.connect(lambda: self.move_selected(-1)); self.sb.down.clicked.connect(lambda: self.move_selected(1))
+        self._index = ([], [])
+        self.works = QListWidget(); self.works.model().rowsMoved.connect(lambda *_: self._save_drag_order()); self.works.itemDoubleClicked.connect(lambda it: it.data(Qt.UserRole) and self.openWork.emit(it.data(Qt.UserRole)))
         self.works.currentItemChanged.connect(lambda *_: self.show_detail())
         l.addWidget(self.works, 1)
         row = QHBoxLayout(); l.addLayout(row)
@@ -183,27 +187,73 @@ class HomePage(QWidget):
         v = not self.detail_body.isVisible(); self.detail_body.setVisible(v); self.fold.setText('접기' if v else '펼치기')
 
     def refresh(self):
-        from ui_workinfo import render_cover
-        cur = self.selected()
-        self.works.clear(); self._rows = {}
-        trash = self.show_trash.isChecked(); gallery = self.view_mode.currentData() == 'gallery'
+        trash = self.show_trash.isChecked()
         self.trash_btn.setText('선택 작품 복원' if trash else '휴지통으로 이동'); self.trash_btn.setObjectName('Primary' if trash else 'Danger'); self.trash_btn.setStyle(self.trash_btn.style())
-        rows, errors = self.app.store.listing(trash=trash)
-        for r in rows:
+        self._index = self.app.store.search_index(trash=trash)     # 2-4: 휴지통은 따로 검색
+        self.sb.index_rows = self._index[0]
+        if not trash:
+            from worksearch import merge_order
+            order = merge_order(self.app.settings.get('work_order'), [r['id'] for r in self._index[0]])
+            if order != self.app.settings.get('work_order'): self.app.settings.set('work_order', order); self.app.settings.save()
+        self.fill()
+        self.save_info.setText(self.app.save_status_text())
+        self.refresh_today()
+
+    def fill(self):
+        """색인을 다시 열지 않고 검색·필터·정렬만 다시 적용한다 (실시간 검색)."""
+        from ui_workinfo import render_cover
+        import worksearch as ws
+        cur = self.selected()
+        self.works.blockSignals(True); self.works.clear(); self._rows = {}
+        trash = self.show_trash.isChecked(); gallery = self.view_mode.currentData() == 'gallery'
+        rows, errors = self._index
+        st = self.sb.state(); res = ws.apply(rows, order=self.app.settings.get('work_order'), **st)
+        for r, hit in res:
             self._rows[r['id']] = r
             text = f"{'★ ' if r['favorite'] else ''}{r['title']}" + ('' if gallery else f"   ·  {r['type']}  ·  {r.get('genre') or '장르 미정'}  ·  {r['status']}")
+            if hit and hit != ['현재 제목']: text += ('\n' if gallery else '   ') + '[일치: ' + ', '.join(hit) + ']'
             it = QListWidgetItem(QIcon(render_cover({'title': r['title'], 'author': r.get('author', ''), 'cover': r.get('cover')}, r.get('cover_png'), QSize(120, 180))), text)
-            it.setData(Qt.UserRole, r['id']); it.setToolTip(f"{r['title']} · {r['type']} · {r['status']}"); self.works.addItem(it)
+            it.setData(Qt.UserRole, r['id']); it.setToolTip(f"{r['title']} · {r['type']} · {r['status']}" + (' · 일치: ' + ', '.join(hit) if hit else '')); self.works.addItem(it)
             if r['id'] == cur: self.works.setCurrentItem(it)
         if not rows and trash:
             it = QListWidgetItem('휴지통이 비어 있습니다.'); it.setFlags(Qt.NoItemFlags); self.works.addItem(it)
         elif not rows:
             it = QListWidgetItem('작품이 없습니다. "새 작품 만들기"를 눌러 가상 작품을 만들어 보세요.'); it.setFlags(Qt.NoItemFlags); self.works.addItem(it)
+        elif not res:
+            it = QListWidgetItem('검색 결과가 없습니다. 검색어를 지우거나 필터를 초기화해 보세요.'); it.setFlags(Qt.NoItemFlags); self.works.addItem(it)
+        self.sb.show_result(len(res), len([r for r in rows if not r['archived']]) if not trash else len(rows))
+        free = st['sort'] == 'free' and not self.sb.filtering() and not trash and not gallery and bool(res)
+        self.works.setDragDropMode(QAbstractItemView.InternalMove if free else QAbstractItemView.NoDragDrop)
+        self.works.setSelectionMode(QAbstractItemView.ExtendedSelection if free else QAbstractItemView.SingleSelection)
+        self.works.blockSignals(False)
         if errors:
             it = QListWidgetItem(f'열 수 없는 작품 파일 {len(errors)}개 (비밀번호 불일치 또는 손상). 원본은 변경하지 않았습니다.'); it.setFlags(Qt.NoItemFlags); self.works.addItem(it)
-        self.save_info.setText(self.app.save_status_text())
         self.show_detail()
-        self.refresh_today()
+
+    def _visible_ids(self):
+        return [self.works.item(i).data(Qt.UserRole) for i in range(self.works.count()) if self.works.item(i).data(Qt.UserRole)]
+
+    def _save_order(self, ids):
+        """자유 정렬 자동 저장 (작품 ID만, 기기 설정). 보이지 않는 작품의 자리는 그대로 둔다."""
+        order = self.app.settings.get('work_order'); shown = set(ids)
+        slots = [i for i, x in enumerate(order) if x in shown]; new = list(order)
+        for pos, id in zip(slots, ids): new[pos] = id
+        self.app.settings.set('work_order', new); self.app.settings.save()
+
+    def _save_drag_order(self):
+        if self.works.dragDropMode() == QAbstractItemView.InternalMove: self._save_order(self._visible_ids())
+
+    def move_selected(self, step):
+        """갤러리·목록 공통: 선택 작품을 한 칸 위·아래로 (자유 정렬, 검색·필터 중에는 막힘)."""
+        if self.sb.sort.currentData() != 'free' or self.sb.filtering(): return
+        ids = self._visible_ids(); sel = [it.data(Qt.UserRole) for it in self.works.selectedItems() if it.data(Qt.UserRole)] or ([self.selected()] if self.selected() else [])
+        if not sel: return
+        idx = sorted(ids.index(x) for x in sel)
+        if (step < 0 and idx[0] == 0) or (step > 0 and idx[-1] == len(ids) - 1): return
+        for i in (idx if step < 0 else reversed(idx)): ids[i], ids[i + step] = ids[i + step], ids[i]
+        self._save_order(ids); self.fill()
+        for i in range(self.works.count()):
+            if self.works.item(i).data(Qt.UserRole) in sel: self.works.item(i).setSelected(True)
 
     def show_detail(self):
         """12-5 표시 항목: 제목·장르·진행 상태·전체 및 현재 회차·최근 수정일·즐겨찾기·작품 소개·등장인물 수. 원고 본문은 보이지 않는다."""

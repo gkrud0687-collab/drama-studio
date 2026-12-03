@@ -13,6 +13,8 @@ DEFAULTS = {
     'planning_view': 'mixed', 'material_view': 'cards', 'planning_ref': True, 'planning_last': '',
     'records_view': 'mixed', 'records_unit': 'chars', 'records_stamp': True, 'records_hidden': [], 'records_order': [], 'records_range': 30,
     'home_hidden': [], 'trash_days': 30, 'trash_auto_delete': False, 'backup_view': 'dashboard',
+    'home_sort': 'worked', 'home_sort_desc': True, 'home_fav_first': False, 'home_scopes': [], 'search_exact': False,
+    'search_recent_on': False, 'search_remember': False, 'work_order': [],
 }
 ALLOWED_TYPES = {k: type(v) for k, v in DEFAULTS.items()}
 
