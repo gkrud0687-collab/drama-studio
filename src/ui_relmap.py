@@ -46,7 +46,7 @@ class NodeItem(QGraphicsObject):
         w, h = self.size(); return QRectF(-w / 2 - 4, -h / 2 - 4, w + 8, h + 8)
 
     def color(self):
-        return QColor(self.d.get('color') or ROLE_COLORS.get(self.role, '#B8B8B8'))
+        return QColor(self.d.get('color') or getattr(self, 'role_col', None) or ROLE_COLORS.get(self.role, '#B8B8B8'))
 
     def paint(self, p, opt, widget=None):
         p.setRenderHint(QPainter.Antialiasing)
@@ -391,6 +391,8 @@ class RelationsPage(QWidget):
         for n in w.nodes(self.map_id):
             c = chars.get(n['cid']); pr = w.profile(n['cid'])
             item = NodeItem(n['cid'], c['name'] + (' (삭제됨)' if c['deleted'] else ''), c['role'], pr['A:한 줄 소개'], n, self.view.pal)
+            from ui_charlist import role_color
+            item.role_col = role_color(self.app.settings, c['role']).name()           # 12-8 역할 색을 인물 목록과 똑같이
             if n['cid'] in imgs:
                 from ui_charimages import source_pixmap
                 item.photo = source_pixmap(imgs[n['cid']][1], imgs[n['cid']][0])

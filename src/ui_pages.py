@@ -1022,6 +1022,10 @@ class CharactersPage(QWidget):
         self.periods_tab = PeriodsTab(self); self.tabs.addTab(self.periods_tab, '시기별 프로필')
         self.speech = SpeechTab(self); self.tabs.addTab(self.speech, '말투·호칭')
         self.lines = LinesTab(self); self.tabs.addTab(self.lines, '대사')
+        from ui_charviews import MagazineTab, BoardTab, HistoryTab          # 12-8 잡지형 전체 열람·요약 보드·수정 이력
+        self.magazine = MagazineTab(self); self.tabs.addTab(self.magazine, '전체 보기')
+        self.board = BoardTab(self); self.tabs.addTab(self.board, '요약 보드')
+        self.history_tab = HistoryTab(self); self.tabs.addTab(self.history_tab, '수정 이력')
         self.tabs.setCurrentIndex(min(app.settings.get('char_tab'), self.tabs.count() - 1)); self.tabs.currentChanged.connect(self._tab_changed)
         b = QPushButton('변경 적용'); b.setObjectName('Primary'); b.clicked.connect(self.apply); right.addWidget(b)
         # 03-11 단축키 후보: 이 화면 안에서만 (편집기와 충돌 방지). Ctrl+F는 전역 찾기가 이 화면에서 검색창으로 보낸다.
@@ -1058,7 +1062,16 @@ class CharactersPage(QWidget):
         s = self.app.settings; s.set('char_view', self.view.currentData()); s.save(); self.refresh()
 
     def _tab_changed(self, i):
-        s = self.app.settings; s.set('char_tab', i); s.save()
+        s = self.app.settings; s.set('char_tab', i); s.save(); self.refresh_char_views()
+
+    def refresh_char_views(self):
+        """지금 보이는 읽기 전용 보기 탭만 다시 그린다 (같은 인물 ID·같은 원본)."""
+        w = self.app.work; cur = self.tabs.currentWidget()
+        if cur not in (self.magazine, self.board, self.history_tab): return
+        if not (w and self.cid):
+            if hasattr(cur, 'view'): cur.view.setHtml('<p>인물을 고르세요.</p>')
+            return
+        cur.show_char(w, self.cid, w.profile_at(self.cid, self.period))
 
     def _arch_ac(self, v):
         s = self.app.settings; s.set('char_archived_autocomplete', bool(v)); s.save()
@@ -1330,6 +1343,7 @@ class CharactersPage(QWidget):
             e.setText(p.get(k, '')); on = (not self.period) or k in PERIOD_KEYS; e.setEnabled(on)
             e.setStyleSheet('font-weight: 700;' if k in own else '')
         self.name.setEnabled(not self.period); self.role.setEnabled(not self.period)
+        self.refresh_char_views()
         self.period_note.setText(f'"{self.period_box.currentText()}" 시기 보기: 굵은 칸은 이 시기에 따로 적은 값, 나머지는 공통 정보입니다. 시기마다 다를 수 있는 칸만 고칠 수 있습니다.' if self.period else '')
         self.show_photo()
 
