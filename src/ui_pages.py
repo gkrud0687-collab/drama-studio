@@ -974,6 +974,7 @@ class CharactersPage(QWidget):
         m.addAction('선택 인물을 템플릿으로 저장…', self.save_template); m.addAction('템플릿 지우기…', self.delete_template); m.addSeparator()
         m.addAction('개별 백업 파일로 저장…', self.export_backup); m.addAction('개별 백업 불러오기…', self.import_backup); m.addSeparator()
         m.addAction('역할 색…', self.edit_role_colors); self.cols_menu = m.addMenu('표형 열 고르기'); self.cols_menu.aboutToShow.connect(self._fill_cols_menu); m.addSeparator()
+        m.addAction('이름 중복 검사…', self.name_scan)
         self.arch_ac = m.addAction('보관함 인물도 화자 자동완성에 포함'); self.arch_ac.setCheckable(True); self.arch_ac.setChecked(app.settings.get('char_archived_autocomplete'))
         self.arch_ac.toggled.connect(self._arch_ac)
         b.setMenu(m); row2.addWidget(b); self.tools_btn = b; row2.addStretch()
@@ -1387,12 +1388,27 @@ class CharactersPage(QWidget):
         self.app.changed(); self.refresh()
 
     def _new(self, name, make):
-        """동명이인 확인을 거쳐 인물을 만든다. make(allow_duplicate) → cid."""
+        """3-3 이름 중복 확인을 거쳐 인물을 만든다. make(allow_duplicate, name) → cid.
+        정확한 중복이면 작가가 고른다: 취소 / 이름 바꾸기 / 기존 인물 휴지통 검토 / 동명이인으로 등록. 비슷한 이름은 안내만."""
+        import namecheck
+        from ui_namecheck import DuplicateNameDialog
         w = self.app.work
-        try: cid = make(False)
-        except Duplicate:
-            if not confirm(self, '동명이인 확인', f'"{name}" 이름의 인물이 이미 있습니다. 별도 인물(동명이인)로 등록할까요?'): return None
-            cid = make(True)
+        while True:
+            hits = namecheck.check(w, name); exact = [h for h in hits if h['kind'] == 'exact']
+            if not exact: break
+            d = DuplicateNameDialog(self, w, name, exact)
+            if d.exec() != QDialog.Accepted or d.choice == 'cancel': return None
+            if d.choice == 'rename': name = d.new_name; continue
+            if d.choice == 'trash':
+                gone = d.trash_target
+                if not self._trash_reviewed(gone): continue
+                self.app.toast(f'기존 인물을 휴지통으로 옮겼습니다 (복원 가능)')
+                continue
+            break                                                     # 'allow': 동명이인(별도 ID)으로 등록
+        try: cid = make(bool(exact), name)
+        except Duplicate: cid = make(True, name)
+        similar = [h for h in namecheck.check(w, name, exclude=cid) if h['kind'] == 'similar']
+        if similar: self.app.toast('비슷한 이름이 있습니다: ' + ', '.join(h['value'] for h in similar[:3]) + (' 외' if len(similar) > 3 else ''))
         self.cid = cid
         if self.view.currentData() not in ('all',) and not self.show_trash.isChecked(): self.view.setCurrentIndex(0)
         self.app.changed(); self.refresh(); return cid
@@ -1402,7 +1418,7 @@ class CharactersPage(QWidget):
         if not w: return
         name, ok = QInputDialog.getText(self, '임시 인물 등록' if temporary else '인물 추가', '이름')
         if not ok or not name.strip(): return
-        self._new(name.strip(), lambda dup: w.add_character(name.strip(), allow_duplicate=dup, temporary=bool(temporary)))
+        self._new(name.strip(), lambda dup, n: w.add_character(n, allow_duplicate=dup, temporary=bool(temporary)))
 
     def bulk_add(self):
         from ui_charextras import BulkAddDialog
@@ -1436,7 +1452,7 @@ class CharactersPage(QWidget):
         tid = ts[[x['name'] for x in ts].index(t)]['id']
         name, ok = QInputDialog.getText(self, '템플릿으로 등록', '새 인물 이름')
         if not ok or not name.strip(): return
-        self._new(name.strip(), lambda dup: w.add_from_template(tid, name.strip(), allow_duplicate=dup))
+        self._new(name.strip(), lambda dup, n: w.add_from_template(tid, n, allow_duplicate=dup))
 
     def save_template(self):
         w = self.app.work
@@ -1506,6 +1522,27 @@ class CharactersPage(QWidget):
     def dup(self):
         if self.app.work and self.cid:
             self.cid = self.app.work.duplicate_character(self.cid); self.app.changed(); self.refresh()
+
+    def _trash_reviewed(self, cid):
+        """3-3: 이름이 겹친 기존 인물 삭제는 영향을 보여 준 뒤 따로 승인받고 휴지통으로만 옮긴다(자동 삭제 없음)."""
+        w = self.app.work; n, scenes = w.impact(cid); name = w.profile(cid)['A:이름']
+        try: rels = w.db.execute('SELECT COUNT(*) FROM rel_edge WHERE deleted=0 AND (a=? OR b=?)', (cid, cid)).fetchone()[0]
+        except Exception: rels = 0
+        if not confirm(self, '기존 인물 휴지통 이동', f'기존 인물 "{name}"은(는) 대사 {n}개, 씬 {scenes}개, 관계선 {rels}개에 연결되어 있습니다.\n'
+                       '휴지통으로 옮겨도 원고 본문은 바뀌지 않고, 언제든 복원할 수 있습니다. 옮길까요?'): return False
+        w.trash_character(cid, confirmed=True); self.app.changed(); return True
+
+    def name_scan(self):
+        """3-3 이름 중복 일괄 검사 (이 작품 + 다른 작품 본명·표시명)."""
+        if not self.app.work: return
+        from ui_namecheck import NameScanDialog
+        d = NameScanDialog(self, self.app.work, self.app.store, self.app.work.id)
+        d.openChar.connect(self.focus_character); d.exec()
+
+    def focus_character(self, cid):
+        self.cid = cid
+        if self.show_trash.isChecked(): self.show_trash.setChecked(False)
+        self.view.setCurrentIndex(0); self.search.clear(); self.refresh()
 
     def trash(self):
         w = self.app.work
