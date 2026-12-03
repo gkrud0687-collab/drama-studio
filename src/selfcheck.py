@@ -66,6 +66,10 @@ def run(report_path):
             finally:
                 w.close()
         check('대본 양식 PDF·DOCX·TXT 출력', script_output)
+        def ko_buttons():
+            from PySide6.QtCore import QTranslator, QLibraryInfo
+            tr = QTranslator(); assert tr.load('qtbase_ko', QLibraryInfo.path(QLibraryInfo.TranslationsPath)), 'qtbase_ko.qm 없음'
+        check('표준 단추 한국어 번역 파일 포함', ko_buttons)
     lines.append('RESULT ' + ('PASS' if ok else 'FAIL'))
     text = '\n'.join(lines) + '\n'
     if report_path:

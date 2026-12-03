@@ -396,10 +396,27 @@ class HomePage(QWidget):
                 act = om.addAction(name); act.setCheckable(True); act.setChecked(cur == k)
                 act.triggered.connect(lambda _=False, i=ids[0], k=k: self.set_open_target(i, k))
             a = m.addAction('위치 기록 지우기', lambda i=ids[0]: self.forget_position(i)); a.setEnabled(ids[0] in self.app.settings.get('work_pos'))
+            m.addAction('복제…', self.duplicate_selected)   # 2-7
         m.addSeparator()
         a = m.addAction('작품 비교…', self.compare); a.setEnabled(2 <= n <= 4)
         m.addAction('휴지통으로…', self.trash_many)
         m.exec(self.works.viewport().mapToGlobal(pos))
+
+    def duplicate_selected(self):
+        """2-7 작품 복제. 열린 작품이면 먼저 저장하고, 저장에 실패하면 복제하지 않는다."""
+        from ui_dupwork import DuplicateDialog
+        import dupwork
+        id = self.selected(); r = self._rows.get(id)
+        if not id or not r: return
+        if self.app.work and self.app.work.id == id and not self.app.flush_all(ask=True):
+            QMessageBox.warning(self, '작품 복제', '열린 작품을 저장하지 못해 복제를 멈췄습니다. 원본은 그대로입니다.'); return
+        d = DuplicateDialog(self, self.app.store, r['title'])
+        if d.exec() != QDialog.Accepted: return
+        try: new = dupwork.duplicate_work(self.app.store, id, d.name, d.groups, d.template)
+        except OSError: QMessageBox.warning(self, '작품 복제', '저장 공간이 부족하거나 파일을 쓸 수 없어 복제하지 못했습니다. 만들다 만 복제본은 남기지 않았습니다.'); return
+        except Exception as e: QMessageBox.warning(self, '작품 복제', f'복제하지 못했습니다. 원본은 그대로이고 만들다 만 복제본은 남기지 않았습니다. ({e})'); return
+        self.refresh(); self.app.toast(f"'{d.name}' 복제본을 만들었습니다")
+        if d.open_after: self.openWork.emit(new)
 
     def progress_board(self):
         from ui_progress import ProgressBoard

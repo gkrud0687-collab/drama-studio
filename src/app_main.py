@@ -579,6 +579,10 @@ def make_app(argv=None):
         for w in app.topLevelWidgets():
             w.hide(); w.deleteLater()
         QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
+    if not getattr(app, '_ko_tr', None):   # 표준 단추(OK/Cancel/Yes/No)를 한국어로. 프로그램에 들어 있는 Qt 번역 파일만 읽는다.
+        from PySide6.QtCore import QTranslator, QLibraryInfo
+        tr = QTranslator(app)
+        if tr.load('qtbase_ko', QLibraryInfo.path(QLibraryInfo.TranslationsPath)): app.installTranslator(tr); app._ko_tr = tr
     fams = set(QFontDatabase.families())
     for f in UI_FONTS:
         if f in fams: app.setFont(QFont(f, 10)); break
