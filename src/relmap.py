@@ -83,6 +83,35 @@ def clean_edge(d):
     return out
 
 
+# 3-7 노드 표시 항목 (작가가 고른 프로필 칸만 보여 줌; 직함 전용 칸은 아직 없음)
+NODE_FIELDS = (('role', '역할', 'A:역할'), ('narrative', '서사 역할', 'H:서사 역할'), ('gender', '성별', 'A:성별'), ('age', '나이', 'A:나이'),
+               ('job', '직업', 'C:직업'), ('org', '조직', 'C:조직'), ('family', '가족', 'F:가족'), ('alive', '생존 상태', 'J:생존 상태'),
+               ('intro', '한 줄 소개', 'A:한 줄 소개'), ('memo', '관계도 메모', None))
+NODE_NAMES = (('name', '본명'), ('display', '표시명'), ('short', '약칭'))
+NODE_FIELD_KEYS = tuple(k for k, _, _ in NODE_FIELDS)
+
+
+def clean_node_fields(v):
+    return [x for x in dict.fromkeys(v if isinstance(v, list) else []) if x in NODE_FIELD_KEYS]
+
+
+def node_name(name, profile, basis='name'):
+    """노드 이름 기준: 본명/표시명/약칭 (비어 있으면 본명)."""
+    key = {'display': 'A:표시명', 'short': 'A:약칭'}.get(basis)
+    return ((profile.get(key) or '').strip() if key else '') or name
+
+
+def node_sub(profile, node, fields):
+    """노드 둘째 줄: 고른 항목 값(빈 값은 건너뜀, 한 줄 소개 제외). 반환 (둘째 줄, 소개)."""
+    vals = []
+    for k, _n, pk in NODE_FIELDS:
+        if k not in fields or k == 'intro': continue
+        v = (node.get('memo') if k == 'memo' else profile.get(pk)) or ''
+        v = ' '.join(str(v).split())
+        if v: vals.append(v)
+    return ' · '.join(vals), ((profile.get('A:한 줄 소개') or '').strip() if 'intro' in fields else '')
+
+
 GROUP_MAX = 50
 PRESET_KEYS = ('line', 'icon', 'show_icon', 'label_shape', 'color', 'width', 'curvature')
 

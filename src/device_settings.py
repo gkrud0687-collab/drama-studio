@@ -13,7 +13,7 @@ DEFAULTS = {
     'episode_view': 'cards', 'scene_view': 'story', 'card_size': 'medium', 'sections_detail': True,
     'planning_view': 'mixed', 'material_view': 'cards', 'planning_ref': True, 'planning_last': '',
     'records_view': 'mixed', 'records_unit': 'chars', 'records_stamp': True, 'records_hidden': [], 'records_order': [], 'records_range': 30,
-    'home_hidden': [], 'home_card_order': [], 'char_trash_days': 30, 'char_view_empty': False, 'char_summary_fields': [], 'char_pinned_fields': [], 'relmap_bg_mode': 'theme', 'relmap_minimap': True, 'relmap_toolbar': True, 'relmap_view': {}, 'theme_strong': True, 'editor_auto_format': True, 'work_tabs': [], 'work_tabs_limit': 5, 'work_tabs_restore': 'ask', 'trash_days': 30, 'trash_auto_delete': False, 'backup_view': 'dashboard',
+    'home_hidden': [], 'home_card_order': [], 'char_trash_days': 30, 'char_view_empty': False, 'char_summary_fields': [], 'char_pinned_fields': [], 'relmap_bg_mode': 'theme', 'relmap_minimap': True, 'relmap_toolbar': True, 'relmap_view': {}, 'theme_strong': True, 'editor_auto_format': True, 'relmap_node_fields': ['role'], 'relmap_node_name': 'name', 'work_tabs': [], 'work_tabs_limit': 5, 'work_tabs_restore': 'ask', 'trash_days': 30, 'trash_auto_delete': False, 'backup_view': 'dashboard',
     'home_sort': 'worked', 'home_sort_desc': True, 'home_fav_first': False, 'home_scopes': [], 'search_exact': False,
     'search_recent_on': False, 'search_remember': False, 'work_order': [],
     'char_thumb_size': 'medium', 'char_image_ratio': '3:4',
@@ -32,7 +32,7 @@ _HOME_FIELDS = ('type', 'genre', 'status', 'modified', 'subgenres', 'episodes', 
 _CHOICES = {'char_display': ('card', 'list', 'table'), 'char_group': ('role', 'none'),
             'open_target': ('last', 'write', 'episodes', 'characters', 'planning', 'home', 'ask'), 'board_sort': ('worked', 'title', 'progress'),
             'home_view': ('shelf', 'gallery', 'list'), 'home_size': ('small', 'medium', 'large'), 'home_recent_count': (3, 6, 9, 12),
-            'char_trash_days': (7, 30, 60, 90, 180, 0), 'work_tabs_limit': (1, 3, 5, 10), 'work_tabs_restore': ('ask', 'always', 'never'), 'relmap_bg_mode': ('theme', 'light', 'dark'), 'editor_view': ('script', 'doc', 'cards'), 'editor_scope': ('scene', 'episode', 'all'), 'editor_line_spacing': (100, 130, 160, 200),
+            'char_trash_days': (7, 30, 60, 90, 180, 0), 'work_tabs_limit': (1, 3, 5, 10), 'relmap_node_name': ('name', 'display', 'short'), 'work_tabs_restore': ('ask', 'always', 'never'), 'relmap_bg_mode': ('theme', 'light', 'dark'), 'editor_view': ('script', 'doc', 'cards'), 'editor_scope': ('scene', 'episode', 'all'), 'editor_line_spacing': (100, 130, 160, 200),
             'char_search_scope': ('name', 'all'), 'char_sort': ('default', 'name', 'display', 'role', 'age', 'lines', 'scenes', 'first', 'last', 'fill')}
 _GROUP_KEYS = ('주연', '조연', '악역', '단역', '특수', '미정·기타', '임시')
 ALLOWED_TYPES = {k: type(v) for k, v in DEFAULTS.items()}
@@ -80,6 +80,8 @@ class DeviceSettings:
                             import math
                             v = {a: [float(x) for x in b] for a, b in v.items() if _is_id(a) and isinstance(b, list) and len(b) == 3
                                  and all(isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x) for x in b) and 0.02 <= b[2] <= 50}
+                        if k == 'relmap_node_fields':
+                            import relmap; v = relmap.clean_node_fields(v)
                         if k == 'work_tabs':
                             import worktabs; v = worktabs.clean(v)
                         if k == 'home_card_order':

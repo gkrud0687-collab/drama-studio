@@ -4,6 +4,7 @@ Nodes and relationship lines are drawn by code (no fixed background image). Only
 relationships the writer registers are shown; nothing is inferred.
 """
 import math
+import relmap
 from pathlib import Path
 from PySide6.QtCore import Qt, QRectF, QPointF, Signal, QObject
 from PySide6.QtGui import (QPainter, QPen, QBrush, QColor, QPainterPath, QPixmap, QFont, QFontMetrics, QImage,
@@ -32,6 +33,7 @@ class NodeItem(QGraphicsObject):
     def __init__(self, cid, name, role, intro, data, pal):
         super().__init__()
         self.cid, self.name, self.role, self.intro, self.d, self.pal = cid, name, role, intro, data, pal
+        self.sub = role                                   # 3-7 노드 표시 항목 (둘째 줄)
         self.photo = _placeholder()
         self.setFlags(QGraphicsItem.ItemIsSelectable | QGraphicsItem.ItemSendsGeometryChanges |
                       (QGraphicsItem.ItemIsMovable if not data.get('locked') else QGraphicsItem.GraphicsItemFlag(0)))
@@ -75,13 +77,13 @@ class NodeItem(QGraphicsObject):
             p.setPen(pen); p.setBrush(accent); p.drawRoundedRect(tab, 4, 4); p.setBrush(surface); p.drawRoundedRect(r, 6, 6)
             photo(QRectF(r.left() + 8, r.top() + 8, h - 16, h - 16))
             p.setPen(text); p.drawText(QRectF(r.left() + h, r.top() + 8, w - h - 6, 22), Qt.AlignLeft, fm.elidedText(self.name, Qt.ElideRight, int(w - h - 8)))
-            p.setFont(QFont(p.font().family(), max(6, f.pointSize() - 2))); p.drawText(QRectF(r.left() + h, r.top() + 32, w - h - 6, 20), Qt.AlignLeft, self.role)
+            p.setFont(QFont(p.font().family(), max(6, f.pointSize() - 2))); p.drawText(QRectF(r.left() + h, r.top() + 32, w - h - 6, 20), Qt.AlignLeft, QFontMetrics(p.font()).elidedText(self.sub, Qt.ElideRight, int(w - h - 8)))
         elif st == 'character_card':
             p.setPen(pen); p.setBrush(surface); p.drawRoundedRect(r, 8, 8)
             p.fillRect(QRectF(r.left(), r.top(), 6, h), accent)
             photo(QRectF(r.left() + 12, r.top() + 8, h - 16, h - 16), circle=True)
             p.setPen(text); p.drawText(QRectF(r.left() + h, r.top() + 10, w - h - 6, 22), Qt.AlignLeft, fm.elidedText(self.name, Qt.ElideRight, int(w - h - 8)))
-            p.setFont(QFont(p.font().family(), max(6, f.pointSize() - 2))); p.drawText(QRectF(r.left() + h, r.top() + 36, w - h - 6, 20), Qt.AlignLeft, self.role)
+            p.setFont(QFont(p.font().family(), max(6, f.pointSize() - 2))); p.drawText(QRectF(r.left() + h, r.top() + 36, w - h - 6, 20), Qt.AlignLeft, QFontMetrics(p.font()).elidedText(self.sub, Qt.ElideRight, int(w - h - 8)))
         elif st == 'circle':
             c = QRectF(-w / 2, -h / 2, w, w); p.setPen(QPen(accent, 5)); p.setBrush(surface); p.drawEllipse(c); photo(c.adjusted(5, 5, -5, -5), circle=True)
             if self.isSelected(): p.setPen(pen); p.setBrush(Qt.NoBrush); p.drawEllipse(c)
@@ -94,7 +96,7 @@ class NodeItem(QGraphicsObject):
             photo(QRectF(r.left() + 10, r.top() + 18, 56, 56))
             p.setPen(text); p.drawText(QRectF(r.left() + 74, r.top() + 18, w - 80, 22), Qt.AlignLeft, fm.elidedText(self.name, Qt.ElideRight, int(w - 82)))
             p.setFont(QFont(p.font().family(), max(6, f.pointSize() - 2)))
-            p.drawText(QRectF(r.left() + 74, r.top() + 42, w - 80, 20), Qt.AlignLeft, self.role)
+            p.drawText(QRectF(r.left() + 74, r.top() + 42, w - 80, 20), Qt.AlignLeft, QFontMetrics(p.font()).elidedText(self.sub, Qt.ElideRight, int(w - h - 8)))
             p.drawText(QRectF(r.left() + 10, r.top() + 80, w - 20, h - 86), Qt.AlignLeft | Qt.TextWordWrap, self.intro or '')
 
     def itemChange(self, change, value):
@@ -288,7 +290,7 @@ class MapView(QGraphicsView):
 
 class EdgeDialog(QDialog):
     """관계선 설정: '관계 정보'(유형·방향·상태·감정·친밀도 등, 모두 직접 입력)와 '선 모양' 두 탭."""
-    def __init__(self, parent, data=None, episodes=()):
+    def __init__(self, parent, data=None, episodes=(), scenes=()):
         super().__init__(parent); self.setWindowTitle('관계선 설정'); d = data or {}
         outer = QVBoxLayout(self); tabs = QTabWidget(); outer.addWidget(tabs); self.tabs = tabs
         info = QWidget(); g = QFormLayout(info); tabs.addTab(info, '관계 정보')
@@ -310,10 +312,14 @@ class EdgeDialog(QDialog):
         for eid, title in episodes:
             it = QListWidgetItem(title); it.setData(Qt.UserRole, eid); it.setFlags(it.flags() | Qt.ItemIsUserCheckable)
             it.setCheckState(Qt.Checked if eid in (d.get('episodes') or []) else Qt.Unchecked); self.eps.addItem(it)
+        self.scs = QListWidget(); self.scs.setFixedHeight(84)                       # 3-7 관련 씬 (작가가 직접 고름)
+        for sid, title in scenes:
+            it = QListWidgetItem(title); it.setData(Qt.UserRole, sid); it.setFlags(it.flags() | Qt.ItemIsUserCheckable)
+            it.setCheckState(Qt.Checked if sid in (d.get('scenes') or []) else Qt.Unchecked); self.scs.addItem(it)
         self.memo = QPlainTextEdit(d.get('memo', '')); self.memo.setFixedHeight(50)
         for t, w in (('관계 유형', self.rtype), ('소분류', self.rsub), ('', self.mutual), ('상태', self.state), ('공개 여부', self.truth),
                      ('설명', self.desc), ('감정', self.emotion), ('친밀도 (0~10)', self.intimacy), ('신뢰 (0~10)', self.trust),
-                     ('시작', self.start), ('종료', self.end), ('관련 사건', self.event), ('공개 시점', self.reveal), ('관련 회차', self.eps), ('메모', self.memo)):
+                     ('시작', self.start), ('종료', self.end), ('관련 사건', self.event), ('공개 시점', self.reveal), ('관련 회차', self.eps), ('관련 씬', self.scs), ('메모', self.memo)):
             g.addRow(t, w)
         look = QWidget(); f = QFormLayout(look); tabs.addTab(look, '선 모양')
         self.line = QComboBox(); [self.line.addItem(LINE_STYLE_NAMES[k], k) for k in LINE_STYLES]; self.line.setCurrentIndex(LINE_STYLES.index(d.get('line', 'straight')))
@@ -356,6 +362,7 @@ class EdgeDialog(QDialog):
                 'intimacy': None if self.intimacy.value() < 0 else self.intimacy.value(), 'trust': None if self.trust.value() < 0 else self.trust.value(),
                 'start': self.start.text().strip(), 'end': self.end.text().strip(), 'event': self.event.text().strip(), 'reveal': self.reveal.text().strip(),
                 'episodes': [self.eps.item(i).data(Qt.UserRole) for i in range(self.eps.count()) if self.eps.item(i).checkState() == Qt.Checked],
+                'scenes': [self.scs.item(i).data(Qt.UserRole) for i in range(self.scs.count()) if self.scs.item(i).checkState() == Qt.Checked],
                 'memo': self.memo.toPlainText()}
 
 
@@ -491,7 +498,9 @@ class RelationsPage(QWidget):
         chars = {c['id']: c for c in w.characters(include_deleted=True)}; imgs = w.main_image_map()
         for n in w.nodes(self.map_id):
             c = chars.get(n['cid']); pr = w.profile(n['cid'])
-            item = NodeItem(n['cid'], c['name'] + (' (삭제됨)' if c['deleted'] else ''), c['role'], pr['A:한 줄 소개'], n, self.view.pal)
+            fields = relmap.clean_node_fields(self.app.settings.get('relmap_node_fields')); sub, intro = relmap.node_sub(pr, n, fields)
+            item = NodeItem(n['cid'], relmap.node_name(c['name'], pr, self.app.settings.get('relmap_node_name')) + (' (삭제됨)' if c['deleted'] else ''), c['role'], intro, n, self.view.pal)
+            item.sub = sub
             from ui_charlist import role_color
             item.role_col = role_color(self.app.settings, c['role']).name()           # 12-8 역할 색을 인물 목록과 똑같이
             if n['cid'] in imgs:
@@ -589,6 +598,8 @@ class RelationsPage(QWidget):
 
     def _fill_presets(self, menu):
         menu.clear(); w = self.app.work
+        menu.addAction('노드 표시 항목…', self.node_fields)
+        menu.addAction('선택 관계선의 관련 씬 열기', self.open_related_scene)
         menu.addAction('선택 관계선 디자인을 프리셋으로 저장…', self.save_preset)
         if not w: return
         ps = w.rel_presets()
@@ -680,6 +691,28 @@ class RelationsPage(QWidget):
     def _episodes(self):
         return [(e['id'], e['title']) for e in self.app.work.episodes()] if self.app.work else []
 
+    def _scenes(self):
+        w = self.app.work
+        return [(s['id'], f"{e['title']} · {s['heading']}") for e in w.episodes() for s in w.scenes(e['id'])] if w else []
+
+    def open_related_scene(self):
+        """선택한 관계선의 관련 씬 열기 (여러 개면 고름)."""
+        es = self.selected(EdgeItem)
+        if len(es) != 1: QMessageBox.information(self, '관련 씬', '관계선 하나를 선택해 주세요.'); return
+        names = dict(self._scenes()); ids = [x for x in es[0].d.get('scenes') or [] if x in names]
+        if not ids: QMessageBox.information(self, '관련 씬', '이 관계선에 연결한 씬이 없습니다. 관계선 편집에서 관련 씬을 고르세요.'); return
+        if len(ids) > 1:
+            t, ok = QInputDialog.getItem(self, '관련 씬', '열 씬', [names[x] for x in ids], 0, False)
+            if not ok: return
+            ids = [x for x in ids if names[x] == t]
+        self.app.open_scene(ids[0])
+
+    def node_fields(self):
+        d = NodeFieldsDialog(self, self.app.settings.get('relmap_node_fields'), self.app.settings.get('relmap_node_name'))
+        if d.exec() != QDialog.Accepted: return
+        self.app.settings.set('relmap_node_fields', d.fields()); self.app.settings.set('relmap_node_name', d.basis.currentData()); self.app.settings.save()
+        self.load_map()
+
     def node_moved(self, cid, x, y):
         self.app.work.move_node(self.map_id, cid, x, y); self.app.changed(); self._update_groups()
 
@@ -721,7 +754,7 @@ class RelationsPage(QWidget):
         ns = self.selected(NodeItem)
         if len(ns) != 2:
             QMessageBox.information(self, '관계선 추가', '관계를 맺을 인물 노드 2개를 선택해 주세요 (Ctrl+클릭 또는 드래그 영역 선택).'); return
-        d = EdgeDialog(self, None, self._episodes())
+        d = EdgeDialog(self, None, self._episodes(), self._scenes())
         if d.exec() != QDialog.Accepted: return
         try:
             self.app.work.add_edge(self.map_id, ns[0].cid, ns[1].cid, **d.values())
@@ -732,7 +765,7 @@ class RelationsPage(QWidget):
     def edit_edge(self):
         es = self.selected(EdgeItem)
         if len(es) != 1: return
-        d = EdgeDialog(self, es[0].d, self._episodes())
+        d = EdgeDialog(self, es[0].d, self._episodes(), self._scenes())
         if d.exec() != QDialog.Accepted: return
         try:
             self.app.work.update_edge(es[0].d['id'], **d.values())
@@ -825,7 +858,7 @@ class RelationsPage(QWidget):
         names = {c['id']: c['name'] for c in w.characters(include_deleted=True)}
         eps = {e['id']: e['title'] for e in w.episodes()}
         only = {i for i, it in self.edge_items.items() if it.isVisible()} if filtered else None
-        return relmap_export.rows(relmap_export.pick(w.edges(self.map_id), include_secret, only), names, eps)
+        return relmap_export.rows(relmap_export.pick(w.edges(self.map_id), include_secret, only), names, eps, dict(self._scenes()))
 
     def export(self):
         """3-7 출력: PNG·SVG·PDF·XLSX. 저장 위치는 작가가 고른다."""
@@ -883,3 +916,21 @@ class MapExportDialog(QDialog):
 
     def fmt(self):
         return next(k for k, b in self.radios.items() if b.isChecked())
+
+
+class NodeFieldsDialog(QDialog):
+    """3-7 노드 표시 항목 선택 (이 기기 설정, 모든 관계도 공통). 사진은 노드 모양으로 정한다."""
+    def __init__(self, parent, fields, basis):
+        super().__init__(parent); self.setWindowTitle('노드 표시 항목'); v = QVBoxLayout(self)
+        f = QFormLayout(); v.addLayout(f)
+        self.basis = QComboBox(); [self.basis.addItem(n, k) for k, n in relmap.NODE_NAMES]; self.basis.setCurrentIndex(max(0, self.basis.findData(basis)))
+        f.addRow('이름 기준', self.basis)
+        v.addWidget(QLabel('둘째 줄에 보일 항목 (빈 값은 건너뜀)'))
+        self.boxes = {}
+        for k, n, _ in relmap.NODE_FIELDS:
+            b = QCheckBox(n); b.setChecked(k in (fields or [])); v.addWidget(b); self.boxes[k] = b
+        n = QLabel("'한 줄 소개'는 펼친 카드 모양에서만 보입니다. 폴라로이드·원·이름표 모양은 이름만 보입니다."); n.setObjectName('Muted'); n.setWordWrap(True); v.addWidget(n)
+        bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel); bb.accepted.connect(self.accept); bb.rejected.connect(self.reject); v.addWidget(bb)
+
+    def fields(self):
+        return [k for k, b in self.boxes.items() if b.isChecked()]
