@@ -19,7 +19,7 @@ KEYS = {  # 분류별 초기화 대상 (기기 화면 설정만)
     '대본 편집기': ('editor_font_pt', 'editor_zoom', 'autocomplete', 'editor_auto_format', 'editor_block_style', 'editor_view', 'editor_scope', 'editor_kind_tint', 'editor_line_highlight', 'editor_line_numbers', 'editor_line_spacing', 'editor_toolbar'), '단축키': ('shortcuts',), '인물 및 관계도': ('char_thumb_size', 'char_image_ratio', 'char_archived_autocomplete', 'char_required', 'char_view', 'char_tab', 'char_recent', 'char_last', 'char_display', 'char_group', 'char_search_scope', 'char_search_exact', 'char_sort', 'char_sort_desc', 'char_group_collapsed', 'role_colors', 'char_table_cols'),
     '집필 목표 및 통계': ('records_unit', 'records_stamp', 'records_range', 'records_hidden', 'records_order', 'records_view'),
     '알림': ('toast_seconds', 'sound_mute', 'sound_categories', 'focus_hide_notices'), '저장 및 백업': ('trash_days', 'trash_auto_delete', 'backup_view'),
-    '보안 및 개인정보': ('search_recent_on', 'search_remember'), '내보내기': (), '기기 및 동기화': (), '프로그램 정보': ()}
+    '보안 및 개인정보': ('search_recent_on', 'search_remember'), '내보내기': (), '기기 및 동기화': ('sync_enabled', 'sync_port', 'sync_label_kind', 'sync_last'), '프로그램 정보': ()}
 COMPONENTS = (('Python', None, 'PSF'), ('PySide6', 'PySide6', 'LGPLv3'), ('cryptography', 'cryptography', 'Apache-2.0 / BSD'),
               ('python-docx', 'python-docx', 'MIT'), ('lxml', 'lxml', 'BSD'))
 
@@ -179,7 +179,15 @@ class SettingsPage(QWidget):
             b = QPushButton('저장·백업 화면 열기'); b.clicked.connect(lambda: self.app.go('backup')); l.addWidget(b)
             note('자동 저장: 변경 후 3초 · 자동 백업: 변경 있는 날 하루 1회 · 수동 백업은 자동 삭제 안 함 · 자동 영구 삭제는 휴지통 관리 창에서 따로 켭니다(기본 꺼짐).')
         elif c == '기기 및 동기화':
-            note('기기 직접 동기화: 꺼짐. 이 프로그램은 동기화가 꺼진 상태에서 네트워크 통신을 하지 않습니다. 등록된 두 기기 사이의 검증된 암호화 직접 동기화만 최종 보안 검증 후 조건부로 허용됩니다. 화면 설정은 기기마다 따로 저장됩니다.')
+            self.sync_on = row('기기 직접 동기화', QCheckBox('같은 공유기 안 수동 동기화 사용 (기본 꺼짐)'), '동기화 기기 등록 네트워크'); self.sync_on.setChecked(s.get('sync_enabled'))
+            self.sync_on.toggled.connect(self.set_sync)
+            self.sync_kind = row('이 PC', QComboBox(), '데스크톱 노트북'); [self.sync_kind.addItem(t, k) for k, t in (('desktop', '데스크톱 (메인)'), ('laptop', '노트북 (보조)'))]
+            self.sync_kind.setCurrentIndex(max(0, self.sync_kind.findData(s.get('sync_label_kind')))); self.sync_kind.currentIndexChanged.connect(lambda _: self.set('sync_label_kind', self.sync_kind.currentData()))
+            self.sync_port = row('포트', QSpinBox(), '포트'); self.sync_port.setRange(1024, 65535); self.sync_port.setValue(s.get('sync_port')); self.sync_port.valueChanged.connect(lambda v: self.set('sync_port', v))
+            b = QPushButton('기기 연결 화면 열기'); b.clicked.connect(lambda: self.app.go('backup')); l.addWidget(b)
+            note('꺼져 있으면 이 프로그램은 네트워크 통신을 전혀 하지 않습니다. 켜도 "연결 대기"나 "지금 동기화"를 누른 동안에만 통신합니다. '
+                 '같은 공유기 안의 등록된 두 기기끼리만, TLS 1.3 암호화로 직접 연결하며 외부 서버·중계·클라우드는 쓰지 않습니다. '
+                 '시험 기능: 실제 Windows 두 대에서 보안 검증을 마치기 전에는 실제 원고에 쓰지 마세요. 화면 설정은 기기마다 따로 저장됩니다.')
         elif c == '보안 및 개인정보':
             l.addWidget(label('이 프로그램에는 AI 기능, 외부 서버, 자동 업데이트, 원격·외부 오류 보고, 텔레메트리, 광고, 로그인이 없습니다.\n저장 암호화는 검증 전 후보 기능입니다. 비밀번호를 잃으면 복구할 수 없습니다.')); words += ['오류 보고', '개인정보', '암호화']
             self.recent = row('최근 검색어', QCheckBox('작품 검색어를 데이터 폴더에 암호화해 저장')); self.recent.setChecked(s.get('search_recent_on')); self.recent.toggled.connect(lambda v: self.set('search_recent_on', v))
@@ -276,6 +284,10 @@ class SettingsPage(QWidget):
 
     def apply_sound(self, *_):
         self.set('sound_categories', {k: cb.isChecked() for k, cb in self.sound.items()})
+
+    def set_sync(self, on):
+        self.set('sync_enabled', bool(on))
+        if hasattr(self.app, 'refresh_sync_status'): self.app.refresh_sync_status()
 
     def clear_recent(self):
         if not confirm(self, '최근 검색어', '저장된 최근 검색어를 모두 지웁니다. 작품은 바뀌지 않습니다.'): return

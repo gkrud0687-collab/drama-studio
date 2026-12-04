@@ -111,7 +111,7 @@ class HomePage(QWidget):
         l.addWidget(label('저장 상태', 'Heading'))
         self.save_info = label(''); l.addWidget(self.save_info)
         l.addWidget(label('기기 동기화', 'Heading'))
-        l.addWidget(label('꺼짐 · 이 프로그램은 네트워크 통신을 하지 않습니다.\n직접 동기화 기능은 아직 구현되지 않았습니다.'))
+        self.sync_info = label(''); l.addWidget(self.sync_info)
         # 12-5 D안 상세 패널 (접기·펼치기)
         w, l = panel(); grid.addWidget(w, 1, 1); self.detail_panel = w
         head = QHBoxLayout(); l.addLayout(head)
@@ -414,6 +414,7 @@ class HomePage(QWidget):
             if order != self.app.settings.get('work_order'): self.app.settings.set('work_order', order); self.app.settings.save()
         self.fill()
         self.save_info.setText(self.app.save_status_text())
+        self.sync_info.setText('켜짐 · 같은 공유기 안 수동 동기화\n단추를 누른 동안에만 통신합니다 (시험 기능).' if self.app.settings.get('sync_enabled') else '꺼짐 · 이 프로그램은 네트워크 통신을 하지 않습니다.')
         if not trash: self.refresh_recent(); self.refresh_overview()
         self.refresh_today()
 

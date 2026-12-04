@@ -51,8 +51,7 @@ class TwoPcs(unittest.TestCase):
         # 처음 받기(new_remote) → 기준본
         la, lb = syncplan.local_state(self.a), syncplan.local_state(self.b)
         self.assertEqual(dict(syncplan.decide(lb, la, {})), {self.id: 'new_remote'})
-        raw = self.a.path(self.id).read_bytes()
-        t, _ = syncplan.receive(self.b, self.id, raw, 'pw-synthetic-a', la[self.id]); self.assertEqual(t, self.id)
+        t, _ = syncplan.receive(self.b, self.id, syncplan.plain_of(self.a, self.id), la[self.id]); self.assertEqual(t, self.id)
         lb = syncplan.local_state(self.b); self.assertEqual(lb[self.id], la[self.id])       # 암호가 달라도 내용 검사값 같음
         syncplan.save_base(self.a, PEER_B, la); syncplan.save_base(self.b, PEER_A, lb)
 
@@ -61,14 +60,14 @@ class TwoPcs(unittest.TestCase):
         la, lb = syncplan.local_state(self.a), syncplan.local_state(self.b)
         self.assertEqual(dict(syncplan.decide(la, lb, syncplan.load_base(self.a, PEER_B))), {self.id: 'receive'})
         before = len(self.a.backups(self.id))
-        syncplan.receive(self.a, self.id, self.b.path(self.id).read_bytes(), 'pw-synthetic-b', lb[self.id])
+        syncplan.receive(self.a, self.id, syncplan.plain_of(self.b, self.id), lb[self.id])
         self.assertEqual(body(self.a, self.id), ['가상 노트북 수정']); self.assertEqual(len(self.a.backups(self.id)), before + 1)   # 받기 전 백업
         syncplan.save_base(self.a, PEER_B, syncplan.next_base(syncplan.local_state(self.a), lb, syncplan.load_base(self.a, PEER_B), {self.id: 'receive'}))
         # 양쪽 다 바뀜 → 충돌 사본, 기존 그대로
         edit(self.a, self.id, '가상 데스크톱 수정'); edit(self.b, self.id, '가상 노트북 다시')
         la, lb = syncplan.local_state(self.a), syncplan.local_state(self.b)
         self.assertEqual(dict(syncplan.decide(la, lb, syncplan.load_base(self.a, PEER_B))), {self.id: 'conflict'})
-        t, msg = syncplan.receive(self.a, self.id, self.b.path(self.id).read_bytes(), 'pw-synthetic-b', lb[self.id], conflict=True, peer_name='노트북')
+        t, msg = syncplan.receive(self.a, self.id, syncplan.plain_of(self.b, self.id), lb[self.id], conflict=True, peer_name='노트북')
         self.assertNotEqual(t, self.id); self.assertIn('충돌 사본', msg)
         self.assertEqual(body(self.a, self.id), ['가상 데스크톱 수정']); self.assertEqual(body(self.a, t), ['가상 노트북 다시'])
         w = self.a.open(t)
@@ -76,11 +75,11 @@ class TwoPcs(unittest.TestCase):
         finally: w.close()
 
     def test_rejects_and_base_file(self):
-        raw = self.a.path(self.id).read_bytes(); h = syncplan.content_hash(self.a, self.id)
-        with self.assertRaises(Exception): syncplan.receive(self.b, self.id, raw, 'wrong-password', h)
-        with self.assertRaises(ValueError): syncplan.receive(self.b, self.id, raw, 'pw-synthetic-a', '0' * 64)
-        bad = bytearray(raw); bad[-5] ^= 1
-        with self.assertRaises(Exception): syncplan.receive(self.b, self.id, bytes(bad), 'pw-synthetic-a', h)
+        plain = syncplan.plain_of(self.a, self.id); h = syncplan.content_hash(self.a, self.id)
+        with self.assertRaises(ValueError): syncplan.receive(self.b, self.id, plain, '0' * 64)
+        bad = bytearray(plain); bad[200] ^= 1
+        with self.assertRaises(Exception): syncplan.receive(self.b, self.id, bytes(bad), h)                       # 검사값 불일치
+        with self.assertRaises(Exception): syncplan.receive(self.b, self.id, b'not sqlite', syncplan.sha(b'not sqlite'))  # 구조 검사 실패
         self.assertEqual(body(self.b, self.id), ['가상 처음'])                              # 실패해도 정상본 유지
         txt = (self.a.root / syncplan.BASE_FILE).read_text(encoding='utf-8')
         self.assertNotIn('가상', txt); self.assertEqual(set(json.loads(txt)), {PEER_B})

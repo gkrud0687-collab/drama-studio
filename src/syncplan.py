@@ -99,12 +99,18 @@ def next_base(local, remote, base, done):
     return nb
 
 
-def receive(catalog, id, enc_from_peer, peer_password, expected_hash, *, conflict=False, peer_name='상대 PC'):
-    """받은 작품 반영. enc_from_peer는 상대 PC의 암호화 파일 그대로.
+def plain_of(catalog, id):
+    """보낼 내용(복호화한 작품) — 암호화된 통신 안에서만 보낸다."""
+    return decrypt(catalog.path(id).read_bytes(), catalog.password)
+
+
+def receive(catalog, id, plain, expected_hash, *, conflict=False, peer_name='상대 PC'):
+    """받은 작품 반영. plain은 상대 PC가 암호화 통신으로 보낸 작품 내용(받는 PC의 암호로 다시 암호화해 저장).
     검사값·복호화·구조 검사를 통과해야만 쓴다. 기존 작품은 먼저 백업. conflict=True면 새 ID 충돌 사본으로 따로 저장.
     반환: (결과 작품 ID, 설명)"""
     checked_id(id)
-    plain = decrypt(enc_from_peer, peer_password)
+    if not isinstance(plain, (bytes, bytearray)): raise ValueError('bad data')
+    plain = bytes(plain)
     if sha(plain) != expected_hash: raise ValueError('검사값 불일치')
     target = id
     if conflict:

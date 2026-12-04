@@ -145,8 +145,9 @@ class MainWindow(QMainWindow):
             self.stack.addWidget(self.pages[key])
         # status bar (12-7: 저장·동기화·글자 수·현재 씬·확대율)
         sb = QStatusBar(); self.setStatusBar(sb)
-        self.st_save = QLabel('저장: -'); self.st_sync = QLabel('동기화: 꺼짐 · 통신 없음'); self.st_count = QLabel(''); self.st_scene = QLabel(''); self.st_zoom = QLabel('')
+        self.st_save = QLabel('저장: -'); self.st_sync = QLabel(''); self.st_count = QLabel(''); self.st_scene = QLabel(''); self.st_zoom = QLabel('')
         for w in (self.st_save, self.st_sync, self.st_count, self.st_scene, self.st_zoom): sb.addWidget(w)
+        self.refresh_sync_status()
         self.toast_label = QLabel(''); sb.addPermanentWidget(self.toast_label)
         # shortcuts (12-15 (24): 사용자가 바꿀 수 있음, 기본값은 후보)
         self._shortcuts = []; self.apply_shortcuts()
@@ -615,6 +616,9 @@ k: v for k, v in self.settings.get('recent_opened').items() if k != id}; ro[id] 
         eff = sc.effective(self.settings.get('shortcuts'))
         if sc.conflicts(eff): eff = dict(sc.DEFAULTS)      # 손상된 설정 파일: 기본값으로
         self._shortcuts = [QShortcut(QKeySequence(eff[k]), self, activated=fn) for k, fn in acts.items() if eff[k]]
+
+    def refresh_sync_status(self):
+        self.st_sync.setText('동기화: 켜짐 · 수동' if self.settings.get('sync_enabled') else '동기화: 꺼짐 · 통신 없음')
 
     def apply_editor_settings(self):
         ed = self.editor.editor; pt = max(6, round(self.settings.get('editor_font_pt') * self.zoom / 100))

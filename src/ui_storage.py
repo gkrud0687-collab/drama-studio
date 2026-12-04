@@ -1,7 +1,7 @@
 """저장·백업 화면 (11, 12-14), 휴지통 관리 창 (2-7, 2-10 A), 원고 버전 창.
 네트워크 없음. 파일은 데이터 폴더와 사용자가 대화상자에서 직접 고른 경로만 읽고 쓴다.
 * 기본 화면: C안 안전 관리 대시보드. '상세 관리'(A안)와 '기기 연결'(B안, 동기화 꺼짐 안내) 탭.
-* 동기화는 구현하지 않았다(마지막 단계). 이 화면은 통신 기능이 없다."""
+* 동기화(11-추가)는 환경설정에서 켠 경우에만 '기기 연결' 탭에서 쓴다. 통신은 ui_sync·syncnet이 단추를 누른 동안에만 한다."""
 import shutil
 from datetime import datetime, timezone
 from pathlib import Path
@@ -70,7 +70,7 @@ class BackupPage(QWidget):
         super().__init__(); self.app = app; self.rows = []
         lay = QVBoxLayout(self)
         lay.addWidget(label('저장·백업', 'Title'))
-        lay.addWidget(label('원고는 이 기기의 데이터 폴더에만 암호화되어 저장됩니다. 동기화는 꺼져 있고 이 화면은 통신하지 않습니다.', 'Muted'))
+        self.sub = label('', 'Muted'); lay.addWidget(self.sub)
         self.tabs = QTabWidget(); lay.addWidget(self.tabs, 1)
         self.tabs.addTab(self._dashboard(), '안전 관리'); self.tabs.addTab(self._detail(), '상세 관리'); self.tabs.addTab(self._device(), '기기 연결')
         v = app.settings.get('backup_view'); self.tabs.setCurrentIndex(self.TABS.index(v) if v in self.TABS else 0)
@@ -116,7 +116,7 @@ class BackupPage(QWidget):
         self.over = label('', 'Muted'); l.addWidget(self.over)
         return w
 
-    # ------------------------------------------------------------ B안: 기기 연결 (동기화 꺼짐)
+    # ------------------------------------------------------------ B안: 기기 연결 (11-추가, 같은 공유기 안 수동 동기화)
     def _device(self):
         w = QWidget(); l = QVBoxLayout(w)
         f, fl = panel(QHBoxLayout); l.addWidget(f)
@@ -125,12 +125,62 @@ class BackupPage(QWidget):
             if p.is_file():
                 im = QLabel(); im.setPixmap(QPixmap(str(p)).scaledToHeight(96, Qt.SmoothTransformation)); fl.addWidget(im)
         col = QVBoxLayout(); fl.addLayout(col, 1)
-        col.addWidget(label('기기 직접 동기화: 꺼짐', 'Heading'))
-        col.addWidget(label('등록된 기기 없음 · 통신 없음.\n동기화가 꺼진 상태에서 이 프로그램은 네트워크 통신을 전혀 하지 않습니다.\n'
-                            '등록된 두 기기 사이의 검증된 암호화 직접 동기화만 조건부로 허용되며, 최종 보안 검증 전에는 켤 수 없습니다.\n'
-                            '외부 서버·클라우드 저장·제3자 중계는 쓰지 않습니다.'))
-        col.addWidget(label('다른 PC로 옮기려면 지금은 "작품 백업 파일 만들기"로 만든 파일을 직접 옮겨 "백업 파일에서 복원"을 사용하세요.', 'Muted'))
+        self.dev_head = label('', 'Heading'); col.addWidget(self.dev_head)
+        self.dev_text = label(''); self.dev_text.setWordWrap(True); col.addWidget(self.dev_text)
+        self.dev_list = QListWidget(); self.dev_list.setMaximumHeight(140); l.addWidget(self.dev_list)
+        r = QHBoxLayout(); l.addLayout(r); self.dev_btns = []
+        for t, fn in (('이 PC를 연결 대기 (등록 받기)', lambda: self.sync_wait('pair')), ('다른 PC 등록…', self.sync_pair), ('동기화 요청 받기', lambda: self.sync_wait('sync')),
+                      ('지금 동기화…', self.sync_now), ('등록 해제', self.sync_forget)):
+            b = QPushButton(t); b.clicked.connect(lambda _=False, f=fn: f()); r.addWidget(b); self.dev_btns.append(b)
+        r.addStretch()
+        l.addWidget(label('다른 PC로 옮기는 다른 방법: "작품 백업 파일 만들기"로 만든 파일을 직접 옮겨 "백업 파일에서 복원"을 사용하세요.', 'Muted'))
         l.addStretch(); return w
+
+    def refresh_device(self):
+        on = self.app.settings.get('sync_enabled')
+        peers = {}
+        if on:
+            try:
+                import syncnet; peers = (syncnet.load_identity(self.app.store, create=False) or {}).get('peers', {})
+            except Exception: peers = {}
+        self.dev_head.setText('기기 직접 동기화: ' + ('켜짐 (같은 공유기 안 · 수동)' if on else '꺼짐'))
+        if on:
+            last = self.app.settings.get('sync_last')
+            import time
+            self.dev_text.setText('단추를 누른 동안에만 통신합니다. 등록된 두 기기끼리 TLS 1.3 암호화로 직접 연결하고, 외부 서버·중계·클라우드는 쓰지 않습니다.\n'
+                                  f"등록 기기 {len(peers)}대 · 마지막 동기화 {time.strftime('%Y-%m-%d %H:%M', time.localtime(last)) if last else '없음'}\n"
+                                  '시험 기능: 실제 Windows 두 대에서 보안 검증을 마치기 전에는 실제 원고에 쓰지 마세요.')
+        else:
+            self.dev_text.setText('등록된 기기 없음 · 통신 없음.\n동기화가 꺼진 상태에서 이 프로그램은 네트워크 통신을 전혀 하지 않습니다.\n'
+                                  '환경설정 → 기기 및 동기화에서 켤 수 있습니다(같은 공유기 안 수동 동기화). 외부 서버·클라우드 저장·제3자 중계는 쓰지 않습니다.')
+        self.dev_list.clear(); self._peers = list(peers.items())
+        for pid, p in self._peers: self.dev_list.addItem(f"{p.get('label') or '등록 기기'} · 인증서 지문 {p['fp'][:16]}… · {p.get('host') or '주소 미입력'}")
+        self.dev_list.setVisible(on)
+        for b in self.dev_btns: b.setVisible(on)
+        self.dev_btns[2].setEnabled(bool(peers)); self.dev_btns[3].setEnabled(bool(peers)); self.dev_btns[4].setEnabled(bool(peers))
+
+    def sync_wait(self, mode):
+        import ui_sync
+        if not ui_sync.need_closed(self.app, self): return False
+        try: dlg = ui_sync.WaitDialog(self.app, mode, self)
+        except OSError: QMessageBox.warning(self, '연결 대기', '이 포트를 열 수 없습니다. 환경설정에서 포트를 바꿔 보세요.'); return False
+        dlg.exec(); self.refresh(); return True
+
+    def sync_pair(self):
+        import ui_sync
+        ui_sync.PairDialog(self.app, self).exec(); self.refresh()
+
+    def sync_now(self):
+        import ui_sync
+        if not ui_sync.need_closed(self.app, self): return False
+        ui_sync.SyncDialog(self.app, self).exec(); self.refresh(); self.app.refresh_sync_status(); return True
+
+    def sync_forget(self):
+        i = self.dev_list.currentRow()
+        if not (0 <= i < len(self._peers)): QMessageBox.information(self, '등록 해제', '해제할 기기를 고르세요.'); return
+        pid, p = self._peers[i]
+        if QMessageBox.question(self, '등록 해제', f"'{p.get('label') or '등록 기기'}' 등록을 해제할까요?\n이후 그 기기는 연결할 수 없습니다. 어느 쪽의 원고도 지우지 않습니다.") != QMessageBox.Yes: return
+        import syncnet; syncnet.remove_peer(self.app.store, syncnet.load_identity(self.app.store), pid); self.refresh()
 
     # ------------------------------------------------------------ refresh
     def refresh(self):
@@ -141,7 +191,8 @@ class BackupPage(QWidget):
             except Exception: saved_at = None
         self.cards['save'].setText(self.app.save_status_text() + (f'\n마지막 저장 {local_time(saved_at)}' if saved_at else ''))
         self.cards['backup'].setText(local_time(st.last_backup_time()))
-        self.cards['sync'].setText('꺼짐 · 통신 없음')
+        self.sub.setText('원고는 이 기기의 데이터 폴더에만 암호화되어 저장됩니다. ' + ('동기화는 켜져 있으며, 기기 연결 탭의 단추를 누른 동안에만 등록된 기기와 통신합니다.' if self.app.settings.get('sync_enabled') else '동기화는 꺼져 있고 이 화면은 통신하지 않습니다.'))
+        self.cards['sync'].setText(('켜짐 · 수동 (단추를 누를 때만 통신)' if self.app.settings.get('sync_enabled') else '꺼짐 · 통신 없음')); self.refresh_device()
         self.cards['folder'].setText(str(st.root)); self.cards['folder'].setToolTip(str(st.root))
         try: self.cards['disk'].setText(human_size(shutil.disk_usage(st.root).free))
         except OSError: self.cards['disk'].setText('확인 불가')
