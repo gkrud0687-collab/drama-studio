@@ -148,7 +148,7 @@ class EpisodesPage(QWidget):
         self.ep_cards.currentItemChanged.connect(lambda cur, _p: cur and self.select('episode', cur.data(Qt.UserRole)))
         self.ep_table.currentCellChanged.connect(lambda r, *_: r >= 0 and self.ep_table.item(r, 0) and self.select('episode', self.ep_table.item(r, 0).data(Qt.UserRole)))
         row = QHBoxLayout(); el.addLayout(row)
-        for text, fn in (('회차 추가', self.add_episode), ('▲', lambda: self.shift_episode(-1)), ('▼', lambda: self.shift_episode(1)), ('복제', self.dup_episode), ('휴지통으로', lambda: self.trash('episode'))):
+        for text, fn in (('회차 추가', self.add_episode), ('문서 가져오기…', self.import_doc), ('▲', lambda: self.shift_episode(-1)), ('▼', lambda: self.shift_episode(1)), ('복제', self.dup_episode), ('휴지통으로', lambda: self.trash('episode'))):
             b = QPushButton(text); b.clicked.connect(fn); row.addWidget(b)
             if text == '휴지통으로': b.setObjectName('Danger')
             if text in '▲▼': b.setToolTip('선택 회차 순서 위/아래로 이동')
@@ -413,6 +413,16 @@ class EpisodesPage(QWidget):
         w = self.app.work
         if not w: return
         e = w.add_episode(f'{len(w.episodes()) + 1}회'); self.episode = e; self.sel = ('episode', e); self.app.changed(); self.refresh()
+
+    def import_doc(self):
+        """TXT·DOCX 가져오기: 미리보기 확인 후 지금 작품 뒤에 새 회차·씬으로 추가."""
+        from ui_docimport import DocImportDialog
+        if not self.app.work: return False
+        dlg = DocImportDialog(self.app, self)
+        if dlg.exec() != QDialog.Accepted: return False
+        new = getattr(dlg, 'new', [])
+        if new: self.episode = new[0]; self.sel = ('episode', new[0])
+        self.refresh(); self.app.toast(f'회차 {len(new)}개를 가져왔습니다 (원본 파일은 그대로)'); return True
 
     def add_scene(self):
         w = self.app.work
