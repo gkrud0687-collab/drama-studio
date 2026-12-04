@@ -185,6 +185,11 @@ class SettingsPage(QWidget):
             self.sync_kind.setCurrentIndex(max(0, self.sync_kind.findData(s.get('sync_label_kind')))); self.sync_kind.currentIndexChanged.connect(lambda _: self.set('sync_label_kind', self.sync_kind.currentData()))
             self.sync_port = row('포트', QSpinBox(), '포트'); self.sync_port.setRange(1024, 65535); self.sync_port.setValue(s.get('sync_port')); self.sync_port.valueChanged.connect(lambda v: self.set('sync_port', v))
             b = QPushButton('기기 연결 화면 열기'); b.clicked.connect(lambda: self.app.go('backup')); l.addWidget(b)
+            r2 = QHBoxLayout(); l.addLayout(r2)
+            for t, fn in (('화면 설정 내보내기…', self.export_settings), ('화면 설정 가져오기…', self.import_settings)):
+                b = QPushButton(t); b.clicked.connect(lambda _=False, f=fn: f()); r2.addWidget(b); words.append(t)
+            r2.addStretch()
+            note('다른 PC로 화면 설정(테마·글자 크기·편집기 보기·단축키·표시 항목 등)을 옮깁니다. 작품·원고는 들어가지 않고, 작품 ID·창 위치·데이터 폴더·동기화 정보도 옮기지 않습니다. 가져오기 전 지금 설정은 device.before-import.json으로 남깁니다. 대본 양식은 작품 파일 안에 있어 작품 백업·동기화로 함께 옮겨집니다.')
             note('꺼져 있으면 이 프로그램은 네트워크 통신을 전혀 하지 않습니다. 켜도 "연결 대기"나 "지금 동기화"를 누른 동안에만 통신합니다. '
                  '같은 공유기 안의 등록된 두 기기끼리만, TLS 1.3 암호화로 직접 연결하며 외부 서버·중계·클라우드는 쓰지 않습니다. '
                  '시험 기능: 실제 Windows 두 대에서 보안 검증을 마치기 전에는 실제 원고에 쓰지 마세요. 화면 설정은 기기마다 따로 저장됩니다.')
@@ -284,6 +289,32 @@ class SettingsPage(QWidget):
 
     def apply_sound(self, *_):
         self.set('sound_categories', {k: cb.isChecked() for k, cb in self.sound.items()})
+
+    def export_settings(self, path=None):
+        """2-8 화면 설정 내보내기 (작가가 고른 위치에만 저장)."""
+        if path is None:
+            from PySide6.QtWidgets import QFileDialog
+            path, _ = QFileDialog.getSaveFileName(self, '화면 설정 내보내기', '드라마집필실_화면설정.json', '설정 파일 (*.json)')
+        if not path: return False
+        from pathlib import Path
+        try: Path(path).write_bytes(self.s.export_portable())
+        except OSError: self.app.notify('warn', '설정 파일을 저장하지 못했습니다.', 'banner'); return False
+        self.app.toast('화면 설정을 내보냈습니다'); return True
+
+    def import_settings(self, path=None):
+        """2-8 화면 설정 가져오기: 검사 → 바뀌는 항목 수 확인 → 반영(이전 설정은 따로 남김)."""
+        from PySide6.QtWidgets import QFileDialog, QMessageBox
+        if path is None: path, _ = QFileDialog.getOpenFileName(self, '화면 설정 가져오기', '', '설정 파일 (*.json)')
+        if not path: return False
+        from pathlib import Path
+        try:
+            p = Path(path)
+            if p.is_symlink() or not p.is_file(): raise ValueError('파일을 찾을 수 없습니다.')
+            vals, changed = self.s.inspect_portable(p.read_bytes())
+        except (ValueError, OSError) as e: QMessageBox.warning(self, '화면 설정 가져오기', str(e)); return False
+        if not changed: QMessageBox.information(self, '화면 설정 가져오기', '바뀌는 설정이 없습니다.'); return False
+        if QMessageBox.question(self, '화면 설정 가져오기', f'설정 {len(changed)}개가 바뀝니다. 작품·원고는 바뀌지 않습니다. 가져올까요?') != QMessageBox.Yes: return False
+        self.s.apply_portable(vals); self.app.reload_settings(); self.app.toast(f'화면 설정 {len(changed)}개를 가져왔습니다'); return True
 
     def set_sync(self, on):
         self.set('sync_enabled', bool(on))

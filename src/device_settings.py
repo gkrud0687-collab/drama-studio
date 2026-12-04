@@ -118,6 +118,38 @@ class DeviceSettings:
         except OSError:
             return False  # read-only program folder: keep settings in memory only
 
+    # 2-8 다른 PC로 화면 설정 옮기기: 작품·인물·관계도 ID, 창 위치, 데이터 폴더, 동기화·기기 정보는 옮기지 않는다.
+    NOT_PORTABLE = {'data_folder', 'last_work', 'work_order', 'char_recent', 'char_last', 'work_pos', 'work_open_target', 'window_geom', 'home_recent_hidden',
+                    'recent_opened', 'relmap_view', 'work_tabs', 'planning_last', 'settings_last', 'sync_enabled', 'sync_port', 'sync_label_kind', 'sync_last'}
+    PORTABLE_FORMAT = 'drama-studio-settings'
+
+    def export_portable(self):
+        vals = {k: v for k, v in self.values.items() if k not in self.NOT_PORTABLE}
+        return json.dumps({'format': self.PORTABLE_FORMAT, 'version': 1, 'values': vals}, ensure_ascii=False, indent=1).encode('utf-8')
+
+    def inspect_portable(self, raw):
+        """가져오기 전 검사: 형식 확인 후 이 프로그램의 기기 설정 검사(load)를 그대로 거친 값만 남긴다. 반환 (값, 바뀌는 키 목록)."""
+        if not isinstance(raw, (bytes, bytearray)) or len(raw) > 1_000_000: raise ValueError('설정 파일이 너무 큽니다.')
+        try: data = json.loads(bytes(raw).decode('utf-8'))
+        except Exception: raise ValueError('설정 파일을 읽을 수 없습니다.')
+        if not isinstance(data, dict) or data.get('format') != self.PORTABLE_FORMAT or data.get('version') != 1 or not isinstance(data.get('values'), dict):
+            raise ValueError('드라마 집필실 화면 설정 파일이 아닙니다.')
+        vals = {k: v for k, v in data['values'].items() if k in DEFAULTS and k not in self.NOT_PORTABLE}
+        with tempfile.TemporaryDirectory() as td:
+            (Path(td) / 'device.json').write_text(json.dumps(vals, ensure_ascii=False), encoding='utf-8')
+            clean = DeviceSettings(td)
+        out = {k: clean.values[k] for k in vals if k in clean.values and clean.values[k] == vals[k]}   # 검사에서 걸러진 값은 버림
+        return out, sorted(k for k, v in out.items() if self.values.get(k) != v)
+
+    def apply_portable(self, vals):
+        """현재 설정을 device.before-import.json으로 남긴 뒤 반영한다(되돌릴 수 있게)."""
+        try:
+            if self.path.is_file(): self.folder.joinpath('device.before-import.json').write_bytes(self.path.read_bytes())
+        except OSError: pass
+        for k, v in vals.items():
+            if k in DEFAULTS and k not in self.NOT_PORTABLE: self.values[k] = v
+        return self.save()
+
     def reset_keys(self, keys):
         """분류별 초기화 (12-15 (27)). 기기 화면 설정만 되돌린다 — 작품·원고·인물·설정 자료·백업은 건드리지 않는다."""
         for k in keys:
