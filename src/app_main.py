@@ -625,6 +625,7 @@ k: v for k, v in self.settings.get('recent_opened').items() if k != id}; ro[id] 
         ed.setStyleSheet(f'font-size: {pt}pt;'); ed.autocomplete = self.settings.get('autocomplete'); ed.auto_format = self.settings.get('editor_auto_format')
         self.editor.enter_hint.setText('Enter: 다음 블록 · Shift+Enter: 줄바꿈 · 화자 줄에서 이름 입력 후 Enter' if ed.auto_format else
                                        '자동 서식 꺼짐 · 유형은 Ctrl+1~5')
+        self.editor.enter_hint.setToolTip(self.editor.enter_hint.text())
         if not ed.autocomplete: ed.popup.hide()
         ed.apply_block_style(self.settings.get('editor_block_style'))
 

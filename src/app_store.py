@@ -132,12 +132,22 @@ class StudioCatalog(WorkSearchMixin, StorageCatalogMixin, RecoveryCatalog):
         try: return w.records_summary()      # 12-13 (9)(13): 작품별·전체 통계용 숫자만
         except Exception: return None
 
+    @staticmethod
+    def _marks_extra(w):
+        """2-5 자동 집계: 수정 표시·북마크·미회수 복선 수 (숫자만)."""
+        try:
+            import writeaid; m = writeaid.mark_counts(w)
+            try: m['foreshadow_open'] = w.foreshadow_summary().get('미회수', 0)
+            except Exception: m['foreshadow_open'] = None
+            return m
+        except Exception: return None
+
     def _listing_extra(self, w, info):
         """12-5 표시 항목: 표지·저자·소개·회차 수·인물 수·최근 수정. 실패해도 목록은 계속."""
         try:
             return {'cover': info['cover'] or 'auto:1', 'cover_png': w.cover_png() if info['cover'] == 'image' else None,
                     'author': info['author'], 'introduction': info['introduction'], 'target_episodes': info['target_episodes'],
-                    'episodes': len(w.episodes()), 'characters': len(w.characters()), 'records': self._records_extra(w)}
+                    'episodes': len(w.episodes()), 'characters': len(w.characters()), 'records': self._records_extra(w), 'marks': self._marks_extra(w)}
         except Exception:
             return {'cover': 'auto:1', 'cover_png': None}
 

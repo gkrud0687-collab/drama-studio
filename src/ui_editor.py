@@ -97,6 +97,7 @@ class ScriptEditor(QTextEdit):
         self.tint = QColor(158, 173, 197, 28); self.hl = QColor(201, 186, 120, 45)
         self.cursorPositionChanged.connect(self.refresh_extras); self.document().contentsChanged.connect(self.refresh_extras)
         self.block_style = block_style.clean({}); self._hl = _KindFont(self)
+        self.marks = []; self.show_marks = True; self.mark_color = QColor(214, 120, 90, 70)   # 10 수정 표시 (화면 표시 전용)
 
     # ---------- state ----------
     @property
@@ -121,6 +122,12 @@ class ScriptEditor(QTextEdit):
         if getattr(self, 'line_spacing', 100) != 100: f.setLineHeight(self.line_spacing, 1)   # 1 = 비율(ProportionalHeight)
         return f
 
+    def set_marks(self, marks, show=None):
+        """수정 표시 [(위치, 길이)] — 길이 0이면 그 줄 전체. 원고·실행 취소 기록에 남지 않음."""
+        self.marks = list(marks)
+        if show is not None: self.show_marks = bool(show)
+        self.refresh_extras()
+
     def apply_block_style(self, style):
         """블록별 서식(이 PC 표시 전용). 들여쓰기·정렬·간격은 다음에 씬을 불러올 때, 글자 크기·굵게·기울임은 바로 적용."""
         self.block_style = block_style.clean(style); self._hl.rehighlight()
@@ -144,6 +151,14 @@ class ScriptEditor(QTextEdit):
                     sel = QTextEdit.ExtraSelection(); sel.format.setBackground(self.tint); sel.format.setProperty(QTextFormat.FullWidthSelection, True)
                     c = QTextCursor(b); sel.cursor = c; sels.append(sel)
                 b = b.next()
+        if self.show_marks:
+            n = self.document().characterCount()
+            for pos, ln in self.marks:
+                if pos >= n: continue
+                sel = QTextEdit.ExtraSelection(); c = QTextCursor(self.document()); c.setPosition(min(pos, n - 1))
+                if ln > 0: c.setPosition(min(pos + ln, n - 1), QTextCursor.KeepAnchor); sel.format.setBackground(self.mark_color)
+                else: sel.format.setBackground(self.mark_color); sel.format.setProperty(QTextFormat.FullWidthSelection, True)
+                sel.format.setUnderlineStyle(QTextCharFormat.WaveUnderline); sel.format.setUnderlineColor(QColor(190, 80, 50)); sel.cursor = c; sels.append(sel)
         if self.line_highlight:
             sel = QTextEdit.ExtraSelection(); sel.format.setBackground(self.hl); sel.format.setProperty(QTextFormat.FullWidthSelection, True)
             c = self.textCursor(); c.clearSelection(); sel.cursor = c; sels.append(sel)

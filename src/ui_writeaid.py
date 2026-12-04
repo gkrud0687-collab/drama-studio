@@ -28,7 +28,7 @@ class WriteAidDialog(QDialog):
         self.setWindowTitle('집필 보조'); self.resize(980, 640); v = QVBoxLayout(self)
         n = QLabel('원고의 화자·글자와 작가가 입력한 씬 정보·설정 자료만 셉니다. 문체·감정 분석이나 추천은 하지 않습니다.'); n.setObjectName('Muted'); n.setWordWrap(True); v.addWidget(n)
         self.tabs = QTabWidget(); v.addWidget(self.tabs, 1)
-        self._lines_tab(); self._places_tab(); self._unreg_tab(); self._runtime_tab(); self._volume_tab(); self._foreshadow_tab(); self._bookmark_tab()
+        self._lines_tab(); self._places_tab(); self._unreg_tab(); self._runtime_tab(); self._volume_tab(); self._foreshadow_tab(); self._bookmark_tab(); self._revmark_tab(); self._kept_tab()
         bb = QDialogButtonBox(QDialogButtonBox.Close); bb.button(QDialogButtonBox.Close).setText('닫기'); bb.rejected.connect(self.reject); v.addWidget(bb)
         self.tabs.setCurrentIndex(tab); self.refresh()
 
@@ -142,6 +142,61 @@ class WriteAidDialog(QDialog):
         l.addWidget(self._muted("대본 집필 화면의 '북마크' 단추로 지금 커서 위치를 저장합니다. 씬을 지우면 북마크는 '지워진 씬'으로 남고 열리지 않습니다."))
         self.tabs.addTab(w, '북마크')
 
+    def _revmark_tab(self):
+        w = QWidget(); l = QVBoxLayout(w); top = QHBoxLayout(); l.addLayout(top)
+        self.rv_open = QPushButton('남은 것만'); self.rv_open.setCheckable(True); self.rv_open.setChecked(True); self.rv_open.toggled.connect(self.refresh_revmarks); top.addWidget(self.rv_open)
+        top.addStretch(); self.rv_sum = QLabel(); self.rv_sum.setObjectName('Heading'); top.addWidget(self.rv_sum)
+        self.rv = _table(['위치', '표시한 글자', '메모', '상태']); self.rv.itemDoubleClicked.connect(lambda *_: self.open_revmark()); l.addWidget(self.rv, 1)
+        r = QHBoxLayout(); l.addLayout(r)
+        for t, fn in (('열기', self.open_revmark), ('완료/되돌리기', self.toggle_revmark), ('메모 고치기…', self.edit_revmark), ('지우기', self.delete_revmark)):
+            b = QPushButton(t); b.clicked.connect(lambda _=False, f=fn: f()); r.addWidget(b)
+        r.addStretch()
+        l.addWidget(self._muted("대본 집필 화면의 '수정 표시' 단추로 고칠 곳을 표시합니다. 표시는 원고 글자를 바꾸지 않으며, 글자를 많이 고치면 표시 위치가 조금 어긋날 수 있습니다."))
+        self.tabs.addTab(w, '수정 표시')
+
+    def _kept_tab(self):
+        w = QWidget(); l = QVBoxLayout(w); top = QHBoxLayout(); l.addLayout(top)
+        self.kp_kind = QComboBox(); [self.kp_kind.addItem(t, k) for k, t in (('', '대표·대체 모두'), ('대체', '대체 대사'), ('대표', '대표 대사'))]
+        self.kp_kind.currentIndexChanged.connect(self.refresh_kept); top.addWidget(self.kp_kind)
+        self.kp_q = QLineEdit(); self.kp_q.setPlaceholderText('보관 대사·메모·인물 이름에서 찾기'); self.kp_q.setClearButtonEnabled(True); self.kp_q.textChanged.connect(self.refresh_kept); top.addWidget(self.kp_q, 1)
+        self.kp = _table(['인물', '종류', '보관한 대사', '원문 대사', '메모']); self.kp.itemDoubleClicked.connect(lambda *_: self.open_kept()); l.addWidget(self.kp, 1)
+        l.addWidget(self._muted('등장인물 → 말투·호칭·대사에서 작가가 보관한 대표·대체 대사를 모아 봅니다. 원문 대사가 연결된 것은 두 번 누르면 그 씬을 엽니다. 원고 교체는 인물 화면에서 미리보기·승인 후에만 합니다.'))
+        self.tabs.addTab(w, '대사 보관함')
+
+    def refresh_revmarks(self, *_):
+        self._rv = writeaid.revmarks(self.w, include_done=not self.rv_open.isChecked()); c = writeaid.mark_counts(self.w)
+        _fill(self.rv, [(f"{r['episode_title']} · {r['heading']}" + (' [지워진 씬]' if r['missing'] else ''), r['excerpt'] or '(줄 전체)', r['note'], '완료' if r['done'] else '남음') for r in self._rv])
+        self.rv_sum.setText(f"수정 표시 남음 {c['revmarks_open']} / 전체 {c['revmarks']} · 북마크 {c['bookmarks']}")
+
+    def _rvsel(self):
+        i = self.rv.currentRow(); return self._rv[i] if 0 <= i < len(self._rv) else None
+
+    def open_revmark(self):
+        r = self._rvsel()
+        if r and not r['missing']: self.goto(r['scene'], r['pos'])
+
+    def toggle_revmark(self):
+        r = self._rvsel()
+        if r: writeaid.update_revmark(self.w, r['id'], done=not r['done']); self.app.changed(); self.refresh_revmarks()
+
+    def edit_revmark(self):
+        r = self._rvsel()
+        if not r: return
+        t, ok = QInputDialog.getText(self, '수정 표시 메모', '메모 (500자 이내)', text=r['note'])
+        if ok: writeaid.update_revmark(self.w, r['id'], note=t[:500]); self.app.changed(); self.refresh_revmarks()
+
+    def delete_revmark(self):
+        r = self._rvsel()
+        if r: writeaid.delete_revmark(self.w, r['id']); self.app.changed(); self.refresh_revmarks()
+
+    def refresh_kept(self, *_):
+        self._kp = writeaid.kept_lines(self.w, self.kp_kind.currentData() or None, self.kp_q.text())
+        _fill(self.kp, [(r['name'], r['kind'], r['text'], ('(원문이 지워짐)' if r['source_missing'] else r['source']), r['note']) for r in self._kp])
+
+    def open_kept(self):
+        i = self.kp.currentRow()
+        if 0 <= i < len(self._kp) and self._kp[i]['scene']: self.goto(self._kp[i]['scene'])
+
     def _muted(self, t):
         x = QLabel(t); x.setObjectName('Muted'); x.setWordWrap(True); return x
 
@@ -155,7 +210,7 @@ class WriteAidDialog(QDialog):
         ppl, pl = writeaid.unregistered(self.w)
         _fill(self.un_people, [(r['name'], r['lines'], ' · '.join(r['first']) if r['first'] else '') for r in ppl])
         _fill(self.un_places, [(r['place'], len(r['scenes'])) for r in pl])
-        self.refresh_runtime(); self.refresh_volume(); self.refresh_foreshadow(); self.refresh_bookmarks(); self.show_lines()
+        self.refresh_runtime(); self.refresh_volume(); self.refresh_foreshadow(); self.refresh_bookmarks(); self.refresh_revmarks(); self.refresh_kept(); self.show_lines()
 
     def show_lines(self, *_):
         self.lines.clear(); i = self.stats.currentRow()

@@ -206,3 +206,74 @@ def rename_bookmark(w, id, label):
 def delete_bookmark(w, id):
     _schema(w)
     if w.db.execute('DELETE FROM bookmark WHERE id=?', (id,)).rowcount != 1: raise ValueError('missing bookmark')
+
+
+# ------------------------------------------------------------ 수정 표시 (10, 2-5)
+REVMARK_MAX = 1000
+REV_SCHEMA = ('CREATE TABLE IF NOT EXISTS revmark(id TEXT PRIMARY KEY,scene_id TEXT NOT NULL,pos INTEGER NOT NULL DEFAULT 0,'
+              "length INTEGER NOT NULL DEFAULT 0,note TEXT NOT NULL DEFAULT '',excerpt TEXT NOT NULL DEFAULT '',done INTEGER NOT NULL DEFAULT 0,created TEXT NOT NULL)")
+
+
+def _rev_schema(w): w.db.execute(REV_SCHEMA)
+
+
+def add_revmark(w, scene, pos=0, length=0, note='', excerpt=''):
+    """작가가 고칠 곳을 표시한다(원고 글자는 바꾸지 않음). excerpt는 표시할 때의 글자 일부(목록 안내용, 작품 파일 안 암호화)."""
+    checked_id(scene); _rev_schema(w)
+    if not w.db.execute('SELECT 1 FROM scene WHERE id=?', (scene,)).fetchone(): raise ValueError('missing scene')
+    if type(pos) is not int or type(length) is not int or pos < 0 or length < 0 or length > 100000: raise ValueError('invalid mark')
+    if not isinstance(note, str) or len(note) > 500 or not isinstance(excerpt, str): raise ValueError('invalid mark')
+    if w.db.execute('SELECT COUNT(*) FROM revmark').fetchone()[0] >= REVMARK_MAX: raise ValueError('too many marks')
+    id = uid(); w.db.execute('INSERT INTO revmark VALUES(?,?,?,?,?,?,?,?)', (id, scene, pos, length, note.strip(), excerpt.strip()[:80], 0, now())); return id
+
+
+def revmarks(w, include_done=True, scene=None):
+    """원고 순서. 지워진 씬의 표시는 missing=True."""
+    _rev_schema(w); where = {s['id']: (i, e['title'], s['heading']) for i, (e, s) in enumerate(_order(w))}
+    out = []
+    for id, sid, pos, ln, note, ex, done, created in w.db.execute('SELECT id,scene_id,pos,length,note,excerpt,done,created FROM revmark'):
+        if (not include_done and done) or (scene and sid != scene): continue
+        i, et, h = where.get(sid, (10 ** 9, '', '(지워진 씬)'))
+        out.append({'id': id, 'scene': sid, 'pos': pos, 'length': ln, 'note': note, 'excerpt': ex, 'done': bool(done), 'created': created,
+                    'episode_title': et, 'heading': h, 'missing': sid not in where, '_i': i})
+    return sorted(out, key=lambda b: (b['_i'], b['pos']))
+
+
+def update_revmark(w, id, *, note=None, done=None):
+    _rev_schema(w)
+    if not w.db.execute('SELECT 1 FROM revmark WHERE id=?', (id,)).fetchone(): raise ValueError('missing mark')
+    if note is not None:
+        if not isinstance(note, str) or len(note) > 500: raise ValueError('invalid mark')
+        w.db.execute('UPDATE revmark SET note=? WHERE id=?', (note.strip(), id))
+    if done is not None: w.db.execute('UPDATE revmark SET done=? WHERE id=?', (int(bool(done)), id))
+
+
+def delete_revmark(w, id):
+    _rev_schema(w)
+    if w.db.execute('DELETE FROM revmark WHERE id=?', (id,)).rowcount != 1: raise ValueError('missing mark')
+
+
+def mark_counts(w):
+    """2-5 자동 집계: 수정 표시(남은/전체)·북마크 수. 표를 만들지 않고 읽기만 한다(목록 화면에서도 안전)."""
+    have = {t for (t,) in w.db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('revmark','bookmark')")}
+    t, d = w.db.execute('SELECT COUNT(*), COALESCE(SUM(done),0) FROM revmark').fetchone() if 'revmark' in have else (0, 0)
+    b = w.db.execute('SELECT COUNT(*) FROM bookmark').fetchone()[0] if 'bookmark' in have else 0
+    return {'revmarks': t, 'revmarks_open': t - d, 'bookmarks': b}
+
+
+# ------------------------------------------------------------ 대체 대사 보관함 (10, 3-6)
+def kept_lines(w, kind=None, query=''):
+    """모든 인물의 대표·대체 대사 보관(작가가 직접 넣은 것)을 한곳에서. 원문 대사가 있으면 그 씬으로 갈 수 있다."""
+    try: w._speech_schema()
+    except Exception: pass
+    names = {c['id']: c['name'] for c in w.characters(include_deleted=True)}
+    q = (query or '').casefold(); out = []
+    try: rows = w.db.execute('SELECT id,cid,kind,text,block,note FROM char_line ORDER BY cid,kind DESC,position').fetchall()
+    except Exception: rows = []
+    for id, cid, k, text, block, note in rows:
+        if kind and k != kind: continue
+        if q and q not in (text + ' ' + note + ' ' + names.get(cid, '')).casefold(): continue
+        sc = w.db.execute('SELECT scene_id,body FROM block WHERE id=?', (block,)).fetchone() if block else None
+        out.append({'id': id, 'cid': cid, 'name': names.get(cid, '(지워진 인물)'), 'kind': k, 'text': text, 'note': note, 'block': block or '',
+                    'scene': sc[0] if sc else '', 'source': sc[1] if sc else '', 'source_missing': bool(block) and not sc})
+    return out

@@ -496,6 +496,7 @@ class HomePage(QWidget):
             r['title'], f"{r['type']} · {r.get('genre') or '장르 미정'}", f"진행 상태: {r['status']}",
             f"회차: 현재 {eps}개 / 전체 목표 {target if target is not None else '미정'}", f"최근 수정(UTC): {mod or '-'}",
             f"즐겨찾기: {'예' if r['favorite'] else '아니요'} · 등장인물 {r.get('characters', 0)}명",
+            (lambda m: f"수정 표시 남음 {m['revmarks_open']}/{m['revmarks']} · 북마크 {m['bookmarks']} · 미회수 복선 {m['foreshadow_open'] if m.get('foreshadow_open') is not None else '-'}" if m else '수정 표시·북마크: -')(r.get('marks')),
             f"진행률: {progress.fmt_percent(r.get('prog', {}).get('percent'))} ({r.get('prog', {}).get('basis', '-')})",
             f"일정: {progress.schedule_lines(r.get('search', {}), r.get('prog', {}))}", '',
             (r.get('introduction') or '작품 소개 없음')[:300]]))
@@ -747,7 +748,7 @@ class EditorPage(QWidget):
         pv = QPushButton('출력 미리보기'); pv.clicked.connect(self.output_preview); vrow.addWidget(pv)
         from PySide6.QtWidgets import QMenu, QToolButton
         ds = QToolButton(); ds.setText('보기 설정'); ds.setPopupMode(QToolButton.InstantPopup); dm = QMenu(ds); self.disp_actions = {}
-        for key, name in (('editor_kind_tint', '대사·지문 구분 표시'), ('editor_line_highlight', '현재 줄 강조'), ('editor_line_numbers', '줄 번호'), ('editor_toolbar', '도구 모음 펼치기')):
+        for key, name in (('editor_kind_tint', '대사·지문 구분 표시'), ('editor_line_highlight', '현재 줄 강조'), ('editor_line_numbers', '줄 번호'), ('editor_revmarks', '수정 표시 보이기'), ('editor_toolbar', '도구 모음 펼치기')):
             a = dm.addAction(name); a.setCheckable(True); a.setChecked(app.settings.get(key)); a.toggled.connect(lambda on, k=key: self.set_display(k, on)); self.disp_actions[key] = a
         sm = dm.addMenu('줄 간격'); self.spacing_actions = {}
         for v in (100, 130, 160, 200):
@@ -757,7 +758,9 @@ class EditorPage(QWidget):
         self.full_btn = QPushButton('전체 화면'); self.full_btn.setToolTip('창을 전체 화면으로 바꾸고 집중 모드로 집필 (다시 누르면 원래대로)'); self.full_btn.clicked.connect(self.toggle_fullscreen); vrow.addWidget(self.full_btn); vrow.addStretch(1)
         fr = QPushButton('찾기·바꾸기'); fr.setToolTip('Ctrl+F / Ctrl+H'); fr.clicked.connect(app.find_replace); head.addWidget(fr)
         vb = QPushButton('원고 버전'); vb.setToolTip('이름을 붙여 원고 상태를 저장하고 비교·씬 복원'); vb.clicked.connect(lambda: app.open_versions()); head.addWidget(vb)
-        bk = QPushButton('북마크'); bk.setToolTip('지금 커서 위치를 북마크로 저장 (목록은 집필 기록 → 집필 보조)'); bk.clicked.connect(self.add_bookmark); head.addWidget(bk)
+        bk = QPushButton('북마크'); bk.setToolTip('지금 커서 위치를 북마크로 저장 (목록은 집필 기록 → 집필 보조)'); bk.clicked.connect(self.add_bookmark); self._mark_btns = [bk]
+        rv = QPushButton('수정 표시'); rv.setToolTip('고칠 곳 표시: 선택한 글자(없으면 그 줄)에 표시와 메모를 남깁니다. 원고 글자는 바꾸지 않습니다. 목록은 집필 보조 → 수정 표시'); rv.clicked.connect(self.add_revmark); self._mark_btns.append(rv)
+        for b_ in self._mark_btns: vrow.insertWidget(vrow.count() - 1, b_)
         self.focus_btn = QPushButton('집중 모드'); self.focus_btn.setObjectName('Primary'); self.focus_btn.clicked.connect(app.toggle_focus); head.addWidget(self.focus_btn)
         lay.addLayout(self._view_row)
         self.toolbar = QWidget(); bar = QHBoxLayout(self.toolbar); bar.setContentsMargins(0, 0, 0, 0); lay.addWidget(self.toolbar)
@@ -777,7 +780,9 @@ class EditorPage(QWidget):
             b = QPushButton(); b.setToolTip(tip); b.setAccessibleName(tip); b.setProperty('icon_name', name)
             b.clicked.connect(fn); bar.addWidget(b); self.tool_buttons.append(b)
         bar.addStretch()
-        self.enter_hint = label('Enter: 다음 블록 · Shift+Enter: 줄바꿈 · 화자 줄에서 이름 입력 후 Enter', 'Muted', False); bar.addWidget(self.enter_hint)
+        self.enter_hint = label('Enter: 다음 블록 · Shift+Enter: 줄바꿈 · 화자 줄에서 이름 입력 후 Enter', 'Muted', False); bar.addWidget(self.enter_hint, 1)
+        from PySide6.QtWidgets import QSizePolicy
+        self.enter_hint.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred); self.enter_hint.setMinimumWidth(0)   # 좁은 창에서 집필 화면 단추가 잘리지 않게 (안내 글은 툴팁에도)
         ph = asset_path('character_placeholder_neutral') or next(iter(sorted((ASSETS / 'character_placeholder').glob('*.png'))), None)
         self.editor = ScriptEditor(candidates=self.candidates, name_of=self.name_of, candidate_icon=lambda c: self.app.char_icon(c['id']))   # 12-7 대표 이미지
         self.editor.committed.connect(self.schedule_sync)
@@ -848,6 +853,7 @@ class EditorPage(QWidget):
     def set_display(self, key, value):
         st = self.app.settings; st.set(key, value); st.save()
         if key == 'editor_toolbar': self.toolbar.setVisible(value); return
+        if key == 'editor_revmarks': self.refresh_marks(); return
         if key == 'editor_line_spacing':
             for v, a in self.spacing_actions.items(): a.setChecked(v == value)
         self.editor.apply_display(st.get('editor_kind_tint'), st.get('editor_line_highlight'), st.get('editor_line_numbers'), st.get('editor_line_spacing'))
@@ -875,6 +881,25 @@ class EditorPage(QWidget):
         except ValueError: QMessageBox.warning(self, '북마크', '북마크를 더 만들 수 없습니다 (작품당 300개).'); return
         self.app.changed(); self.app.toast('북마크 저장')
 
+    def refresh_marks(self):
+        import writeaid
+        marks = [(m['pos'], m['length']) for m in writeaid.revmarks(self.app.work, include_done=False, scene=self.scene)] if self.app.work and self.scene else []
+        self.editor.set_marks(marks, self.app.settings.get('editor_revmarks'))
+
+    def add_revmark(self):
+        """10 수정 표시: 선택 범위(없으면 커서 줄)와 메모. 원고 글자는 그대로."""
+        import writeaid
+        if not self.app.work or not self.scene: QMessageBox.information(self, '수정 표시', '먼저 씬을 열어 주세요.'); return False
+        c = self.editor.textCursor()
+        if c.hasSelection(): pos, ln, ex = c.selectionStart(), c.selectionEnd() - c.selectionStart(), c.selectedText()
+        else: pos, ln, ex = c.block().position(), 0, c.block().text()
+        self.app.editor_flush()
+        note, ok = QInputDialog.getText(self, '수정 표시', '무엇을 고칠지 메모 (비워도 됩니다)')
+        if not ok: return False
+        try: writeaid.add_revmark(self.app.work, self.scene, pos, ln, note[:500], ex.replace('\u2029', ' ')[:80])
+        except ValueError: QMessageBox.warning(self, '수정 표시', '수정 표시를 더 만들 수 없습니다 (작품당 1,000개).'); return False
+        self.app.changed(); self.refresh_marks(); self.app.toast('수정 표시 추가'); return True
+
     def toggle_fullscreen(self):
         """12-7 전체 화면 집필: 창 전체 화면 + 집중 모드(자동완성 유지)."""
         win = self.app
@@ -901,7 +926,7 @@ class EditorPage(QWidget):
             self.title.setText('씬을 선택하세요'); self.set_enabled(False); return True
         w = self.app.work
         heading = w.db.execute('SELECT heading FROM scene WHERE id=?', (scene,)).fetchone()[0]
-        self.title.setText(heading); self.editor.set_rows(w.blocks(scene)); self.set_enabled(True)
+        self.title.setText(heading); self.editor.set_rows(w.blocks(scene)); self.set_enabled(True); self.refresh_marks()
         self.editor.setFocus(); self.app.refresh_reference(); self.app.update_status()
         if self.view_mode.currentData() != 'script': self.refresh_view()
         return True

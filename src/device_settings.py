@@ -25,7 +25,7 @@ DEFAULTS = {
     'board_hide_empty': True, 'board_show_progress': True, 'board_sort': 'worked', 'board_hidden_states': [],
     'home_size': 'medium', 'home_fields': ['type', 'genre', 'status', 'modified'], 'shelf_fields': [], 'home_recent_count': 6, 'home_recent_hidden': {}, 'recent_opened': {},
     'editor_view': 'script', 'editor_scope': 'episode', 'editor_kind_tint': True, 'editor_line_highlight': False, 'editor_line_numbers': False,
-    'editor_line_spacing': 100, 'editor_toolbar': True,
+    'editor_line_spacing': 100, 'editor_toolbar': True, 'editor_revmarks': True,
     'char_search_scope': 'name', 'char_search_exact': False, 'char_sort': 'default', 'char_sort_desc': False,
 }
 _HOME_FIELDS = ('type', 'genre', 'status', 'modified', 'subgenres', 'episodes', 'chars', 'created', 'author', 'tags', 'target_date')
