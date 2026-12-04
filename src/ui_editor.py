@@ -10,10 +10,11 @@ Design (13-3):
 * Speaker autocomplete appears only at the speaker position (kind == 'speaker').
 """
 from PySide6.QtCore import Qt, Signal, QTimer, QRect, QSize
-from PySide6.QtGui import (QTextBlockFormat, QTextFormat, QTextCursor, QPainter, QFont,
+from PySide6.QtGui import (QSyntaxHighlighter, QTextCharFormat, QTextBlockFormat, QTextFormat, QTextCursor, QPainter, QFont,
                            QColor, QFontMetrics, QTextBlockUserData, QIcon, QPixmap)
 from PySide6.QtWidgets import QTextEdit, QListWidget, QListWidgetItem, QAbstractItemView
 import dialogue_types
+import block_style
 
 P_KIND = QTextFormat.UserProperty + 1
 P_SPEAKER = QTextFormat.UserProperty + 2
@@ -57,6 +58,22 @@ class CompletionPopup(QListWidget):
         return it.data(Qt.UserRole) if it else None
 
 
+class _KindFont(QSyntaxHighlighter):
+    """블록 종류별 글자 크기·굵게·기울임 — 화면 표시 전용(문서 글자 서식·실행 취소 기록에 남지 않음)."""
+    def __init__(self, editor):
+        super().__init__(editor.document()); self.editor = editor
+
+    def highlightBlock(self, text):
+        if not text: return
+        bs = self.editor.block_style.get(self.editor.block_kind(self.currentBlock()))
+        if not bs or not (bs['size'] or bs['bold'] or bs['italic']): return
+        f = QTextCharFormat()
+        if bs['size']: f.setFontPointSize(max(6, self.editor.font().pointSizeF() + bs['size']))
+        if bs['bold']: f.setFontWeight(QFont.Bold)
+        if bs['italic']: f.setFontItalic(True)
+        self.setFormat(0, len(text), f)
+
+
 class ScriptEditor(QTextEdit):
     committed = Signal()          # confirmed (non-composing) content change
     kindChanged = Signal(str)
@@ -79,6 +96,7 @@ class ScriptEditor(QTextEdit):
         self.kind_tint = True; self.line_highlight = False; self.line_numbers = False; self.line_spacing = 100
         self.tint = QColor(158, 173, 197, 28); self.hl = QColor(201, 186, 120, 45)
         self.cursorPositionChanged.connect(self.refresh_extras); self.document().contentsChanged.connect(self.refresh_extras)
+        self.block_style = block_style.clean({}); self._hl = _KindFont(self)
 
     # ---------- state ----------
     @property
@@ -96,11 +114,16 @@ class ScriptEditor(QTextEdit):
         f.setProperty(P_DTYPE, dtype if kind == 'dialogue' else '')
         f.setProperty(P_SPEAKER, speaker or '')
         f.setProperty(P_LABEL, label or '')
-        f.setTopMargin(6)
-        f.setLeftMargin({'dialogue': NAME_COL, 'parenthetical': NAME_COL + 24}.get(kind, 0))
-        f.setAlignment(Qt.AlignRight if kind == 'transition' else Qt.AlignLeft)
+        bs = self.block_style.get(kind) or block_style.DEFAULT['other']
+        f.setTopMargin(bs['space'])
+        f.setLeftMargin(bs['indent'])
+        f.setAlignment({'right': Qt.AlignRight, 'center': Qt.AlignHCenter}.get(bs['align'], Qt.AlignLeft))
         if getattr(self, 'line_spacing', 100) != 100: f.setLineHeight(self.line_spacing, 1)   # 1 = 비율(ProportionalHeight)
         return f
+
+    def apply_block_style(self, style):
+        """블록별 서식(이 PC 표시 전용). 들여쓰기·정렬·간격은 다음에 씬을 불러올 때, 글자 크기·굵게·기울임은 바로 적용."""
+        self.block_style = block_style.clean(style); self._hl.rehighlight()
 
     def apply_display(self, kind_tint=None, line_highlight=None, line_numbers=None, line_spacing=None):
         """화면 표시만 바꾼다. 줄 간격은 다음에 씬을 불러올 때 적용된다(원고 글자·서식 저장 없음)."""

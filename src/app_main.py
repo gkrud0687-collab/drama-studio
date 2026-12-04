@@ -18,7 +18,7 @@ from PySide6.QtCore import Qt, QTimer, QSize
 from PySide6.QtGui import QIcon, QFont, QKeySequence, QShortcut, QFontDatabase
 from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QHBoxLayout, QVBoxLayout, QFrame, QToolButton,
                                QStackedWidget, QSplitter, QLabel, QStatusBar, QMessageBox, QFileDialog, QInputDialog,
-                               QLineEdit, QTabWidget, QListWidget, QListWidgetItem, QTreeWidget, QTreeWidgetItem, QPlainTextEdit, QScrollArea, QTabBar, QPushButton)
+                               QLineEdit, QTabWidget, QListWidget, QListWidgetItem, QTreeWidget, QTreeWidgetItem, QPlainTextEdit, QScrollArea, QTabBar, QPushButton, QDialog)
 from app_store import StudioCatalog, FolderPassword, cloud_folder_warning
 from autosave import Autosave
 from draft_recovery import DraftRecovery
@@ -622,6 +622,17 @@ k: v for k, v in self.settings.get('recent_opened').items() if k != id}; ro[id] 
         self.editor.enter_hint.setText('Enter: 다음 블록 · Shift+Enter: 줄바꿈 · 화자 줄에서 이름 입력 후 Enter' if ed.auto_format else
                                        '자동 서식 꺼짐 · 유형은 Ctrl+1~5')
         if not ed.autocomplete: ed.popup.hide()
+        ed.apply_block_style(self.settings.get('editor_block_style'))
+
+    def block_style_dialog(self):
+        """04-2 블록별 서식 (이 PC 표시 전용). 적용하면 지금 씬을 다시 불러와 들여쓰기·간격까지 반영."""
+        from ui_blockstyle import BlockStyleDialog
+        dlg = BlockStyleDialog(self, self.settings.get('editor_block_style'))
+        if dlg.exec() != QDialog.Accepted: return False
+        self.settings.set('editor_block_style', dlg.values()); self.settings.save()
+        self.apply_editor_settings()
+        if self.editor.scene: self.editor.reload_scene()
+        return True
 
     def reload_settings(self):
         """초기화 후 즉시 반영."""

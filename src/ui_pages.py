@@ -751,6 +751,7 @@ class EditorPage(QWidget):
         sm = dm.addMenu('줄 간격'); self.spacing_actions = {}
         for v in (100, 130, 160, 200):
             a = sm.addAction(f'{v}%'); a.setCheckable(True); a.setChecked(app.settings.get('editor_line_spacing') == v); a.triggered.connect(lambda _=False, v=v: self.set_display('editor_line_spacing', v)); self.spacing_actions[v] = a
+        dm.addAction('블록별 서식…').triggered.connect(lambda: app.block_style_dialog())
         ds.setMenu(dm); vrow.addWidget(ds); self.display_btn = ds
         self.full_btn = QPushButton('전체 화면'); self.full_btn.setToolTip('창을 전체 화면으로 바꾸고 집중 모드로 집필 (다시 누르면 원래대로)'); self.full_btn.clicked.connect(self.toggle_fullscreen); vrow.addWidget(self.full_btn); vrow.addStretch(1)
         fr = QPushButton('찾기·바꾸기'); fr.setToolTip('Ctrl+F / Ctrl+H'); fr.clicked.connect(app.find_replace); head.addWidget(fr)
