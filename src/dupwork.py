@@ -18,7 +18,7 @@ GROUPS = (
     ('relations', '관계도', ('relation', 'rel_map', 'rel_node', 'rel_edge', 'rel_edge_hist', 'rel_group', 'rel_preset'), True, ('characters',)),
     ('planning', '기획·시놉시스·설정·타임라인·복선 자료', ('planning_doc', 'planning_setting', 'material'), True, ()),
     ('sections', '회차·씬과 그 정보 (씬 참고 이미지 포함)', ('episode', 'episode_meta', 'scene', 'scene_meta', 'scene_image', 'section_setting'), True, ()),
-    ('manuscript', '원고 (대사 유형·대체 대사 포함)', ('block', 'block_extra', 'line_swap', 'scene_appearance'), True, ('sections', 'characters')),
+    ('manuscript', '원고 (대사 유형·대체 대사 포함)', ('block', 'block_extra', 'line_swap', 'scene_appearance', 'bookmark'), True, ('sections', 'characters')),
     ('notes', '메모·할 일', ('note', 'todo'), True, ()),
     ('names', '이름 모음집', ('name_candidate',), True, ()),
     ('templates', '양식·출력 설정', ('script_template', 'template_setting', 'character_template'), True, ()),

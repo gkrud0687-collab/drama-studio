@@ -755,6 +755,7 @@ class EditorPage(QWidget):
         self.full_btn = QPushButton('전체 화면'); self.full_btn.setToolTip('창을 전체 화면으로 바꾸고 집중 모드로 집필 (다시 누르면 원래대로)'); self.full_btn.clicked.connect(self.toggle_fullscreen); vrow.addWidget(self.full_btn); vrow.addStretch(1)
         fr = QPushButton('찾기·바꾸기'); fr.setToolTip('Ctrl+F / Ctrl+H'); fr.clicked.connect(app.find_replace); head.addWidget(fr)
         vb = QPushButton('원고 버전'); vb.setToolTip('이름을 붙여 원고 상태를 저장하고 비교·씬 복원'); vb.clicked.connect(lambda: app.open_versions()); head.addWidget(vb)
+        bk = QPushButton('북마크'); bk.setToolTip('지금 커서 위치를 북마크로 저장 (목록은 집필 기록 → 집필 보조)'); bk.clicked.connect(self.add_bookmark); head.addWidget(bk)
         self.focus_btn = QPushButton('집중 모드'); self.focus_btn.setObjectName('Primary'); self.focus_btn.clicked.connect(app.toggle_focus); head.addWidget(self.focus_btn)
         lay.addLayout(self._view_row)
         self.toolbar = QWidget(); bar = QHBoxLayout(self.toolbar); bar.setContentsMargins(0, 0, 0, 0); lay.addWidget(self.toolbar)
@@ -855,6 +856,17 @@ class EditorPage(QWidget):
         pos = self.editor.textCursor().position(); self.editor.set_rows(self.app.work.blocks(self.scene))
         from PySide6.QtGui import QTextCursor
         c = self.editor.textCursor(); c.setPosition(min(pos, self.editor.document().characterCount() - 1)); self.editor.setTextCursor(c)
+
+    def add_bookmark(self):
+        """10 북마크: 지금 씬·커서 위치 (이름은 선택)."""
+        import writeaid
+        if not self.app.work or not self.scene: QMessageBox.information(self, '북마크', '먼저 씬을 열어 주세요.'); return
+        self.app.editor_flush()
+        name, ok = QInputDialog.getText(self, '북마크', '북마크 이름 (비워도 됩니다)')
+        if not ok: return
+        try: writeaid.add_bookmark(self.app.work, self.scene, self.editor.textCursor().position(), name[:100])
+        except ValueError: QMessageBox.warning(self, '북마크', '북마크를 더 만들 수 없습니다 (작품당 300개).'); return
+        self.app.changed(); self.app.toast('북마크 저장')
 
     def toggle_fullscreen(self):
         """12-7 전체 화면 집필: 창 전체 화면 + 집중 모드(자동완성 유지)."""

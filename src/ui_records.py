@@ -243,6 +243,7 @@ class RecordsPage(QWidget):
         self.unit.setCurrentIndex(max(0, self.unit.findData(app.settings.get('records_unit')))); self.unit.currentIndexChanged.connect(self.unit_changed); top.addWidget(self.unit)
         self.stamp = QCheckBox('완료 도장 표시'); self.stamp.setChecked(app.settings.get('records_stamp')); self.stamp.toggled.connect(self.stamp_changed); top.addWidget(self.stamp)
         b = QPushButton('카드 설정…'); b.clicked.connect(self.card_settings); top.addWidget(b)
+        b = QPushButton('집필 보조…'); b.setToolTip('인물별 대사·장소 사용·미등록 인물/장소·예상 러닝타임·북마크'); b.clicked.connect(self.write_aid); top.addWidget(b)
         top.addStretch()
         lay.addWidget(self._muted('집필량은 저장된 원고 분량의 하루 차이로만 계산합니다. 타자 기록·작업 시간 측정·활동 수집은 하지 않습니다.'))
         self.stack = QStackedWidget(); lay.addWidget(self.stack, 1)
@@ -336,6 +337,11 @@ class RecordsPage(QWidget):
             if k in hidden: continue
             self.mgrid.addWidget(self.cards[k], i // 2, i % 2); self.cards[k].setParent(self.mixed); self.cards[k].show(); i += 1
         self.mgrid.setRowStretch(i // 2 + 1, 1)
+
+    def write_aid(self, tab=0):
+        if not self.app.work: QMessageBox.information(self, '집필 보조', '먼저 작품을 열어 주세요.'); return
+        from ui_writeaid import WriteAidDialog
+        self.app.editor_flush(); self._aid = WriteAidDialog(self.app, self, tab); self._aid.exec()
 
     def card_settings(self):
         d = QDialog(self); d.setWindowTitle('한눈에 보기 카드 설정'); l = QVBoxLayout(d)

@@ -1,0 +1,149 @@
+"""10 집필 보조 창: 인물별 대사·대사 모아보기, 장소 사용 현황, 미등록 인물/장소, 예상 러닝타임, 북마크.
+원고·씬 정보·설정 자료에 작가가 적은 것만 센다. 분석·추천 없음."""
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QTabWidget, QWidget, QTableWidget, QTableWidgetItem, QHeaderView, QLabel, QLineEdit,
+                               QListWidget, QListWidgetItem, QPushButton, QSpinBox, QFormLayout, QComboBox, QDialogButtonBox, QMessageBox, QInputDialog, QSplitter,
+                               QAbstractItemView)
+import writeaid
+
+
+def _table(headers):
+    t = QTableWidget(0, len(headers)); t.setHorizontalHeaderLabels(headers); t.verticalHeader().hide()
+    t.setEditTriggers(QAbstractItemView.NoEditTriggers); t.setSelectionBehavior(QAbstractItemView.SelectRows); t.setSelectionMode(QAbstractItemView.SingleSelection)
+    t.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch); return t
+
+
+def _fill(t, rows):
+    t.setRowCount(len(rows))
+    for i, r in enumerate(rows):
+        for j, v in enumerate(r):
+            it = QTableWidgetItem(str(v)); t.setItem(i, j, it)
+            if isinstance(v, (int, float)): it.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
+    t.resizeColumnsToContents(); t.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch)
+
+
+class WriteAidDialog(QDialog):
+    def __init__(self, app, parent=None, tab=0):
+        super().__init__(parent); self.app = app; self.w = app.work
+        self.setWindowTitle('집필 보조'); self.resize(980, 640); v = QVBoxLayout(self)
+        n = QLabel('원고의 화자·글자와 작가가 입력한 씬 정보·설정 자료만 셉니다. 문체·감정 분석이나 추천은 하지 않습니다.'); n.setObjectName('Muted'); n.setWordWrap(True); v.addWidget(n)
+        self.tabs = QTabWidget(); v.addWidget(self.tabs, 1)
+        self._lines_tab(); self._places_tab(); self._unreg_tab(); self._runtime_tab(); self._bookmark_tab()
+        bb = QDialogButtonBox(QDialogButtonBox.Close); bb.button(QDialogButtonBox.Close).setText('닫기'); bb.rejected.connect(self.reject); v.addWidget(bb)
+        self.tabs.setCurrentIndex(tab); self.refresh()
+
+    # ---------------------------------------------------------------- 대사
+    def _lines_tab(self):
+        w = QWidget(); l = QVBoxLayout(w); top = QHBoxLayout(); l.addLayout(top)
+        self.ep = QComboBox(); self.ep.addItem('전체 회차', '')
+        for e in self.w.episodes(): self.ep.addItem(e['title'], e['id'])
+        self.ep.currentIndexChanged.connect(self.refresh); top.addWidget(QLabel('범위')); top.addWidget(self.ep)
+        self.q = QLineEdit(); self.q.setPlaceholderText('고른 인물의 대사에서 찾기'); self.q.setClearButtonEnabled(True); self.q.textChanged.connect(self.show_lines); top.addWidget(self.q, 1)
+        sp = QSplitter(Qt.Vertical); l.addWidget(sp, 1)
+        self.stats = _table(['인물', '등록', '대사 수', '글자(공백 포함)', '글자(공백 제외)', '등장 씬', '대사 비중 %', '첫 대사'])
+        self.stats.itemSelectionChanged.connect(self.show_lines); sp.addWidget(self.stats)
+        self.lines = QListWidget(); self.lines.setWordWrap(True); self.lines.itemDoubleClicked.connect(lambda it: self.goto(it.data(Qt.UserRole))); sp.addWidget(self.lines)
+        l.addWidget(self._muted('대사를 두 번 누르면 그 씬을 엽니다. 비중은 공백 제외 글자 수 기준입니다.'))
+        self.tabs.addTab(w, '인물별 대사')
+
+    def _places_tab(self):
+        w = QWidget(); l = QVBoxLayout(w)
+        sp = QSplitter(Qt.Vertical); l.addWidget(sp, 1)
+        self.places = _table(['장소', '설정 자료에 등록', '씬 수']); self.places.itemSelectionChanged.connect(self.show_place_scenes); sp.addWidget(self.places)
+        self.place_scenes = QListWidget(); self.place_scenes.itemDoubleClicked.connect(lambda it: self.goto(it.data(Qt.UserRole))); sp.addWidget(self.place_scenes)
+        l.addWidget(self._muted("장소는 씬 정보의 '장소' 칸에 적은 그대로 묶습니다. 비슷한 이름을 합치지 않습니다."))
+        self.tabs.addTab(w, '장소 사용')
+
+    def _unreg_tab(self):
+        w = QWidget(); l = QVBoxLayout(w)
+        l.addWidget(QLabel('등장인물에 없는 화자 (이름만 적은 대사)')); self.un_people = _table(['화자 이름', '대사 수', '첫 대사']); l.addWidget(self.un_people, 1)
+        l.addWidget(QLabel("설정 자료 '장소'에 없는 장소")); self.un_places = _table(['장소', '씬 수']); l.addWidget(self.un_places, 1)
+        l.addWidget(self._muted('자동으로 등록하지 않습니다. 필요하면 등장인물·작품 기획 화면에서 직접 등록하세요.'))
+        self.tabs.addTab(w, '미등록 인물·장소')
+
+    def _runtime_tab(self):
+        w = QWidget(); l = QVBoxLayout(w); f = QFormLayout(); l.addLayout(f); c = writeaid.runtime_config(self.w)
+        self.cpm = QSpinBox(); self.cpm.setRange(0, 2000); self.cpm.setSpecialValueText('정하지 않음'); self.cpm.setSuffix(' 자/분'); self.cpm.setValue(c['cpm'] or 0)
+        self.act = QSpinBox(); self.act.setRange(0, 600); self.act.setSuffix(' 초'); self.act.setValue(c['action_sec'])
+        self.scn = QSpinBox(); self.scn.setRange(0, 600); self.scn.setSuffix(' 초'); self.scn.setValue(c['scene_sec'])
+        f.addRow('분당 대사 글자 수 (공백 제외)', self.cpm); f.addRow('지문 한 줄(블록)당 시간', self.act); f.addRow('씬 하나당 추가 시간', self.scn)
+        b = QPushButton('이 값으로 저장·계산'); b.clicked.connect(self.save_runtime); l.addWidget(b)
+        self.rt_total = QLabel(); self.rt_total.setObjectName('Heading'); l.addWidget(self.rt_total)
+        self.rt = _table(['회차', '대사 글자(공백 제외)', '지문 블록', '씬', '예상 분']); l.addWidget(self.rt, 1)
+        l.addWidget(self._muted('예상 러닝타임 = 대사 글자 수 ÷ 분당 글자 수 + (지문 블록 × 지문 시간 + 씬 × 씬 시간). 작가가 정한 값으로만 계산하며 실제 상영 시간이 아닙니다.'))
+        self.tabs.addTab(w, '예상 러닝타임')
+
+    def _bookmark_tab(self):
+        w = QWidget(); l = QVBoxLayout(w)
+        self.bm = QListWidget(); self.bm.itemDoubleClicked.connect(self.open_bookmark); l.addWidget(self.bm, 1)
+        r = QHBoxLayout(); l.addLayout(r)
+        for t, fn in (('열기', self.open_bookmark), ('이름 바꾸기…', self.rename_bookmark), ('지우기', self.delete_bookmark)):
+            b = QPushButton(t); b.clicked.connect(lambda _=False, f=fn: f()); r.addWidget(b)
+        r.addStretch()
+        l.addWidget(self._muted("대본 집필 화면의 '북마크' 단추로 지금 커서 위치를 저장합니다. 씬을 지우면 북마크는 '지워진 씬'으로 남고 열리지 않습니다."))
+        self.tabs.addTab(w, '북마크')
+
+    def _muted(self, t):
+        x = QLabel(t); x.setObjectName('Muted'); x.setWordWrap(True); return x
+
+    # ---------------------------------------------------------------- 채우기
+    def refresh(self, *_):
+        self._stats = writeaid.line_stats(self.w, self.ep.currentData() or None)
+        _fill(self.stats, [(r['name'] or '(이름 없음)', '예' if r['registered'] else '미등록', r['lines'], r['chars'], r['chars_ns'], r['scenes'], r['share'],
+                            ' · '.join(r['first']) if r['first'] else '') for r in self._stats])
+        self._places = writeaid.place_usage(self.w)
+        _fill(self.places, [(r['place'], '-' if r['blank'] else ('예' if r['registered'] else '미등록'), len(r['scenes'])) for r in self._places])
+        ppl, pl = writeaid.unregistered(self.w)
+        _fill(self.un_people, [(r['name'], r['lines'], ' · '.join(r['first']) if r['first'] else '') for r in ppl])
+        _fill(self.un_places, [(r['place'], len(r['scenes'])) for r in pl])
+        self.refresh_runtime(); self.refresh_bookmarks(); self.show_lines()
+
+    def show_lines(self, *_):
+        self.lines.clear(); i = self.stats.currentRow()
+        if i < 0 or i >= len(self._stats): return
+        for et, h, sid, body in writeaid.lines_of(self.w, self._stats[i]['key'], self.q.text()):
+            it = QListWidgetItem(f'{et} · {h}\n  {body}'); it.setData(Qt.UserRole, sid); self.lines.addItem(it)
+
+    def show_place_scenes(self):
+        self.place_scenes.clear(); i = self.places.currentRow()
+        if i < 0 or i >= len(self._places): return
+        for et, h, sid in self._places[i]['scenes']:
+            it = QListWidgetItem(f'{et} · {h}'); it.setData(Qt.UserRole, sid); self.place_scenes.addItem(it)
+
+    def refresh_runtime(self):
+        rows, total = writeaid.runtime(self.w)
+        _fill(self.rt, [(r['title'], r['dialogue_chars'], r['action_blocks'], r['scenes'], '미산정' if r['minutes'] is None else r['minutes']) for r in rows])
+        self.rt_total.setText('예상 러닝타임: 미산정 (분당 글자 수를 정해 주세요)' if total is None else f'예상 러닝타임 합계: 약 {total}분 (추정)')
+
+    def save_runtime(self):
+        writeaid.set_runtime_config(self.w, self.cpm.value() or None, self.act.value(), self.scn.value()); self.app.changed(); self.refresh_runtime()
+
+    def refresh_bookmarks(self):
+        self.bm.clear(); self._bms = writeaid.bookmarks(self.w)
+        for b in self._bms:
+            it = QListWidgetItem(f"{b['label'] or '(이름 없음)'} — {b['episode_title']} · {b['heading']}" + ('  [지워진 씬]' if b['missing'] else '')); it.setData(Qt.UserRole, b['id']); self.bm.addItem(it)
+
+    def _bm(self):
+        i = self.bm.currentRow(); return self._bms[i] if 0 <= i < len(self._bms) else None
+
+    def open_bookmark(self, *_):
+        b = self._bm()
+        if not b or b['missing']: return
+        self.goto(b['scene'], b['pos'])
+
+    def rename_bookmark(self):
+        b = self._bm()
+        if not b: return
+        t, ok = QInputDialog.getText(self, '북마크 이름', '이름 (100자 이내)', text=b['label'])
+        if ok: writeaid.rename_bookmark(self.w, b['id'], t[:100]); self.app.changed(); self.refresh_bookmarks()
+
+    def delete_bookmark(self):
+        b = self._bm()
+        if b: writeaid.delete_bookmark(self.w, b['id']); self.app.changed(); self.refresh_bookmarks()
+
+    def goto(self, sid, pos=None):
+        if not sid: return
+        self.app.open_scene(sid)
+        if pos is not None:
+            ed = self.app.editor.editor; c = ed.textCursor(); c.setPosition(max(0, min(pos, ed.document().characterCount() - 1))); ed.setTextCursor(c); ed.ensureCursorVisible()
+        self.accept()
