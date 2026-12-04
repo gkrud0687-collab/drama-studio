@@ -196,6 +196,22 @@ class ScriptEditor(QTextEdit):
         f = cur.block().blockFormat(); f.setProperty(P_DTYPE, key); cur.setBlockFormat(f); cur.endEditBlock()
         self.viewport().update(); self._changed(); return True
 
+    def reset_format(self):
+        """04-2 서식 초기화: 선택한 블록(없으면 현재 블록)의 대사 유형을 '일반'으로. 글자·화자·블록 유형은 그대로, 실행 취소 한 단계."""
+        if self.composing: return 0
+        cur = self.textCursor(); doc = self.document()
+        a, b = doc.findBlock(cur.selectionStart()), doc.findBlock(cur.selectionEnd())
+        n = 0; edit = QTextCursor(doc); edit.beginEditBlock()
+        blk = a
+        while blk.isValid():
+            if self.block_kind(blk) == 'dialogue' and (blk.blockFormat().property(P_DTYPE) or ''):
+                c = QTextCursor(blk); f = blk.blockFormat(); f.setProperty(P_DTYPE, ''); c.setBlockFormat(f); n += 1
+            if blk == b: break
+            blk = blk.next()
+        edit.endEditBlock()
+        if n: self.viewport().update(); self._changed()
+        return n
+
     def confirm_candidate(self, cand):
         """화자 확정 + 서식 + ID 연결 = one undo step (13-3)."""
         cur = self.textCursor(); cur.beginEditBlock()
@@ -254,6 +270,8 @@ class ScriptEditor(QTextEdit):
             kind = self.block_kind()
             if kind == 'speaker':
                 self.confirm_unregistered(); return
+            if not getattr(self, 'auto_format', True):          # 04-2 자동 서식 끄기: 다음 블록 유형을 바꾸지 않고 지문 줄로 (작가가 직접 지정)
+                self.new_block('action'); return
             self.new_block('speaker' if kind in ('dialogue', 'parenthetical') else 'action'); return
         super().keyPressEvent(e)
 

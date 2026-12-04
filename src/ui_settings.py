@@ -16,7 +16,7 @@ CATS = ('일반 설정', '화면 및 테마', '화면 배치', '대본 편집기
 KEYS = {  # 분류별 초기화 대상 (기기 화면 설정만)
     '일반 설정': ('open_last_work', 'last_menu', 'open_target', 'work_open_target', 'window_geom', 'work_tabs_limit', 'work_tabs_restore'), '화면 및 테마': ('theme', 'mode', 'ui_font_px', 'theme_strong'),
     '화면 배치': ('menu_hidden', 'menu_order', 'menu_collapsed', 'show_detail', 'show_reference', 'home_hidden', 'board_hide_empty', 'board_show_progress', 'board_sort', 'board_hidden_states', 'home_view', 'home_size', 'home_fields', 'shelf_fields', 'home_recent_count', 'home_recent_hidden', 'recent_opened'),
-    '대본 편집기': ('editor_font_pt', 'editor_zoom', 'autocomplete', 'editor_view', 'editor_scope', 'editor_kind_tint', 'editor_line_highlight', 'editor_line_numbers', 'editor_line_spacing', 'editor_toolbar'), '단축키': ('shortcuts',), '인물 및 관계도': ('char_thumb_size', 'char_image_ratio', 'char_archived_autocomplete', 'char_required', 'char_view', 'char_tab', 'char_recent', 'char_last', 'char_display', 'char_group', 'char_search_scope', 'char_search_exact', 'char_sort', 'char_sort_desc', 'char_group_collapsed', 'role_colors', 'char_table_cols'),
+    '대본 편집기': ('editor_font_pt', 'editor_zoom', 'autocomplete', 'editor_auto_format', 'editor_view', 'editor_scope', 'editor_kind_tint', 'editor_line_highlight', 'editor_line_numbers', 'editor_line_spacing', 'editor_toolbar'), '단축키': ('shortcuts',), '인물 및 관계도': ('char_thumb_size', 'char_image_ratio', 'char_archived_autocomplete', 'char_required', 'char_view', 'char_tab', 'char_recent', 'char_last', 'char_display', 'char_group', 'char_search_scope', 'char_search_exact', 'char_sort', 'char_sort_desc', 'char_group_collapsed', 'role_colors', 'char_table_cols'),
     '집필 목표 및 통계': ('records_unit', 'records_stamp', 'records_range', 'records_hidden', 'records_order', 'records_view'),
     '알림': ('toast_seconds', 'sound_mute', 'sound_categories', 'focus_hide_notices'), '저장 및 백업': ('trash_days', 'trash_auto_delete', 'backup_view'),
     '보안 및 개인정보': ('search_recent_on', 'search_remember'), '내보내기': (), '기기 및 동기화': (), '프로그램 정보': ()}
@@ -123,6 +123,9 @@ class SettingsPage(QWidget):
             self.ed_font.valueChanged.connect(lambda v: (self.set('editor_font_pt', v), self.app.apply_editor_settings()))
             self.auto = row('화자 자동완성', QCheckBox('화자 줄에서 등록 인물 후보 보이기')); self.auto.setChecked(s.get('autocomplete'))
             self.auto.toggled.connect(lambda v: (self.set('autocomplete', v), self.app.apply_editor_settings()))
+            self.autofmt = row('자동 서식', QCheckBox('대사 다음 Enter에서 화자 줄로 자동 전환'), '자동 서식 끄기 블록 서식'); self.autofmt.setChecked(s.get('editor_auto_format'))
+            self.autofmt.toggled.connect(lambda v: (self.set('editor_auto_format', v), self.app.apply_editor_settings()))
+            note('자동 서식을 끄면 Enter는 항상 지문 줄을 만들고, 블록 유형은 Ctrl+1~5나 유형 상자로 직접 고릅니다. 이미 쓴 원고는 바뀌지 않습니다.')
             note('화면 글자 크기만 바뀌며 출력 양식(대본 양식)의 글꼴과는 별개입니다.')
         elif c == '단축키':
             self.keys = QTableWidget(len(sc.ACTIONS), 2); self.keys.setHorizontalHeaderLabels(['기능', '단축키']); self.keys.verticalHeader().hide()

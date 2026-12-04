@@ -768,13 +768,14 @@ class EditorPage(QWidget):
         self.dtype.setToolTip('대사 유형 (대사 줄에서만, 작가가 직접 지정 · 원고 글자는 바뀌지 않음)'); self.dtype.setAccessibleName('대사 유형')
         self.dtype.activated.connect(lambda i: self.editor.set_dtype(self.dtype.itemData(i)))
         bar.addWidget(self.dtype)
+        rf = QPushButton('서식 초기화'); rf.setToolTip('선택한 대사의 대사 유형을 일반으로 (글자는 그대로, 실행 취소 가능)'); rf.clicked.connect(self.reset_format); bar.addWidget(rf); self.reset_btn = rf
         self.tool_buttons = []
         for name, tip, fn in (('undo', '실행 취소', lambda: self.editor.undo()), ('redo', '다시 실행', lambda: self.editor.redo()),
                               ('zoom_in', '확대', lambda: self.zoom(1)), ('zoom_out', '축소', lambda: self.zoom(-1))):
             b = QPushButton(); b.setToolTip(tip); b.setAccessibleName(tip); b.setProperty('icon_name', name)
             b.clicked.connect(fn); bar.addWidget(b); self.tool_buttons.append(b)
         bar.addStretch()
-        bar.addWidget(label('Enter: 다음 블록 · Shift+Enter: 줄바꿈 · 화자 줄에서 이름 입력 후 Enter', 'Muted', False))
+        self.enter_hint = label('Enter: 다음 블록 · Shift+Enter: 줄바꿈 · 화자 줄에서 이름 입력 후 Enter', 'Muted', False); bar.addWidget(self.enter_hint)
         ph = asset_path('character_placeholder_neutral') or next(iter(sorted((ASSETS / 'character_placeholder').glob('*.png'))), None)
         self.editor = ScriptEditor(candidates=self.candidates, name_of=self.name_of, candidate_icon=lambda c: self.app.char_icon(c['id']))   # 12-7 대표 이미지
         self.editor.committed.connect(self.schedule_sync)
@@ -856,6 +857,10 @@ class EditorPage(QWidget):
         pos = self.editor.textCursor().position(); self.editor.set_rows(self.app.work.blocks(self.scene))
         from PySide6.QtGui import QTextCursor
         c = self.editor.textCursor(); c.setPosition(min(pos, self.editor.document().characterCount() - 1)); self.editor.setTextCursor(c)
+
+    def reset_format(self):
+        n = self.editor.reset_format()
+        self.app.toast(f'대사 {n}개의 서식을 일반으로 되돌렸습니다 (글자는 그대로)' if n else '되돌릴 서식이 없습니다')
 
     def add_bookmark(self):
         """10 북마크: 지금 씬·커서 위치 (이름은 선택)."""
