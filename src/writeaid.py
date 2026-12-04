@@ -112,6 +112,69 @@ def runtime(w, cfg=None):
     return rows, total
 
 
+# ------------------------------------------------------------ 분량 비교 (10)
+def volume_compare(w):
+    """회차별 분량: 씬 수·블록 수·글자(공백 포함/제외)·대사/지문 글자·대사 비율·평균 대비(%).
+    평균은 글자가 있는 회차만으로 낸다. 좋고 나쁨 판정·권장 분량은 없다."""
+    rows = []
+    for e in w.episodes():
+        r = {'episode': e['id'], 'title': e['title'], 'scenes': 0, 'blocks': 0, 'chars': 0, 'chars_ns': 0, 'dialogue_ns': 0, 'action_ns': 0}
+        for sc in w.scenes(e['id']):
+            r['scenes'] += 1
+            for _bid, kind, _cid, _label, body, _style in w.blocks(sc['id']):
+                r['blocks'] += 1; r['chars'] += len(body); n = _nospace(body); r['chars_ns'] += n
+                if kind == 'dialogue': r['dialogue_ns'] += n
+                else: r['action_ns'] += n
+        r['dialogue_pct'] = round(r['dialogue_ns'] * 100 / r['chars_ns'], 1) if r['chars_ns'] else 0.0
+        rows.append(r)
+    filled = [r['chars_ns'] for r in rows if r['chars_ns']]
+    avg = round(sum(filled) / len(filled), 1) if filled else 0.0
+    for r in rows: r['vs_avg'] = round(r['chars_ns'] * 100 / avg) if avg and r['chars_ns'] else None
+    return rows, avg
+
+
+# ------------------------------------------------------------ 복선 집계 (07, 10)
+def _scene_index(w):
+    """scene id -> (원고 순번, 회차 순번, 회차 제목, 씬 제목)"""
+    idx = {}; ei = -1; last = None
+    for n, (e, sc) in enumerate(_order(w)):
+        if e['id'] != last: ei += 1; last = e['id']
+        idx[sc['id']] = (n, ei, e['title'], sc['heading'])
+    return idx
+
+
+def foreshadow_report(w, include_secret=True):
+    """복선 목록과 집계. 상태(미회수·회수·보류)는 작가가 정한 그대로 쓰고, 아래 '확인' 문구만 규칙으로 붙인다(자동 변경 없음).
+    - 상태 '회수'인데 실제 회수 위치 미지정 / 실제 회수 위치가 있는데 상태 '미회수'
+    - 등록·회수 위치의 씬이 지워짐 / 회수 위치가 등록 위치보다 앞"""
+    from planning import FORESHADOW
+    idx = _scene_index(w); rows = []
+    for m in w.materials('복선', include_secret=include_secret):
+        d = m['data']; st = d.get('status') if d.get('status') in FORESHADOW else '미회수'
+        pl, po = d.get('planted') or None, d.get('payoff') or None
+        notes = []
+        if pl and pl not in idx: notes.append('등록 위치의 씬이 지워짐')
+        if po and po not in idx: notes.append('회수 위치의 씬이 지워짐')
+        if st == '회수' and not po: notes.append('회수 위치 미지정')
+        if st == '미회수' and po: notes.append('회수 위치가 있는데 상태가 미회수')
+        gap = None
+        if pl in idx and po in idx:
+            gap = idx[po][1] - idx[pl][1]
+            if idx[po][0] < idx[pl][0]: notes.append('회수 위치가 등록 위치보다 앞')
+        lab = lambda sid: (f'{idx[sid][2]} · {idx[sid][3]}' if sid in idx else '(지워진 씬)') if sid else ''
+        rows.append({'id': m['id'], 'title': m['title'], 'status': st, 'secret': m['secret'], 'planted': pl if pl in idx else None, 'payoff': po if po in idx else None,
+                     'planted_label': lab(pl), 'payoff_label': lab(po), 'plan': d.get('payoff_plan', ''), 'gap': gap, 'notes': notes,
+                     'order': (idx[pl][0] if pl in idx else 10 ** 9, len(rows))})
+    rows.sort(key=lambda r: r['order'])   # 등록 위치 원고 순, 같으면 자료 순서
+    summary = {s: sum(1 for r in rows if r['status'] == s) for s in FORESHADOW}
+    by_ep = {}
+    for r in rows:
+        if r['planted']:
+            i = idx[r['planted']]; e = by_ep.setdefault(i[1], dict({s: 0 for s in FORESHADOW}, title=i[2])); e[r['status']] += 1
+    summary['unplaced'] = sum(1 for r in rows if not r['planted']); summary['notes'] = sum(1 for r in rows if r['notes'])
+    return rows, summary, [by_ep[k] for k in sorted(by_ep)]
+
+
 # ------------------------------------------------------------ 북마크
 def _schema(w): w.db.execute(SCHEMA)
 

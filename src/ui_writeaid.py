@@ -1,4 +1,4 @@
-"""10 집필 보조 창: 인물별 대사·대사 모아보기, 장소 사용 현황, 미등록 인물/장소, 예상 러닝타임, 북마크.
+"""10 집필 보조 창: 인물별 대사·대사 모아보기, 장소 사용 현황, 미등록 인물/장소, 예상 러닝타임, 분량 비교, 복선 집계, 북마크.
 원고·씬 정보·설정 자료에 작가가 적은 것만 센다. 분석·추천 없음."""
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QTabWidget, QWidget, QTableWidget, QTableWidgetItem, QHeaderView, QLabel, QLineEdit,
@@ -28,7 +28,7 @@ class WriteAidDialog(QDialog):
         self.setWindowTitle('집필 보조'); self.resize(980, 640); v = QVBoxLayout(self)
         n = QLabel('원고의 화자·글자와 작가가 입력한 씬 정보·설정 자료만 셉니다. 문체·감정 분석이나 추천은 하지 않습니다.'); n.setObjectName('Muted'); n.setWordWrap(True); v.addWidget(n)
         self.tabs = QTabWidget(); v.addWidget(self.tabs, 1)
-        self._lines_tab(); self._places_tab(); self._unreg_tab(); self._runtime_tab(); self._bookmark_tab()
+        self._lines_tab(); self._places_tab(); self._unreg_tab(); self._runtime_tab(); self._volume_tab(); self._foreshadow_tab(); self._bookmark_tab()
         bb = QDialogButtonBox(QDialogButtonBox.Close); bb.button(QDialogButtonBox.Close).setText('닫기'); bb.rejected.connect(self.reject); v.addWidget(bb)
         self.tabs.setCurrentIndex(tab); self.refresh()
 
@@ -73,6 +73,65 @@ class WriteAidDialog(QDialog):
         l.addWidget(self._muted('예상 러닝타임 = 대사 글자 수 ÷ 분당 글자 수 + (지문 블록 × 지문 시간 + 씬 × 씬 시간). 작가가 정한 값으로만 계산하며 실제 상영 시간이 아닙니다.'))
         self.tabs.addTab(w, '예상 러닝타임')
 
+    def _volume_tab(self):
+        from ui_records import Chart, _pal
+        w = QWidget(); l = QVBoxLayout(w); top = QHBoxLayout(); l.addLayout(top)
+        self.vol_basis = QComboBox()
+        for k, t in (('chars_ns', '글자(공백 제외)'), ('chars', '글자(공백 포함)'), ('dialogue_ns', '대사 글자'), ('action_ns', '지문 등 글자'), ('scenes', '씬 수')): self.vol_basis.addItem(t, k)
+        self.vol_basis.currentIndexChanged.connect(self.refresh_volume); top.addWidget(QLabel('비교 기준')); top.addWidget(self.vol_basis); top.addStretch()
+        self.vol_avg = QLabel(); top.addWidget(self.vol_avg)
+        self.vol_chart = Chart('hbar', _pal(self.app), 180); self.vol_chart.empty_text = '회차가 없습니다.'; self.vol_chart.clicked.connect(self.open_episode); l.addWidget(self.vol_chart, 1)
+        self.vol = _table(['회차', '씬', '블록', '글자(공백 포함)', '글자(공백 제외)', '대사 글자', '지문 등 글자', '대사 비율 %', '평균 대비 %']); l.addWidget(self.vol, 1)
+        self.vol.itemDoubleClicked.connect(lambda it: self.open_episode(self._vol[it.row()]['episode']))
+        l.addWidget(self._muted('회차별 분량을 나란히 보여 줄 뿐 많고 적음을 판정하거나 권장 분량을 제시하지 않습니다. 평균은 글자가 있는 회차만으로 냅니다. 막대나 행을 누르면 그 회차 첫 씬을 엽니다.'))
+        self.tabs.addTab(w, '분량 비교')
+
+    def _foreshadow_tab(self):
+        w = QWidget(); l = QVBoxLayout(w); top = QHBoxLayout(); l.addLayout(top)
+        self.fs_filter = QComboBox()
+        for k, t in (('', '전체'), ('미회수', '미회수'), ('회수', '회수'), ('보류', '보류'), ('notes', '확인할 것 있음')): self.fs_filter.addItem(t, k)
+        self.fs_filter.currentIndexChanged.connect(self.refresh_foreshadow); top.addWidget(QLabel('보기')); top.addWidget(self.fs_filter)
+        self.fs_secret = QPushButton('비밀 자료 포함'); self.fs_secret.setCheckable(True); self.fs_secret.setChecked(True); self.fs_secret.toggled.connect(self.refresh_foreshadow); top.addWidget(self.fs_secret)
+        top.addStretch(); self.fs_sum = QLabel(); self.fs_sum.setObjectName('Heading'); top.addWidget(self.fs_sum)
+        sp = QSplitter(Qt.Vertical); l.addWidget(sp, 1)
+        self.fs = _table(['복선', '상태', '등록 위치', '예정 회수', '실제 회수 위치', '회차 간격', '확인']); sp.addWidget(self.fs)
+        self.fs.itemDoubleClicked.connect(lambda it: self.open_foreshadow(it.column()))
+        self.fs_ep = _table(['등록 회차', '미회수', '회수', '보류']); sp.addWidget(self.fs_ep); sp.setSizes([420, 160])
+        r = QHBoxLayout(); l.addLayout(r)
+        for t, col in (('등록 위치 열기', 2), ('회수 위치 열기', 4)):
+            b = QPushButton(t); b.clicked.connect(lambda _=False, c=col: self.open_foreshadow(c)); r.addWidget(b)
+        r.addStretch()
+        l.addWidget(self._muted("작품 기획 → 설정 자료 '복선'에 작가가 적은 상태·위치만 셉니다. 상태를 자동으로 바꾸지 않으며, '확인'은 위치와 상태가 서로 맞지 않을 때만 표시합니다. 행을 두 번 누르면 등록 위치(회수 칸에서는 회수 위치)를 엽니다."))
+        self.tabs.addTab(w, '복선 집계')
+
+    def refresh_volume(self, *_):
+        self._vol, avg = writeaid.volume_compare(self.w); k = self.vol_basis.currentData()
+        _fill(self.vol, [(r['title'], r['scenes'], r['blocks'], r['chars'], r['chars_ns'], r['dialogue_ns'], r['action_ns'], r['dialogue_pct'],
+                          '-' if r['vs_avg'] is None else r['vs_avg']) for r in self._vol])
+        self.vol_chart.set_items([(r['episode'], r['title'], r[k], f"{r['title']} · {self.vol_basis.currentText()} {r[k]:,}", set()) for r in self._vol])
+        self.vol_avg.setText(f'회차 평균(공백 제외) {avg:,}자' if avg else '아직 글자가 없습니다')
+
+    def open_episode(self, eid):
+        for e in self.w.episodes():
+            if e['id'] == eid:
+                sc = self.w.scenes(eid)
+                if sc: self.goto(sc[0]['id'])
+                return
+
+    def refresh_foreshadow(self, *_):
+        rows, sm, by_ep = writeaid.foreshadow_report(self.w, include_secret=self.fs_secret.isChecked()); f = self.fs_filter.currentData()
+        self._fs = [r for r in rows if not f or (f == 'notes' and r['notes']) or r['status'] == f]
+        _fill(self.fs, [(r['title'] + (' (비밀)' if r['secret'] else ''), r['status'], r['planted_label'] or '(미지정)', r['plan'], r['payoff_label'] or '-',
+                         '-' if r['gap'] is None else f"{r['gap']}회 뒤" if r['gap'] > 0 else '같은 회차' if r['gap'] == 0 else f"{-r['gap']}회 앞", ' · '.join(r['notes'])) for r in self._fs])
+        _fill(self.fs_ep, [(e['title'], e['미회수'], e['회수'], e['보류']) for e in by_ep])
+        self.fs_sum.setText(f"미회수 {sm['미회수']} · 회수 {sm['회수']} · 보류 {sm['보류']} · 위치 미지정 {sm['unplaced']} · 확인 {sm['notes']}")
+
+    def open_foreshadow(self, col):
+        i = self.fs.currentRow()
+        if not (0 <= i < len(self._fs)): return
+        r = self._fs[i]; sid = r['payoff'] if col == 4 else r['planted']
+        if sid: self.goto(sid)
+
     def _bookmark_tab(self):
         w = QWidget(); l = QVBoxLayout(w)
         self.bm = QListWidget(); self.bm.itemDoubleClicked.connect(self.open_bookmark); l.addWidget(self.bm, 1)
@@ -96,7 +155,7 @@ class WriteAidDialog(QDialog):
         ppl, pl = writeaid.unregistered(self.w)
         _fill(self.un_people, [(r['name'], r['lines'], ' · '.join(r['first']) if r['first'] else '') for r in ppl])
         _fill(self.un_places, [(r['place'], len(r['scenes'])) for r in pl])
-        self.refresh_runtime(); self.refresh_bookmarks(); self.show_lines()
+        self.refresh_runtime(); self.refresh_volume(); self.refresh_foreshadow(); self.refresh_bookmarks(); self.show_lines()
 
     def show_lines(self, *_):
         self.lines.clear(); i = self.stats.currentRow()
