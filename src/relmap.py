@@ -376,3 +376,41 @@ class RelMapMixin:
     def trash_edge(self, id, *, confirmed=False, deleted=True):
         if not confirmed: raise ValueError('confirmation required')
         if self.db.execute('UPDATE rel_edge SET deleted=? WHERE id=?', (int(deleted), id)).rowcount != 1: raise ValueError('missing edge')
+
+
+# ------------------------------------------------------------ 정렬·간격·스냅 (3-7)
+GRIDS = (10, 20, 40)
+ALIGNS = (('left', '왼쪽 맞춤'), ('hcenter', '가로 가운데 맞춤'), ('right', '오른쪽 맞춤'), ('top', '위쪽 맞춤'), ('vcenter', '세로 가운데 맞춤'), ('bottom', '아래쪽 맞춤'))
+
+
+def snap(v, grid):
+    """격자에 맞춘 값. grid가 0이면 그대로."""
+    return float(round(v / grid) * grid) if grid else float(v)
+
+
+def align(nodes, mode):
+    """선택 노드 정렬. nodes: [{'cid','x','y','locked'}] (노드 기준점 좌표). 잠긴 노드는 움직이지 않고 기준으로만 쓴다.
+    반환 {cid: (x, y)} — 움직일 노드만."""
+    if mode not in dict(ALIGNS) or len(nodes) < 2: return {}
+    xs = [n['x'] for n in nodes]; ys = [n['y'] for n in nodes]
+    tx = {'left': min(xs), 'right': max(xs), 'hcenter': (min(xs) + max(xs)) / 2}.get(mode)
+    ty = {'top': min(ys), 'bottom': max(ys), 'vcenter': (min(ys) + max(ys)) / 2}.get(mode)
+    out = {}
+    for n in nodes:
+        if n.get('locked'): continue
+        p = (tx if tx is not None else n['x'], ty if ty is not None else n['y'])
+        if p != (n['x'], n['y']): out[n['cid']] = (float(p[0]), float(p[1]))
+    return out
+
+
+def distribute(nodes, axis):
+    """선택 노드 간격을 고르게: 양 끝 노드는 그대로, 사이 노드만 같은 간격으로. 잠긴 노드는 그대로(간격 계산에는 포함)."""
+    if axis not in ('h', 'v') or len(nodes) < 3: return {}
+    k = 'x' if axis == 'h' else 'y'
+    ns = sorted(nodes, key=lambda n: (n[k], n['cid'])); a, b = ns[0][k], ns[-1][k]; step = (b - a) / (len(ns) - 1)
+    out = {}
+    for i, n in enumerate(ns[1:-1], 1):
+        if n.get('locked'): continue
+        v = a + step * i
+        if abs(v - n[k]) > 1e-9: out[n['cid']] = (float(v), float(n['y'])) if axis == 'h' else (float(n['x']), float(v))
+    return out

@@ -106,6 +106,8 @@ class NodeItem(QGraphicsObject):
 
     def mouseReleaseEvent(self, e):
         super().mouseReleaseEvent(e)
+        g = getattr(self, 'snap_grid', 0)
+        if g and not self.d.get('locked'): self.setPos(relmap.snap(self.pos().x(), g), relmap.snap(self.pos().y(), g))   # 3-7 스냅(격자 맞춤)
         self.moved.emit(self.cid, self.pos().x(), self.pos().y())   # 이동 종료 시 한 번 저장
 
 
@@ -462,6 +464,14 @@ class RelationsPage(QWidget):
         self.undo_layout_btn = QPushButton('되돌리기'); self.undo_layout_btn.setToolTip('마지막으로 확정한 자동 배치 이전 위치로'); self.undo_layout_btn.clicked.connect(self.undo_layout); bar4.addWidget(self.undo_layout_btn)
         bar4.addSpacing(12)
         b = QPushButton('노드 잠금'); b.setToolTip('잠긴 노드는 끌거나 자동 배치해도 움직이지 않습니다'); b.clicked.connect(self.toggle_lock); bar4.addWidget(b)
+        ab = QToolButton(); ab.setText('정렬·간격'); ab.setPopupMode(QToolButton.InstantPopup); am = QMenu(ab); ab.setMenu(am); bar4.addWidget(ab); self.align_btn = ab
+        for k, n in relmap.ALIGNS: am.addAction('선택 노드 ' + n, lambda k=k: self.align_nodes(k))
+        am.addSeparator(); am.addAction('선택 노드 가로 간격 고르게', lambda: self.distribute_nodes('h')); am.addAction('선택 노드 세로 간격 고르게', lambda: self.distribute_nodes('v'))
+        am.addSeparator()
+        self.snap_act = am.addAction('격자에 맞추기 (스냅)'); self.snap_act.setCheckable(True); self.snap_act.setChecked(st.get('relmap_snap')); self.snap_act.toggled.connect(self.set_snap)
+        gm2 = am.addMenu('격자 간격'); self.grid_actions = {}
+        for g in relmap.GRIDS:
+            a = gm2.addAction(f'{g}px'); a.setCheckable(True); a.setChecked(st.get('relmap_grid') == g); a.triggered.connect(lambda _=False, g=g: self.set_grid(g)); self.grid_actions[g] = a
         b = QPushButton('관계 이력…'); b.clicked.connect(self.edge_history); bar4.addWidget(b)
         bar4.addStretch()
         self._preview = None; self._last_layout = None; self._layout_buttons()
@@ -506,7 +516,7 @@ class RelationsPage(QWidget):
             if n['cid'] in imgs:
                 from ui_charimages import source_pixmap
                 item.photo = source_pixmap(imgs[n['cid']][1], imgs[n['cid']][0])
-            item.setPos(n['x'], n['y']); item.moved.connect(self.node_moved); self.scene.addItem(item); self.nodes[n['cid']] = item
+            item.setPos(n['x'], n['y']); item.moved.connect(self.node_moved); item.snap_grid = self._snap_grid(); self.scene.addItem(item); self.nodes[n['cid']] = item
         for e in w.edges(self.map_id):
             if e['a'] in self.nodes and e['b'] in self.nodes:
                 it = EdgeItem(e, self.nodes[e['a']], self.nodes[e['b']], self.view.pal); self.scene.addItem(it); self.edge_items[e['id']] = it
@@ -673,6 +683,45 @@ class RelationsPage(QWidget):
     def undo_layout(self):
         if not self._last_layout: return
         self.app.work.move_nodes(self.map_id, self._last_layout); self._last_layout = None; self.app.changed(); self.load_map()
+
+    def _snap_grid(self):
+        st = self.app.settings; return st.get('relmap_grid') if st.get('relmap_snap') else 0
+
+    def set_snap(self, on):
+        self.app.settings.set('relmap_snap', bool(on)); self.app.settings.save()
+        for it in self.nodes.values(): it.snap_grid = self._snap_grid()
+
+    def set_grid(self, g):
+        self.app.settings.set('relmap_grid', g); self.app.settings.save()
+        for k, a in self.grid_actions.items(): a.setChecked(k == g)
+        for it in self.nodes.values(): it.snap_grid = self._snap_grid()
+
+    def _move_selected(self, pos, what, ns=()):
+        """정렬·간격 결과 저장. 스냅이 켜져 있으면 고른 노드 모두 격자에 맞춘다. 되돌리기는 자동 배치와 같은 '되돌리기' 단추로 한 번."""
+        g = self._snap_grid()
+        if g:
+            pos = dict(pos)
+            for n in ns:
+                if not n.get('locked'): pos.setdefault(n['cid'], (n['x'], n['y']))
+            pos = {c: (relmap.snap(x, g), relmap.snap(y, g)) for c, (x, y) in pos.items()}
+            pos = {c: p for c, p in pos.items() if p != (self.nodes[c].pos().x(), self.nodes[c].pos().y())}
+        if not pos: self.app.toast('움직일 노드가 없습니다 (잠긴 노드는 그대로)'); return False
+        self._last_layout = self.app.work.move_nodes(self.map_id, pos); self.app.changed()
+        for c, (x, y) in pos.items(): self.nodes[c].setPos(x, y)
+        self._update_groups(); self._layout_buttons(); self.app.toast(f'노드 {len(pos)}개 {what}'); return True
+
+    def _sel_nodes(self, n):
+        ns = self.selected(NodeItem)
+        if len(ns) < n: self.app.toast(f'노드를 {n}개 이상 고르세요'); return None
+        return [{'cid': it.cid, 'x': it.pos().x(), 'y': it.pos().y(), 'locked': it.d.get('locked')} for it in ns]
+
+    def align_nodes(self, mode):
+        ns = self._sel_nodes(2)
+        return self._move_selected(relmap.align(ns, mode), '정렬', ns) if ns else False
+
+    def distribute_nodes(self, axis):
+        ns = self._sel_nodes(3)
+        return self._move_selected(relmap.distribute(ns, axis), '간격 고르게', ns) if ns else False
 
     def toggle_lock(self):
         ns = self.selected(NodeItem)
