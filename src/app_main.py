@@ -93,9 +93,11 @@ class MainWindow(QMainWindow):
             b.setIconSize(QSize(22, 22)); b.setText('  ' + name); b.setToolTip(name); b.setSizePolicy(b.sizePolicy().horizontalPolicy().Expanding, b.sizePolicy().verticalPolicy())
             b.clicked.connect(lambda _=False, k=key: self.go(k)); mv.addWidget(b); self.menu_buttons[key] = b
         mv.addStretch()
-        self.help_btn = QToolButton(); self.help_btn.setObjectName('Menu'); self.help_btn.setText('  ?  도움말'); self.help_btn.setToolTip('도움말 (오프라인)')
-        self.help_btn.clicked.connect(lambda: self.show_help()); mv.addWidget(self.help_btn)
-        self.work_label = label('작품 없음', 'Muted'); mv.addWidget(self.work_label)
+        # 도움말 단추는 작품 이름 줄 오른쪽에 둔다(메뉴 높이를 늘리지 않아 작은 화면에서도 창 최소 높이 그대로).
+        brow = QHBoxLayout(); brow.setContentsMargins(0, 0, 0, 0); brow.setSpacing(4); mv.addLayout(brow)
+        self.work_label = label('작품 없음', 'Muted'); brow.addWidget(self.work_label, 1)
+        self.help_btn = QToolButton(); self.help_btn.setObjectName('Menu'); self.help_btn.setText('?'); self.help_btn.setToolTip('도움말 (오프라인) · F1')
+        self.help_btn.clicked.connect(lambda: self.show_help()); brow.addWidget(self.help_btn)
         h.addWidget(self.menu_panel)
         # splitter: detail sidebar | centre | reference panel
         self.split = QSplitter(Qt.Horizontal); h.addWidget(self.split, 1)
@@ -201,7 +203,7 @@ class MainWindow(QMainWindow):
         for key, name, _ in MENUS:
             b = self.menu_buttons[key]; b.setText('' if c else '  ' + name)
             b.setToolButtonStyle(Qt.ToolButtonIconOnly if c else Qt.ToolButtonTextBesideIcon)
-        self.collapse_btn.setText('≡' if c else '≡  메뉴 접기'); self.help_btn.setText('?' if c else '  ?  도움말'); self.work_label.setVisible(not c)
+        self.collapse_btn.setText('≡' if c else '≡  메뉴 접기'); self.work_label.setVisible(not c)
         self.settings.set('menu_collapsed', c); self.settings.save()
 
     def toggle_panel(self, which):
