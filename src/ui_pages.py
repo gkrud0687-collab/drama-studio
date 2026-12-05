@@ -406,7 +406,41 @@ class HomePage(QWidget):
         for k, n in (HOME_FIELDS[:3] if shelf else HOME_FIELDS):
             a = m.addAction(n); a.setCheckable(True); a.setChecked(k in cur)
             a.toggled.connect(lambda on, k=k: self.set_field(key, k, on))
+        m.addSeparator(); m.addAction('표시 순서 바꾸기…', self.order_fields)
         m.exec(self.fields_btn.mapToGlobal(self.fields_btn.rect().bottomLeft()))
+
+    def ordered_fields(self, fields):
+        """2-3·12-5 목록 열 순서: 작가가 정한 순서(home_field_order)를 먼저, 정하지 않은 항목은 기본 순서로 뒤에."""
+        order = [x for x in self.app.settings.get('home_field_order') if x in fields]
+        return order + [x for x in fields if x not in order]
+
+    def order_fields(self):
+        """표시 항목의 순서를 끌어서 또는 위/아래 단추로 바꾼다 (기기별 저장, 작품은 바뀌지 않음)."""
+        from PySide6.QtWidgets import QDialog, QDialogButtonBox, QListWidgetItem
+        shelf = self.view_mode.currentData() == 'shelf'; key = 'shelf_fields' if shelf else 'home_fields'
+        names = dict(HOME_FIELDS); cur = self.ordered_fields(self.app.settings.get(key))
+        d = QDialog(self); d.setWindowTitle('표시 항목 순서'); v = QVBoxLayout(d)
+        v.addWidget(label('끌어서 놓거나 위/아래 단추로 순서를 바꿉니다. 체크한 표시 항목만 나옵니다.', 'Muted'))
+        lst = QListWidget(); lst.setDragDropMode(QAbstractItemView.InternalMove); lst.setDefaultDropAction(Qt.MoveAction); v.addWidget(lst)
+        for k in cur:
+            it = QListWidgetItem(names[k]); it.setData(Qt.UserRole, k); lst.addItem(it)
+        if cur: lst.setCurrentRow(0)
+        def move(step):
+            r = lst.currentRow(); t = r + step
+            if r < 0 or not 0 <= t < lst.count(): return
+            it = lst.takeItem(r); lst.insertItem(t, it); lst.setCurrentRow(t)
+        row = QHBoxLayout(); v.addLayout(row)
+        for text, fn in (('위로', lambda: move(-1)), ('아래로', lambda: move(1)), ('기본 순서로', lambda: self._reset_field_order(d))):
+            b = QPushButton(text); b.clicked.connect(fn); row.addWidget(b)
+        row.addStretch(); self._order_dialog = (d, lst, move)
+        bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel); bb.accepted.connect(d.accept); bb.rejected.connect(d.reject); v.addWidget(bb)
+        if d.exec() != QDialog.Accepted: return
+        picked = [lst.item(i).data(Qt.UserRole) for i in range(lst.count())]
+        keep = [x for x in self.app.settings.get('home_field_order') if x not in picked]       # 이 화면에 없는 항목의 순서 기록은 유지
+        self.app.settings.set('home_field_order', picked + keep); self.app.settings.save(); self._view_changed()
+
+    def _reset_field_order(self, dlg):
+        self.app.settings.set('home_field_order', []); self.app.settings.save(); dlg.accept(); self._view_changed()
 
     def set_field(self, key, k, on):
         cur = [x for x in self.app.settings.get(key) if x != k] + ([k] if on else [])
@@ -472,7 +506,7 @@ class HomePage(QWidget):
         cur = self.selected()
         self.works.blockSignals(True); self.works.clear(); self._rows = {}
         trash = self.show_trash.isChecked(); view = self.view_mode.currentData(); gallery = view != 'list'
-        fields = self.app.settings.get('shelf_fields' if view == 'shelf' else 'home_fields'); cs = self._cover_size()
+        fields = self.ordered_fields(self.app.settings.get('shelf_fields' if view == 'shelf' else 'home_fields')); cs = self._cover_size()
         rows, errors = self._index
         st = self.sb.state(); res = ws.apply(rows, order=self.app.settings.get('work_order'), **st)
         fsel = self._fill_folders([r['id'] for r in rows]) if not trash else None

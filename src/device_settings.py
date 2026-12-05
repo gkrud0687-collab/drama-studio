@@ -23,7 +23,7 @@ DEFAULTS = {
     'char_display': 'card', 'char_group': 'role', 'char_group_collapsed': [], 'role_colors': {}, 'char_table_cols': [],
     'open_target': 'last', 'work_pos': {}, 'work_open_target': {}, 'window_geom': [],
     'board_hide_empty': True, 'board_show_progress': True, 'board_sort': 'worked', 'board_hidden_states': [],
-    'home_size': 'medium', 'home_fields': ['type', 'genre', 'status', 'modified'], 'shelf_fields': [], 'home_recent_count': 6, 'deadline_alert_days': 7, 'home_recent_hidden': {}, 'recent_opened': {},
+    'home_size': 'medium', 'home_fields': ['type', 'genre', 'status', 'modified'], 'shelf_fields': [], 'home_field_order': [], 'home_recent_count': 6, 'deadline_alert_days': 7, 'home_recent_hidden': {}, 'recent_opened': {},
     'editor_view': 'script', 'editor_scope': 'episode', 'editor_kind_tint': True, 'editor_line_highlight': False, 'editor_line_numbers': False,
     'editor_line_spacing': 100, 'editor_toolbar': True, 'editor_revmarks': True,
     'char_search_scope': 'name', 'char_search_exact': False, 'char_sort': 'default', 'char_sort_desc': False,
@@ -102,6 +102,7 @@ class DeviceSettings:
                             if v not in fontprefs.LETTER_SPACING: continue
                         if k == 'home_hidden': v = [x for x in v if isinstance(x, str) and len(x) < 20]
                         if k in ('home_fields', 'shelf_fields'): v = [x for x in _HOME_FIELDS if x in v]
+                        if k == 'home_field_order': v = [x for i, x in enumerate(v) if x in _HOME_FIELDS and x not in v[:i]]
                         if k in ('home_recent_hidden', 'recent_opened'): v = {a: b for a, b in v.items() if _is_id(a) and isinstance(b, str) and len(b) < 40}
                         if k == 'board_hidden_states':
                             from works import STATES
