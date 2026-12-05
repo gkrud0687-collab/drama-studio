@@ -100,6 +100,7 @@ class CharExportDialog(_Base):
                 it.setFlags(it.flags() | Qt.ItemIsUserCheckable); it.setCheckState(0, Qt.Checked if key in default else Qt.Unchecked); it.setData(0, Qt.UserRole, key); gi.addChild(it)
         self.tree.blockSignals(False); self.tree.itemChanged.connect(lambda *_: self.preview()); self.lv.addWidget(self.tree, 1)
         self.skip = QCheckBox('빈 항목 빼기'); self.skip.setChecked(True); self.skip.toggled.connect(self.preview); self.lv.addWidget(self.skip)
+        self.custom = QCheckBox('인물의 "내 항목"도 넣기'); self.custom.toggled.connect(self.preview); self.lv.addWidget(self.custom)
         self.images = QCheckBox('대표 이미지 넣기 (PDF·DOCX만, 기본 제외)'); self.images.toggled.connect(self.preview); self.lv.addWidget(self.images)
 
     def _fmt_changed(self, *_):
@@ -123,7 +124,7 @@ class CharExportDialog(_Base):
     def payload(self):
         ids = self.scope.currentData() or []; keys = self.keys(); fmt = self.fmt.currentData()
         imgs = self.images.isChecked() and fmt in ('pdf', 'docx')
-        return dx.char_sections(self.work, ids, keys, skip_empty=self.skip.isChecked(), images=imgs), dx.char_table(self.work, ids, keys)
+        return dx.char_sections(self.work, ids, keys, skip_empty=self.skip.isChecked(), images=imgs, custom=self.custom.isChecked()), dx.char_table(self.work, ids, keys, custom=self.custom.isChecked())
 
 
 class PlanExportDialog(_Base):
