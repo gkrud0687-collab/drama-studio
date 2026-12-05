@@ -161,6 +161,12 @@ class HomePage(QWidget):
         # 2-9 작품 현황 (전체 통계·집필 중·즐겨찾기·고정·진행률·목표일·최근 백업·저장 공간)
         w, l = panel(); self.home_cards['overview'] = w
         l.addWidget(label('작품 현황', 'Heading'))
+        ar = QHBoxLayout(); l.addLayout(ar)
+        self.alert_label = label('', 'Muted'); self.alert_label.setWordWrap(True); ar.addWidget(self.alert_label, 1)
+        self.alert_days = QComboBox(); self.alert_days.setToolTip('목표일이 가까운 작품을 홈에서 알려 줍니다. 안내만 하며 작품 상태는 바뀌지 않습니다.')
+        import dashboard as _d
+        for n in _d.ALERT_DAYS: self.alert_days.addItem('임박 알림 끔' if n == 0 else f'목표일 {n}일 전부터 알림', n)
+        self.alert_days.setCurrentIndex(max(0, self.alert_days.findData(app.settings.get('deadline_alert_days')))); self.alert_days.currentIndexChanged.connect(self._alert_days); ar.addWidget(self.alert_days)
         self.overview = QListWidget(); self.overview.setWordWrap(True); self.overview.setMinimumHeight(150); self.overview.setMaximumHeight(220)
         self.overview.itemDoubleClicked.connect(lambda it: it.data(Qt.UserRole) and self.openWork.emit(it.data(Qt.UserRole))); l.addWidget(self.overview)
         # 12-4 A안 + C안 메모·할 일: 오늘의 집필량·목표, 오늘의 메모, 할 일, 이어서 집필
@@ -252,6 +258,8 @@ class HomePage(QWidget):
         try: used = human_size(sum(p.stat().st_size for p in st.root.iterdir() if p.is_file() and not p.is_symlink()))
         except OSError: used = '확인 불가'
         last = st.last_backup_time()
+        al = dashboard.deadline_alerts(self._index[0], days=self.app.settings.get('deadline_alert_days'))
+        self.alert_label.setText(('⚠ ' + dashboard.alert_text(al)) if al else ''); self.alert_label.setVisible(bool(al))
         self.overview.clear()
         for key, name, text, wid in dashboard.summary(self._index[0], last_backup_text=local_time(last) if last else '', free_text=free, used_text=used):
             it = QListWidgetItem(f'{name}: {text}'); it.setData(Qt.UserRole, wid); it.setData(Qt.UserRole + 1, key)
@@ -288,6 +296,9 @@ class HomePage(QWidget):
         elif pos.get('scene'): where = (where + ' · ' if where else '') + '마지막 씬 기억됨'
         self.last_text.setText('\n'.join([r['title'], f"{r['type']} · {r.get('genre') or '장르 미정'} · {r['status']}",
                                           f"작업 위치: {where or '처음부터'}", f"수정: {(r.get('modified') or '')[:16].replace('T', ' ')} (UTC)"]))
+
+    def _alert_days(self, *_):
+        self.app.settings.set('deadline_alert_days', self.alert_days.currentData()); self.app.settings.save(); self.refresh_overview()
 
     def _recent_count(self, *_):
         self.app.settings.set('home_recent_count', self.recent_n.currentData()); self.app.settings.save(); self.refresh_recent()
