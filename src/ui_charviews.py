@@ -1,6 +1,7 @@
 """12-8 인물 상세 보기: 잡지형 전체 열람 · 스크랩북 요약 보드 · 수정 이력 탭.
 
 모든 보기는 같은 인물 ID의 원본 프로필을 읽기만 한다(고치기는 탭 분류형 편집에서). 이미지는 작품 안 사본만 쓴다."""
+from ui_flow import FlowLayout
 from html import escape
 from PySide6.QtCore import Qt, QUrl, QByteArray, QBuffer, QIODevice
 from PySide6.QtGui import QTextDocument
@@ -102,7 +103,7 @@ class FieldChooser(QDialog):
 
 class _ViewTab(QWidget):
     def __init__(self, page):
-        super().__init__(); self.page = page; v = QVBoxLayout(self); self.bar = QHBoxLayout(); v.addLayout(self.bar)
+        super().__init__(); self.page = page; v = QVBoxLayout(self); self.bar = FlowLayout(); v.addLayout(self.bar)   # 12-16: 좁으면 다음 줄로
         self.view = QTextBrowser(); self.view.setOpenLinks(False); v.addWidget(self.view, 1)
 
     def colors(self):

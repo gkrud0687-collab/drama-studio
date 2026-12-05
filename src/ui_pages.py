@@ -760,7 +760,7 @@ class EditorPage(QWidget):
         self.view_mode.setCurrentIndex(max(0, self.view_mode.findData(app.settings.get('editor_view'))))
         self.scope_mode.setCurrentIndex(max(0, self.scope_mode.findData(app.settings.get('editor_scope'))))
         self.view_mode.currentIndexChanged.connect(self.change_view); self.scope_mode.currentIndexChanged.connect(self.change_view)
-        vrow = QHBoxLayout(); vrow.setContentsMargins(0, 0, 0, 0); self._view_row = vrow
+        vrow = FlowLayout(); vrow.setContentsMargins(0, 0, 0, 0); self._view_row = vrow     # 12-16: 좁으면 다음 줄로
         vrow.addWidget(label('보기', 'Muted')); vrow.addWidget(self.view_mode); vrow.addWidget(self.scope_mode)
         pv = QPushButton('출력 미리보기'); pv.clicked.connect(self.output_preview); vrow.addWidget(pv)
         from PySide6.QtWidgets import QMenu, QToolButton
@@ -798,6 +798,7 @@ class EditorPage(QWidget):
             b.clicked.connect(fn); bar.addWidget(b); self.tool_buttons.append(b)
         bar.addStretch()
         self.enter_hint = label('Enter: 다음 블록 · Shift+Enter: 줄바꿈 · 화자 줄에서 이름 입력 후 Enter', 'Muted', False); bar.addWidget(self.enter_hint, 1)
+        self.enter_hint.setWordWrap(True); self.enter_hint.setMinimumWidth(120)        # 12-16: 좁은 창에서는 줄바꿈
         from PySide6.QtWidgets import QSizePolicy
         self.enter_hint.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred); self.enter_hint.setMinimumWidth(0)   # 좁은 창에서 집필 화면 단추가 잘리지 않게 (안내 글은 툴팁에도)
         ph = asset_path('character_placeholder_neutral') or next(iter(sorted((ASSETS / 'character_placeholder').glob('*.png'))), None)

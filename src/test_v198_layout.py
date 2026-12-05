@@ -56,6 +56,8 @@ class Window(unittest.TestCase):
         mw = app_main.MainWindow(r, st); mw.show(); mw.open_work(wid); app.processEvents()
         shot = os.environ.get('DRAMA_SHOT_DIR')
         try:
+            for key, pg in mw.pages.items():        # Windows 글꼴은 더 넓어서 여유를 둔다(1280×720에서 두 패널 접은 가운데 폭 약 1000)
+                mw.go(key); app.processEvents(); self.assertLessEqual(pg.minimumSizeHint().width(), 860, f'{key} 최소 폭')
             for W, H in SIZES:
                 mw.resize(W, H); app.processEvents()
                 for key in mw.pages:
