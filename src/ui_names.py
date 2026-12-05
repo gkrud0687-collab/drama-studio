@@ -58,6 +58,7 @@ class NamesPage(QWidget):
         self.search = QLineEdit(); self.search.setPlaceholderText('이름·초성·별칭·뜻·한자·작품·역할·태그·메모 검색 (띄어 쓰면 모두 포함)'); self.search.textChanged.connect(self.fill); top.addWidget(self.search, 2)
         self.exact = QCheckBox('정확히'); self.exact.setToolTip('항목 전체가 검색어와 같은 것만 (공백·대소문자 무시)'); self.exact.toggled.connect(self.fill); top.addWidget(self.exact)
         self.state = QComboBox(); self.state.addItem('전체 상태', ''); [self.state.addItem(x, x) for x in STATES]; self.state.addItem('중복 이름만', 'dup'); self.state.currentIndexChanged.connect(self.fill); top.addWidget(self.state)
+        self.period = QComboBox(); [self.period.addItem(n, d) for n, d in (('전체 기간', 0), ('최근 7일 수정', 7), ('최근 30일 수정', 30), ('최근 1년 수정', 365))]; self.period.currentIndexChanged.connect(self.fill); top.addWidget(self.period)
         self.show_trash = QCheckBox('휴지통 보기'); self.show_trash.toggled.connect(self.fill); top.addWidget(self.show_trash)
         frow = FlowLayout(); lay.addLayout(frow)       # 12-16: 좁으면 다음 줄로
         self.filters = {}
@@ -198,7 +199,7 @@ class NamesPage(QWidget):
         sel = self.index.currentItem().text()
         rows = nv.search(rows, self.search.text(), self.exact.isChecked())
         st = self.state.currentData()
-        rows = nv.filter_rows(rows, state=st if st != 'dup' else '', dup=st == 'dup', favorite=self.fav_only.isChecked(),
+        rows = nv.filter_rows(rows, state=st if st != 'dup' else '', dup=st == 'dup', favorite=self.fav_only.isChecked(), days=self.period.currentData() or 0,
                               **{k: c.currentData() or '' for k, c in self.filters.items()})
         if sel != '전체': rows = [r for r in rows if r['index'] == sel]
         rows = nv.sort_rows(rows, self.sort.currentData(), self.desc.isChecked()); self.shown = rows

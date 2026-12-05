@@ -4,7 +4,7 @@ from ui_flow import FlowLayout
 from datetime import datetime
 from pathlib import Path
 from PySide6.QtCore import Qt, Signal, QTimer, QSize
-from PySide6.QtGui import QIcon, QPixmap, QKeySequence, QShortcut
+from PySide6.QtGui import QIcon, QPixmap, QKeySequence, QShortcut, QColor
 from PySide6.QtWidgets import (
     QWidget, QLabel, QVBoxLayout, QHBoxLayout, QGridLayout, QPushButton, QListWidget, QListWidgetItem,
     QTreeWidget, QTreeWidgetItem, QLineEdit, QComboBox, QTabWidget, QFormLayout, QScrollArea, QFrame,
@@ -406,7 +406,7 @@ class HomePage(QWidget):
         for k, n in (HOME_FIELDS[:3] if shelf else HOME_FIELDS):
             a = m.addAction(n); a.setCheckable(True); a.setChecked(k in cur)
             a.toggled.connect(lambda on, k=k: self.set_field(key, k, on))
-        m.addSeparator(); m.addAction('표시 순서 바꾸기…', self.order_fields)
+        m.addSeparator(); m.addAction('표시 순서 바꾸기…', self.order_fields); m.addAction('진행 상태 색…', self.edit_state_colors)
         m.exec(self.fields_btn.mapToGlobal(self.fields_btn.rect().bottomLeft()))
 
     def ordered_fields(self, fields):
@@ -522,6 +522,8 @@ class HomePage(QWidget):
             except Exception: icon = QIcon(render_cover({'title': r['title'], 'author': '', 'cover': 'auto:1'}, None, cs))   # 손상 표지 자동 대체
             it = QListWidgetItem(icon, text)
             it.setData(Qt.UserRole, r['id']); it.setToolTip(f"{r['title']} · {r['type']} · {r['status']}" + (' · 일치: ' + ', '.join(hit) if hit else '')); self.works.addItem(it)
+            sc = (self.app.settings.get('work_state_colors') or {}).get(r['status'])
+            if sc: it.setBackground(QColor(sc).lighter(150) if not gallery else QColor(sc).lighter(160))
             if r['id'] == cur: self.works.setCurrentItem(it)
         if not rows and trash:
             it = QListWidgetItem('휴지통이 비어 있습니다.'); it.setFlags(Qt.NoItemFlags); self.works.addItem(it)
@@ -1054,7 +1056,8 @@ class CharactersPage(QWidget):
         self.scope = QComboBox(); [self.scope.addItem(n, k) for k, n in charsearch.SCOPES]; self.scope.setCurrentIndex(max(0, self.scope.findData(app.settings.get('char_search_scope'))))
         self.exact = QCheckBox('정확히'); self.exact.setChecked(app.settings.get('char_search_exact'))
         self.filter_btn = QPushButton('필터…'); self.filter_btn.clicked.connect(self.edit_filters); self.filters = dict(charsearch.EMPTY_FILTERS)
-        srow.addWidget(self.scope, 1); srow.addWidget(self.exact); srow.addWidget(self.filter_btn)
+        self.saved_btn = QPushButton('저장'); self.saved_btn.setToolTip('저장 필터'); self.saved_btn.clicked.connect(self.saved_filters_dialog)
+        srow.addWidget(self.scope, 1); srow.addWidget(self.exact); srow.addWidget(self.filter_btn); srow.addWidget(self.saved_btn)
         orow = QHBoxLayout(); left.addLayout(orow)
         self.sort = QComboBox(); [self.sort.addItem(n, k) for k, n in charsearch.SORTS]; self.sort.setCurrentIndex(max(0, self.sort.findData(app.settings.get('char_sort'))))
         self.desc = QCheckBox('내림차순'); self.desc.setChecked(app.settings.get('char_sort_desc'))
@@ -1330,6 +1333,10 @@ class CharactersPage(QWidget):
         d = CharFilterDialog(self, self.filters, genders, alive)
         if d.exec() == QDialog.Accepted: self.filters = d.values(); self.refresh()
 
+    def saved_filters_dialog(self):
+        from ui_charfilters import SavedFiltersDialog
+        if self.app.work: SavedFiltersDialog(self).exec()
+
     def set_filters(self, **kw):
         import charsearch
         self.filters = dict(charsearch.EMPTY_FILTERS, **kw); self.refresh()
@@ -1410,6 +1417,12 @@ class CharactersPage(QWidget):
         self.list.blockSignals(True)
         for cid, it in items.items(): it.setSelected(cid in ids)
         self.list.blockSignals(False); self._sel_count()
+
+    def edit_state_colors(self):
+        from ui_statecolors import StateColorDialog
+        d = StateColorDialog(self.app.settings, self)
+        if d.exec() != QDialog.Accepted: return
+        self.app.settings.set('work_state_colors', d.values()); self.app.settings.save(); self.refresh()
 
     def edit_role_colors(self):
         from ui_charlist import RoleColorDialog

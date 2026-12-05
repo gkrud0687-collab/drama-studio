@@ -13,7 +13,7 @@ DEFAULTS = {
     'episode_view': 'cards', 'scene_view': 'story', 'card_size': 'medium', 'sections_detail': True,
     'planning_view': 'mixed', 'material_view': 'cards', 'material_sort': 'manual', 'material_sort_desc': False, 'planning_ref': True, 'planning_last': '',
     'records_view': 'mixed', 'records_unit': 'chars', 'records_stamp': True, 'records_hidden': [], 'records_order': [], 'records_range': 30,
-    'home_hidden': [], 'home_card_order': [], 'char_trash_days': 30, 'char_view_empty': False, 'char_summary_fields': [], 'char_pinned_fields': [], 'relmap_bg_mode': 'theme', 'relmap_minimap': True, 'relmap_toolbar': True, 'relmap_view': {}, 'theme_strong': True, 'editor_auto_format': True, 'editor_block_style': {}, 'sync_enabled': False, 'sync_port': 47820, 'sync_label_kind': 'desktop', 'sync_last': 0, 'relmap_snap': False, 'relmap_grid': 20, 'hide_titles': False, 'names_view': 'dict', 'names_cols': [], 'names_sort': 'name', 'names_sort_desc': False, 'names_colors': {}, 'names_hide_empty': False, 'names_panel': True, 'relmap_node_fields': ['role'], 'relmap_node_name': 'name', 'work_tabs': [], 'work_tabs_limit': 5, 'work_tabs_restore': 'ask', 'trash_days': 30, 'trash_auto_delete': False, 'backup_view': 'dashboard',
+    'home_hidden': [], 'home_card_order': [], 'char_trash_days': 30, 'char_view_empty': False, 'char_summary_fields': [], 'char_pinned_fields': [], 'relmap_bg_mode': 'theme', 'relmap_minimap': True, 'relmap_toolbar': True, 'relmap_view': {}, 'theme_strong': True, 'editor_auto_format': True, 'editor_block_style': {}, 'sync_enabled': False, 'sync_port': 47820, 'sync_label_kind': 'desktop', 'sync_last': 0, 'relmap_snap': False, 'relmap_grid': 20, 'hide_titles': False, 'names_view': 'dict', 'names_cols': [], 'names_sort': 'name', 'names_sort_desc': False, 'names_colors': {}, 'work_state_colors': {}, 'names_hide_empty': False, 'names_panel': True, 'relmap_node_fields': ['role'], 'relmap_node_name': 'name', 'work_tabs': [], 'work_tabs_limit': 5, 'work_tabs_restore': 'ask', 'trash_days': 30, 'trash_auto_delete': False, 'backup_view': 'dashboard',
     'home_sort': 'worked', 'home_sort_desc': True, 'home_fav_first': False, 'home_scopes': [], 'search_exact': False,
     'search_recent_on': False, 'search_remember': False, 'work_order': [],
     'char_thumb_size': 'medium', 'char_image_ratio': '3:4',
@@ -76,6 +76,9 @@ class DeviceSettings:
                         if k == 'names_colors':
                             from namebook import STATE_COLORS as _SC
                             v = {a: b.upper() for a, b in v.items() if a in _SC and isinstance(b, str) and len(b) == 7 and b[0] == '#' and all(c in '0123456789abcdefABCDEF' for c in b[1:])}
+                        if k == 'work_state_colors':
+                            from works import STATES as _WS
+                            v = {a: b.upper() for a, b in v.items() if a in _WS and isinstance(b, str) and len(b) == 7 and b[0] == '#' and all(c in '0123456789abcdefABCDEF' for c in b[1:])}
                         if k == 'work_pos': v = workpos.clean_positions(v)
                         if k == 'work_open_target': v = workpos.clean_targets(v)
                         if k == 'window_geom': v = workpos.clean_geom(v)
