@@ -8,7 +8,7 @@ from pathlib import Path
 DEFAULTS = {
     'theme': 'butter_olive', 'mode': 'light', 'data_folder': '',
     'menu_order': [], 'menu_hidden': [], 'menu_collapsed': False,
-    'show_detail': True, 'show_reference': True, 'last_menu': 'home',
+    'show_detail': True, 'show_reference': True, 'panel_auto_fold': True, 'last_menu': 'home',
     'last_work': '', 'editor_font_pt': 13, 'editor_zoom': 100, 'ui_font_px': 14, 'home_view': 'shelf',
     'episode_view': 'cards', 'scene_view': 'story', 'card_size': 'medium', 'sections_detail': True,
     'planning_view': 'mixed', 'material_view': 'cards', 'planning_ref': True, 'planning_last': '',

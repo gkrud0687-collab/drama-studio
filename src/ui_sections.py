@@ -2,6 +2,7 @@
 회차: D 카드+상세(기본) · B 진행 보드 · C 목록 / 씬: A 스토리보드(기본) · B 세로 구성표 · C 목록.
 회차 제작 파일형(A안)은 v1.14에서 제외 확정. 카드·선은 Qt 위젯/페인터로 그린다(고정 배경 이미지 없음).
 """
+from ui_flow import FlowLayout
 import hashlib
 from PySide6.QtCore import Qt, QSize, QRect, QRectF, Signal
 from PySide6.QtGui import QColor, QPainter, QPen, QFont, QFontMetrics, QBrush
@@ -118,7 +119,7 @@ class EpisodesPage(QWidget):
         top = QHBoxLayout(); lay.addLayout(top)
         t = QLabel('회차·씬'); t.setObjectName('Title'); top.addWidget(t)
         self.summary = QLabel(''); self.summary.setObjectName('Muted'); top.addWidget(self.summary, 1)   # 9: 전체 및 현재 회차
-        bar = QHBoxLayout(); lay.addLayout(bar)
+        bar = FlowLayout(); lay.addLayout(bar)        # 12-16: 좁은 창에서는 다음 줄로
         self.search = QLineEdit(); self.search.setPlaceholderText('씬 검색 (제목·장소·요약·메모·태그)'); self.search.textChanged.connect(self.fill_scenes); bar.addWidget(self.search, 2)
         self.filter = QComboBox(); self.filter.addItem('모든 상태', None); [self.filter.addItem(x, x) for x in SCENE_STATES]; self.filter.currentIndexChanged.connect(self.fill_scenes); bar.addWidget(self.filter)
         self.ep_view = QComboBox(); [self.ep_view.addItem(n, k) for k, n in (('cards', '회차: 카드+상세'), ('board', '회차: 진행 보드'), ('list', '회차: 목록'))]

@@ -1,5 +1,6 @@
 """v1.42 screens. Every screen reads the same canonical IDs from StudioProject.
 Screens not implemented yet say so plainly (no fake data, no fake security status)."""
+from ui_flow import FlowLayout
 from datetime import datetime
 from pathlib import Path
 from PySide6.QtCore import Qt, Signal, QTimer, QSize
@@ -96,7 +97,7 @@ class HomePage(QWidget):
         self.works.itemSelectionChanged.connect(self._sel_info)
         l.addWidget(self.works, 1)
         self.sel_info = label('', 'Muted'); l.addWidget(self.sel_info)
-        row = QHBoxLayout(); l.addLayout(row)
+        row = FlowLayout(); l.addLayout(row)          # 12-16: 좁은 창에서는 단추가 다음 줄로
         b = QPushButton('새 작품 만들기'); b.setObjectName('Primary'); b.clicked.connect(self.new_work); row.addWidget(b)
         b = QPushButton('선택 작품 열기'); b.clicked.connect(self.open_selected); row.addWidget(b)
         self.trash_btn = QPushButton('휴지통으로 이동'); self.trash_btn.setObjectName('Danger'); self.trash_btn.clicked.connect(self.trash_selected); row.addWidget(self.trash_btn)
@@ -1014,6 +1015,10 @@ class CharactersPage(QWidget):
         self.list = QListWidget(); self.list.setSelectionMode(QAbstractItemView.ExtendedSelection); self.list.currentItemChanged.connect(self.select)
         self.list.itemSelectionChanged.connect(self._sel_count); self.list.setContextMenuPolicy(Qt.CustomContextMenu); self.list.customContextMenuRequested.connect(self.context_menu)
         self.list.itemClicked.connect(self._header_clicked)
+        import ui_states        # 12-16 (19)(20) 빈 목록·검색 결과 없음 안내
+        ui_states.attach(self.list, lambda: '' if not self.app.work else ('휴지통이 비어 있습니다.' if self.show_trash.isChecked() else
+                         '검색 결과가 없습니다. 검색어를 지우거나 필터·보기를 바꿔 보세요.' if (self.search.text().strip() or any(self.filters.values()) or self.view.currentData() != 'all') else
+                         '아직 등록한 인물이 없습니다. 아래 "인물 추가"를 눌러 주세요.'))
         self.table = CharTable(self); self.table.itemSelectionChanged.connect(self._table_sel); self.table.doubleClicked.connect(lambda _: self.open_detail())
         self.table.customContextMenuRequested.connect(self.context_menu)
         from PySide6.QtWidgets import QStackedWidget

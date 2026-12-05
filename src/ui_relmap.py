@@ -3,6 +3,7 @@
 Nodes and relationship lines are drawn by code (no fixed background image). Only
 relationships the writer registers are shown; nothing is inferred.
 """
+from ui_flow import FlowLayout
 import math
 import relmap
 from pathlib import Path
@@ -412,7 +413,7 @@ class RelationsPage(QWidget):
         super().__init__(); self.app = app; self.map_id = None; self.nodes = {}; self.edge_items = {}
         lay = QVBoxLayout(self)
         t = QLabel('관계도'); t.setObjectName('Title'); lay.addWidget(t)
-        bar = QHBoxLayout(); lay.addLayout(bar)
+        bar = FlowLayout(); lay.addLayout(bar)        # 12-16: 좁은 창에서는 다음 줄로
         self.maps = QComboBox(); self.maps.currentIndexChanged.connect(self.load_map); bar.addWidget(self.maps, 1)
         for text, fn in (('새 관계도', self.new_map), ('배경 전환', self.toggle_bg), ('관계도 복제', self.dup_map)):
             b = QPushButton(text); b.clicked.connect(fn); bar.addWidget(b)
@@ -433,7 +434,7 @@ class RelationsPage(QWidget):
         self.add_char = QComboBox(); bar.addWidget(self.add_char, 1)
         b = QPushButton('인물 배치'); b.setObjectName('Primary'); b.clicked.connect(self.place); bar.addWidget(b)
         self.tools = QWidget(); tv = QVBoxLayout(self.tools); tv.setContentsMargins(0, 0, 0, 0); lay.addWidget(self.tools)   # 12-9 도구 모음 숨김
-        bar2 = QHBoxLayout(); tv.addLayout(bar2)
+        bar2 = FlowLayout(); tv.addLayout(bar2)
         self.node_style = QComboBox(); [self.node_style.addItem(NODE_STYLE_NAMES[k], k) for k in NODE_STYLES]; bar2.addWidget(QLabel('노드 모양')); bar2.addWidget(self.node_style)
         self.node_size = QComboBox(); [self.node_size.addItem(n, k) for k, n in (('small', '소'), ('medium', '중'), ('large', '대'))]; bar2.addWidget(self.node_size)
         b = QPushButton('선택 노드에 적용'); b.clicked.connect(self.apply_node_style); bar2.addWidget(b)
@@ -441,7 +442,7 @@ class RelationsPage(QWidget):
                          ('확대', lambda: self.view.scale(1.15, 1.15)), ('축소', lambda: self.view.scale(1 / 1.15, 1 / 1.15)), ('전체 보기', self.fit), ('내보내기…', self.export)):
             b = QPushButton(text); b.clicked.connect(fn); bar2.addWidget(b)
         bar2.addStretch()
-        bar3 = QHBoxLayout(); tv.addLayout(bar3)
+        bar3 = FlowLayout(); tv.addLayout(bar3)
         bar3.addWidget(QLabel('보기 필터'))
         self.f_text = QLineEdit(); self.f_text.setPlaceholderText('인물 이름'); self.f_text.setMaximumWidth(110); self.f_text.textChanged.connect(self.apply_filter); bar3.addWidget(self.f_text)
         self.f_role = QComboBox(); self.f_role.addItem('모든 역할', '')
@@ -455,7 +456,7 @@ class RelationsPage(QWidget):
         self.f_unlinked = QCheckBox('미연결 인물만'); self.f_unlinked.toggled.connect(self.apply_filter); bar3.addWidget(self.f_unlinked)
         b = QPushButton('초기화'); b.clicked.connect(self.reset_filter); bar3.addWidget(b)
         bar3.addStretch()
-        bar4 = QHBoxLayout(); tv.addLayout(bar4)
+        bar4 = FlowLayout(); tv.addLayout(bar4)
         bar4.addWidget(QLabel('자동 배치'))
         self.layout_mode = QComboBox(); [self.layout_mode.addItem(n, k) for k, n in LAYOUTS]; bar4.addWidget(self.layout_mode)
         self.preview_btn = QPushButton('미리보기'); self.preview_btn.clicked.connect(self.preview_layout); bar4.addWidget(self.preview_btn)

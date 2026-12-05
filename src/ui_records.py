@@ -1,5 +1,6 @@
 """집필 기록·목표·통계 화면 (12-13: D 혼합형 기본 + A 전문 통계·B 다이어리·C 캘린더) 및 그래프 위젯.
 모든 숫자는 작품 파일 안의 기록으로 로컬 계산한다. 축하 팝업·애니메이션 없음, 완료 도장만 (제공 에셋 stamp_*)."""
+from ui_flow import FlowLayout
 from datetime import date, timedelta
 from PySide6.QtCore import Qt, QRectF, QPointF, Signal, QSize, QDate, QLocale
 from PySide6.QtGui import QColor, QPen, QPainter, QFont, QPixmap, QPainterPath, QBrush
@@ -235,7 +236,7 @@ class RecordsPage(QWidget):
     def __init__(self, app):
         super().__init__(); self.app = app; self.day = today().isoformat(); self.month = today().replace(day=1)
         lay = QVBoxLayout(self)
-        top = QHBoxLayout(); lay.addLayout(top)
+        top = FlowLayout(); lay.addLayout(top)        # 12-16: 좁은 창에서는 다음 줄로
         t = QLabel('집필 기록'); t.setObjectName('Title'); top.addWidget(t)
         self.view = QComboBox(); [self.view.addItem(n, k) for k, n in (('mixed', '한눈에 보기 (기본)'), ('stats', '전문 통계'), ('diary', '다이어리'), ('calendar', '캘린더'))]
         self.view.setCurrentIndex(max(0, self.view.findData(app.settings.get('records_view')))); self.view.currentIndexChanged.connect(self.view_changed); top.addWidget(self.view)

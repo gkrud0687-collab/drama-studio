@@ -15,7 +15,7 @@ CATS = ('일반 설정', '화면 및 테마', '화면 배치', '대본 편집기
         '기기 및 동기화', '보안 및 개인정보', '내보내기', '프로그램 정보')
 KEYS = {  # 분류별 초기화 대상 (기기 화면 설정만)
     '일반 설정': ('open_last_work', 'last_menu', 'open_target', 'work_open_target', 'window_geom', 'work_tabs_limit', 'work_tabs_restore'), '화면 및 테마': ('theme', 'mode', 'ui_font_px', 'theme_strong'),
-    '화면 배치': ('menu_hidden', 'menu_order', 'menu_collapsed', 'show_detail', 'show_reference', 'home_hidden', 'board_hide_empty', 'board_show_progress', 'board_sort', 'board_hidden_states', 'home_view', 'home_size', 'home_fields', 'shelf_fields', 'home_recent_count', 'home_recent_hidden', 'recent_opened'),
+    '화면 배치': ('menu_hidden', 'menu_order', 'menu_collapsed', 'show_detail', 'show_reference', 'panel_auto_fold', 'home_hidden', 'board_hide_empty', 'board_show_progress', 'board_sort', 'board_hidden_states', 'home_view', 'home_size', 'home_fields', 'shelf_fields', 'home_recent_count', 'home_recent_hidden', 'recent_opened'),
     '대본 편집기': ('editor_font_pt', 'editor_zoom', 'autocomplete', 'editor_auto_format', 'editor_block_style', 'editor_view', 'editor_scope', 'editor_kind_tint', 'editor_line_highlight', 'editor_line_numbers', 'editor_line_spacing', 'editor_toolbar', 'editor_revmarks'), '단축키': ('shortcuts',), '인물 및 관계도': ('char_thumb_size', 'char_image_ratio', 'char_archived_autocomplete', 'char_required', 'char_view', 'char_tab', 'char_recent', 'char_last', 'char_display', 'char_group', 'char_search_scope', 'char_search_exact', 'char_sort', 'char_sort_desc', 'char_group_collapsed', 'role_colors', 'char_table_cols', 'relmap_snap', 'relmap_grid', 'names_view', 'names_cols', 'names_sort', 'names_sort_desc', 'names_colors', 'names_hide_empty', 'names_panel'),
     '집필 목표 및 통계': ('records_unit', 'records_stamp', 'records_range', 'records_hidden', 'records_order', 'records_view'),
     '알림': ('toast_seconds', 'sound_mute', 'sound_categories', 'focus_hide_notices'), '저장 및 백업': ('trash_days', 'trash_auto_delete', 'backup_view'),
@@ -117,6 +117,9 @@ class SettingsPage(QWidget):
             b = QPushButton('기본 순서'); b.clicked.connect(self.default_menu_order); r.addWidget(b); r.addStretch()
             for key, text in (('show_detail', '왼쪽 회차·씬 패널 표시'), ('show_reference', '오른쪽 참고 패널 표시')):
                 cb = QCheckBox(text); cb.setChecked(s.get(key)); cb.toggled.connect(lambda v, k=key: self.set_panel(k, v)); l.addWidget(cb); words.append(text)
+            text = '창이 좁으면 참고·회차 패널을 잠시 접기 (집필 화면의 회차·씬 패널은 그대로)'
+            cb = QCheckBox(text); cb.setChecked(s.get('panel_auto_fold')); cb.toggled.connect(lambda v: (self.set('panel_auto_fold', v), self.app.fit_panels())); l.addWidget(cb); words.append(text)
+            self.auto_fold_cb = cb
             note('홈과 환경설정은 숨길 수 없습니다. 순서와 숨김은 이 기기에만 저장됩니다.')
         elif c == '대본 편집기':
             self.ed_font = row('원고 글자 크기', QSpinBox(), '편집기 글꼴'); self.ed_font.setRange(9, 28); self.ed_font.setSuffix(' pt'); self.ed_font.setValue(s.get('editor_font_pt'))
@@ -271,7 +274,7 @@ class SettingsPage(QWidget):
         self.menu_list.blockSignals(False); self.apply_menu()
 
     def set_panel(self, k, v):
-        self.set(k, v); (self.app.detail if k == 'show_detail' else self.app.reference).setVisible(v)
+        self.set(k, v); (self.app.detail if k == 'show_detail' else self.app.reference).setVisible(v); self.app.fit_panels()
 
     def set_char(self, k, v):
         self.set(k, v); pg = self.app.characters

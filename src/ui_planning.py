@@ -1,5 +1,6 @@
 """작품 기획(12-12 D 기본 + A 전체 기획서 + C 아이디어 보드), 타임라인, 메모·할 일 화면.
 자료는 하나의 원본(material)을 모든 보기에서 참조한다. 아이디어 보드는 기존 자료를 복제하지 않는다."""
+from ui_flow import FlowLayout
 from PySide6.QtCore import Qt, QRectF, QPointF, Signal, QSize
 from PySide6.QtGui import QColor, QPen, QBrush, QPainter, QFont, QFontMetrics, QPixmap, QIcon
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QSplitter, QTreeWidget, QTreeWidgetItem, QStackedWidget, QPlainTextEdit,
@@ -236,7 +237,7 @@ class PlanningPage(QWidget):
     def __init__(self, app):
         super().__init__(); self.app = app; self.current = (None, None)
         lay = QVBoxLayout(self)
-        top = QHBoxLayout(); lay.addLayout(top)
+        top = FlowLayout(); lay.addLayout(top)        # 12-16: 좁은 창에서는 다음 줄로
         t = QLabel('작품 기획'); t.setObjectName('Title'); top.addWidget(t)
         self.view = QComboBox(); [self.view.addItem(n, k) for k, n in (('mixed', '문서·자료 혼합 (기본)'), ('editorial', '전체 기획서'), ('board', '아이디어 보드'))]
         self.view.setCurrentIndex(max(0, self.view.findData(app.settings.get('planning_view')))); self.view.currentIndexChanged.connect(self.view_changed); top.addWidget(self.view)
@@ -265,10 +266,14 @@ class PlanningPage(QWidget):
         self.cat_title = QLabel(''); self.cat_title.setObjectName('Heading'); cr.addWidget(self.cat_title, 1)
         b = QPushButton('새 자료'); b.setObjectName('Primary'); b.clicked.connect(self.add_material); cr.addWidget(b)
         self.cards = QListWidget(); self.cards.setDragDropMode(QAbstractItemView.InternalMove); self.cards.model().rowsMoved.connect(self.cards_moved)
+        import ui_states        # 12-16 (19)(20)
+        ui_states.attach(self.cards, lambda: '' if not self.app.work else ('검색 결과가 없습니다.' if self.search.text().strip() else '이 분류에는 아직 자료가 없습니다. "새 자료"를 눌러 주세요.'))
         self.cards.currentItemChanged.connect(lambda cur, _p: self.editor.load(cur.data(Qt.UserRole) if cur else None)); tv.addWidget(self.cards, 1)
         catw.addWidget(top2)
         self.editor = MaterialEditor(app); self.editor.changed.connect(self.refresh_keep); self.editor.navigate.connect(self.navigate)
-        catw.addWidget(self.editor); catw.setSizes([300, 600])
+        from PySide6.QtWidgets import QScrollArea, QFrame
+        esa = QScrollArea(); esa.setWidgetResizable(True); esa.setFrameShape(QFrame.NoFrame); esa.setWidget(self.editor)   # 12-16: 작은 창에서는 자료 편집만 스크롤
+        catw.addWidget(esa); catw.setSizes([300, 600])
         self.ref = QWidget(); rv = QVBoxLayout(self.ref); mixed.addWidget(self.ref)
         h = QLabel('참고 · 이 자료를 연결한 자료'); h.setObjectName('Heading'); rv.addWidget(h)
         self.back = QListWidget(); self.back.itemDoubleClicked.connect(lambda it: self.select_material(it.data(Qt.UserRole))); rv.addWidget(self.back, 1)
@@ -486,6 +491,8 @@ class TimelinePage(QWidget):
         lay.addWidget(QLabel('사건 자료를 직접 정한 순서대로 보여 줍니다. 날짜는 입력한 글자 그대로이며, 컴퓨터 날짜로 추측하지 않습니다.'))
         self.secret = QCheckBox('비밀 사건 보기'); self.secret.setChecked(True); self.secret.toggled.connect(self.refresh); lay.addWidget(self.secret)
         self.table = QTableWidget(0, 5); self.table.setHorizontalHeaderLabels(['순서', '날짜', '시각', '사건', '연결'])
+        import ui_states        # 12-16 (19)
+        ui_states.attach(self.table, lambda: '아직 사건이 없습니다. "사건 추가"를 누르거나 작품 기획에서 "사건" 분류 자료를 만들어 주세요.' if self.app.work else '')
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch); self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.table.verticalHeader().hide(); self.table.setSelectionBehavior(QAbstractItemView.SelectRows); self.table.cellDoubleClicked.connect(self.edit); lay.addWidget(self.table, 1)
         row = QHBoxLayout(); lay.addLayout(row)
@@ -534,6 +541,8 @@ class NotesPage(QWidget):
         left = QVBoxLayout(); lay.addLayout(left, 3)
         t = QLabel('메모'); t.setObjectName('Title'); left.addWidget(t)
         self.memos = QListWidget(); self.memos.currentItemChanged.connect(self.memo_selected); left.addWidget(self.memos, 1)
+        import ui_states        # 12-16 (19)
+        ui_states.attach(self.memos, lambda: '아직 메모가 없습니다. "새 메모"를 눌러 주세요.' if self.app.work else '')
         self.memo_title = QLineEdit(); left.addWidget(self.memo_title)
         self.memo_body = QPlainTextEdit(); self.memo_body.setPlaceholderText('포스트잇 메모 · 출력에는 기본으로 포함되지 않습니다'); left.addWidget(self.memo_body, 1)
         r = QHBoxLayout(); left.addLayout(r)
@@ -543,6 +552,7 @@ class NotesPage(QWidget):
         t = QLabel('할 일'); t.setObjectName('Title'); right.addWidget(t)
         self.show_done = QCheckBox('완료한 일 보기'); self.show_done.setChecked(True); self.show_done.toggled.connect(self.refresh); right.addWidget(self.show_done)
         self.todos = QListWidget(); self.todos.itemChanged.connect(self.todo_toggled); right.addWidget(self.todos, 1)
+        ui_states.attach(self.todos, lambda: '' if not self.app.work else ('할 일이 모두 끝났습니다. 완료한 일은 "완료한 일 보기"로 볼 수 있습니다.' if not self.show_done.isChecked() else '아직 할 일이 없습니다. 아래에 적고 Enter를 눌러 주세요.'))
         r = QHBoxLayout(); right.addLayout(r)
         self.todo_text = QLineEdit(); self.todo_text.setPlaceholderText('할 일 입력 후 Enter'); self.todo_text.returnPressed.connect(self.add_todo); r.addWidget(self.todo_text, 1)
         self.todo_due = QLineEdit(); self.todo_due.setPlaceholderText('기한 (선택)'); self.todo_due.setMaximumWidth(120); r.addWidget(self.todo_due)

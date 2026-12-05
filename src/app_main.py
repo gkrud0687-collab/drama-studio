@@ -41,6 +41,42 @@ import shortcuts as sc
 UI_FONTS = ['Pretendard', 'Malgun Gothic', '맑은 고딕', 'Noto Sans CJK KR', 'Noto Sans KR', 'Apple SD Gothic Neo']
 
 
+class FitScroll(QScrollArea):
+    """12-16 (15)(17): 화면을 '최소 크기'까지는 줄여서 창에 맞추고, 그보다 작을 때만 스크롤한다.
+    (QScrollArea 기본 동작은 줄바꿈 글이 있으면 '알맞은 높이'로 늘려 작은 창에서 필요 없는 세로 스크롤이 생겼다.)"""
+    def __init__(self, w):
+        super().__init__(); self._busy = False; self.setFrameShape(QFrame.NoFrame); self.setWidgetResizable(False); self.setWidget(w); w.installEventFilter(self)
+
+    def eventFilter(self, obj, e):
+        from PySide6.QtCore import QEvent
+        if e.type() == QEvent.LayoutRequest and not self._busy and obj is self.widget(): QTimer.singleShot(0, self, self.fit)   # 이 영역이 지워지면 부르지 않음
+        return super().eventFilter(obj, e)
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e); self.fit()
+
+    def _min_h(self, w, width):
+        lay = w.layout()
+        if lay is not None and lay.hasHeightForWidth(): return max(lay.totalMinimumHeightForWidth(width), w.minimumSizeHint().height())
+        return w.minimumSizeHint().height()
+
+    def fit(self):
+        try: w = self.widget()
+        except RuntimeError: return                    # 이미 닫힌 화면
+        if w is None or self._busy: return
+        self._busy = True
+        try:
+            avail = self.maximumViewportSize(); sb = self.style().pixelMetric(self.style().PixelMetric.PM_ScrollBarExtent)
+            min_w = max(w.minimumSizeHint().width(), w.minimumWidth())
+            W = max(avail.width(), min_w); H = max(avail.height(), self._min_h(w, W))
+            if H > avail.height() and W == avail.width():          # 세로 스크롤 막대 자리만큼 좁힌다
+                W = max(avail.width() - sb, min_w); H = max(avail.height() - (sb if W > avail.width() - sb else 0), self._min_h(w, W))
+            elif W > avail.width():
+                H = max(avail.height() - sb, self._min_h(w, W))
+            if QWidget.width(w) != W or QWidget.height(w) != H: QWidget.resize(w, W, H)    # 화면 객체에 size 같은 속성이 있어도 안전하게
+        finally: self._busy = False
+
+
 class PageStack(QStackedWidget):
     """화면마다 스크롤 영역으로 감싸, 창의 최소 크기가 '가장 큰 화면'에 끌려가지 않게 한다.
     (작은 화면·배율 125%에서도 창이 화면보다 커지지 않고, 넘치는 화면만 스크롤.) 바깥에서는 원래 화면 객체로 다룬다."""
@@ -48,7 +84,7 @@ class PageStack(QStackedWidget):
         super().__init__(); self._wrap = {}
 
     def _wrapped(self, w):
-        sa = QScrollArea(); sa.setWidgetResizable(True); sa.setFrameShape(QFrame.NoFrame); sa.setWidget(w); self._wrap[w] = sa; return sa
+        sa = FitScroll(w); self._wrap[w] = sa; return sa
 
     def addWidget(self, w): return super().addWidget(self._wrapped(w))
     def insertWidget(self, i, w): return super().insertWidget(i, self._wrapped(w))
@@ -155,6 +191,8 @@ class MainWindow(QMainWindow):
         for w in (self.st_save, self.st_sync, self.st_count, self.st_scene, self.st_zoom): sb.addWidget(w)
         self.refresh_sync_status()
         self.toast_label = QLabel(''); sb.addPermanentWidget(self.toast_label)
+        self.st_fold = QLabel(''); self.st_fold.setObjectName('Muted'); self.st_fold.setToolTip('창을 넓히면 다시 펼쳐집니다. 환경설정 → 화면 배치에서 자동 접기를 끌 수 있습니다.')
+        self.st_fold.hide(); sb.addPermanentWidget(self.st_fold); self._panel_w = {}; self.folded = []
         # shortcuts (12-15 (24): 사용자가 바꿀 수 있음, 기본값은 후보)
         self._shortcuts = []; self.apply_shortcuts()
         self.toasts = ToastHost(self)
@@ -210,7 +248,9 @@ class MainWindow(QMainWindow):
     def toggle_panel(self, which):
         w = self.detail if which == 'detail' else self.reference
         w.setVisible(not w.isVisible())
+        self._fold_override = w.isVisible()          # 작가가 직접 펼치면 이 화면에서는 자동으로 접지 않음
         self.settings.set('show_detail' if which == 'detail' else 'show_reference', w.isVisible()); self.settings.save()
+        self.fit_panels()
 
     def toggle_focus(self):
         """12-7 집중 집필 모드: 좌우 패널 및 메뉴 숨김, 자동완성 유지."""
@@ -231,6 +271,7 @@ class MainWindow(QMainWindow):
         for k, b in self.menu_buttons.items(): b.setChecked(k == key)
         page = self.pages[key]; self.stack.setCurrentWidget(page)
         if hasattr(page, 'refresh'): page.refresh()
+        self._fold_override = False; self.fit_panels(); QTimer.singleShot(0, self, self.fit_panels)   # 화면 배치가 끝난 뒤 한 번 더
         if key not in ('home', 'settings', 'backup'): self._work_menu = key
         self.settings.set('last_menu', key); self.remember_pos(); self.settings.save()
 
@@ -504,11 +545,6 @@ k: v for k, v in self.settings.get('recent_opened').items() if k != id}; ro[id] 
         if c is not None and c.isVisible(): c.hide(); return True
         return False
 
-    def resizeEvent(self, e):
-        super().resizeEvent(e)
-        c = getattr(self, '_cover', None)
-        if c is not None and c.isVisible(): c.setGeometry(self.rect())
-
     def with_work(self, id, fn):
         if self.work and self.work.id == id: fn(self.work); return
         w = self.store.open(id)
@@ -766,7 +802,7 @@ k: v for k, v in self.settings.get('recent_opened').items() if k != id}; ro[id] 
         s = self.settings
         self.apply_theme(); self.apply_menu(); self.apply_shortcuts(); self.apply_editor_settings()
         if bool(getattr(self, '_collapsed', False)) != s.get('menu_collapsed'): self.toggle_collapse()
-        if not self.focus_mode: self.detail.setVisible(s.get('show_detail')); self.reference.setVisible(s.get('show_reference'))
+        if not self.focus_mode: self.detail.setVisible(s.get('show_detail')); self.reference.setVisible(s.get('show_reference')); self.fit_panels()
         for combo, key in ((self.characters.thumb, 'char_thumb_size'), (self.characters.ratio, 'char_image_ratio'), (self.records.unit, 'records_unit'),
                            (self.characters.display, 'char_display'), (self.characters.group, 'char_group')):
             combo.blockSignals(True); combo.setCurrentIndex(max(0, combo.findData(s.get(key)))); combo.blockSignals(False)
@@ -783,6 +819,34 @@ k: v for k, v in self.settings.get('recent_opened').items() if k != id}; ro[id] 
     def resizeEvent(self, e):
         super().resizeEvent(e)
         if getattr(self, 'toasts', None) and self.toasts.cards: self.toasts.relayout()
+        c = getattr(self, '_cover', None)              # v1.98: 앞서 정의한 같은 이름 함수가 가려져 있던 것을 합침(창 크기 바뀌어도 가리기 유지)
+        if c is not None and c.isVisible(): c.setGeometry(self.rect())
+        if getattr(self, 'stack', None) is not None: QTimer.singleShot(0, self, self.fit_panels)
+
+    # ---------------------------------------------------------------- 12-16 (14)(15) 좁은 창 패널 자동 접기
+    def fit_panels(self):
+        """지금 화면이 가운데 영역보다 넓으면 참고 패널 → 회차·씬 패널 순으로 잠시 접는다.
+        작가가 정한 표시 설정(show_detail·show_reference)은 바꾸지 않는다. 집필 화면은 회차·씬 패널을 접지 않는다."""
+        if self.focus_mode or not hasattr(self, 'split'): return
+        want = {'detail': self.settings.get('show_detail'), 'reference': self.settings.get('show_reference')}
+        show = dict(want); folded = []
+        page = self.stack.currentWidget(); key = next((k for k, v in self.pages.items() if v is page), '')
+        if self.settings.get('panel_auto_fold') and page is not None and not getattr(self, '_fold_override', False):
+            need = page.minimumSizeHint().width() + 30
+            pw = {'detail': self.detail, 'reference': self.reference}      # 보이는 패널은 지금 너비, 접힌 패널은 마지막 너비로 어림
+            widths = {k: max(p.minimumWidth(), p.width() if p.isVisible() else self._panel_w.get(k, 260 if k == 'detail' else 320)) for k, p in pw.items()}
+            total = self.split.width() - self.split.handleWidth() * 2
+            def center(): return total - sum(widths[k] for k in show if show[k])
+            for k in ('reference', 'detail'):
+                if center() >= need: break
+                if show[k] and not (k == 'detail' and key == 'write'): show[k] = False; folded.append(k)
+        for k, w in (('detail', self.detail), ('reference', self.reference)):
+            if w.isVisible() and w.width() > 50: self._panel_w[k] = w.width()
+            if w.isVisible() != show[k]: w.setVisible(show[k])
+        self.folded = folded
+        names = {'detail': '회차·씬', 'reference': '참고'}
+        self.st_fold.setText(('좁은 창이라 ' + '·'.join(names[k] for k in folded) + ' 패널을 잠시 접었습니다') if folded else '')
+        self.st_fold.setVisible(bool(folded))
 
     def closeEvent(self, e):
         if self.close_work():
