@@ -44,7 +44,7 @@ def link_targets(w, kind, exclude=None):
 
 class MaterialEditor(QWidget):
     """자료 하나 편집. 확인(저장 대상 반영) 버튼을 눌러야 적용된다."""
-    changed = Signal(); navigate = Signal(dict)
+    changed = Signal(); navigate = Signal(dict); images_changed = Signal()
 
     def __init__(self, app):
         super().__init__(); self.app = app; self.id = None; self.links = []
@@ -69,6 +69,17 @@ class MaterialEditor(QWidget):
         f.addRow('연결 (더블 클릭: 이동)', self.link_list)
         lr = QHBoxLayout(); a = QPushButton('연결 추가…'); a.clicked.connect(self.add_link); r = QPushButton('연결 빼기'); r.clicked.connect(self.remove_link)
         lr.addWidget(a); lr.addWidget(r); f.addRow(lr)
+        # 07·12-12 (13)(14)(15): 참고 이미지. 등록하면 보이고, 누르면 원본 크기로 보며, 없으면 그림 칸 자체를 숨긴다.
+        self.imgs = QListWidget(); self.imgs.setViewMode(QListView.IconMode); self.imgs.setIconSize(QSize(72, 54)); self.imgs.setMaximumHeight(110)
+        self.imgs.setMovement(QListView.Static); self.imgs.setResizeMode(QListView.Adjust); self.imgs.setWordWrap(True)
+        self.imgs.setToolTip('누르면 원본 크기로 봅니다. "카드에 숨김"인 이미지는 자료 카드에 나오지 않습니다.'); self.imgs.itemClicked.connect(self.view_image)
+        f.addRow('참고 이미지 (누르면 크게)', self.imgs)
+        ir = FlowLayout(); self.img_add = QPushButton('이미지 추가…'); self.img_add.clicked.connect(self.add_image)
+        self.img_hide = QPushButton('카드에 숨김/표시'); self.img_hide.clicked.connect(self.toggle_image)
+        self.img_left = QPushButton('◀ 앞으로'); self.img_left.clicked.connect(lambda: self.move_image(-1))
+        self.img_del = QPushButton('이미지 삭제'); self.img_del.clicked.connect(self.delete_image)
+        for x in (self.img_add, self.img_hide, self.img_left, self.img_del): ir.addWidget(x)
+        self.img_row = QWidget(); self.img_row.setLayout(ir); f.addRow(self.img_row)
         br = QHBoxLayout()
         self.apply_btn = QPushButton('적용'); self.apply_btn.setObjectName('Primary'); self.apply_btn.clicked.connect(self.apply)
         h = QPushButton('수정 이력'); h.clicked.connect(self.history); d = QPushButton('복제'); d.clicked.connect(self.duplicate)
@@ -79,7 +90,7 @@ class MaterialEditor(QWidget):
 
     def load(self, id):
         w = self.app.work; self.id = id
-        if not id: self.head.setText('자료를 선택하세요'); self.setEnabled(False); return
+        if not id: self.head.setText('자료를 선택하세요'); self.setEnabled(False); self.fill_images(); return
         m = w.material(id); d = m['data']; self.setEnabled(True)
         self.head.setText(f"{m['category']} 자료"); self.cat.clear(); self.cat.addItems(w.categories()); self.cat.setCurrentText(m['category'])
         self.title.setText(m['title']); self.body.setPlainText(m['body']); self.tags.setText(', '.join(d.get('tags', [])))
@@ -94,6 +105,53 @@ class MaterialEditor(QWidget):
                        (self.status, cat == '복선'), (self.plan, cat == '복선'), (self.planted, cat == '복선'), (self.payoff, cat == '복선')):
             self.form.setRowVisible(wd, on)   # 분류에 맞는 항목만 보인다
         self.links = list(d.get('links', [])); self._fill_links()
+        self.fill_images()
+
+    # ------------------------------------------------------------ 참고 이미지
+    def _cur_image(self):
+        it = self.imgs.currentItem(); return it.data(Qt.UserRole) if it else None
+
+    def fill_images(self, keep=None):
+        from ui_charimages import source_pixmap, fitted
+        w = self.app.work; self.imgs.clear()
+        xs = w.material_images(self.id, with_png=True) if (w and self.id) else []
+        for x in xs:
+            it = QListWidgetItem(QIcon(fitted(source_pixmap(x['png'], 'mat:' + x['sha256']), 72, 54)), (x['title'] or '이미지') + (' (카드에 숨김)' if x['hidden'] else ''))
+            it.setData(Qt.UserRole, x['id']); it.setData(Qt.UserRole + 1, x['title']); self.imgs.addItem(it)
+            if x['id'] == keep: self.imgs.setCurrentItem(it)
+        self.form.setRowVisible(self.imgs, bool(xs))                     # (15) 미등록이면 그림 칸 숨김
+        for b in (self.img_hide, self.img_left, self.img_del): b.setVisible(bool(xs))
+
+    def view_image(self, it):
+        from ui_charimages import ImageViewer
+        if it and self.app.work: ImageViewer(self.app.work.material_image_png(it.data(Qt.UserRole)), it.data(Qt.UserRole + 1) or '참고 이미지', self).exec()
+
+    def add_image(self):
+        from ui_charimages import pick_image, REF_LONG_SIDE
+        w = self.app.work
+        if not w or not self.id: return
+        data = pick_image(self, REF_LONG_SIDE)
+        if not data: return
+        try: new = w.add_material_image(self.id, data)
+        except ValueError: QMessageBox.warning(self, '자료 참고 이미지', '자료 하나에 10장, 한 작품에 400장까지 등록할 수 있습니다.'); return
+        self.app.changed(); self.fill_images(new); self.images_changed.emit()
+
+    def toggle_image(self):
+        i = self._cur_image()
+        if not i: QMessageBox.information(self, '자료 참고 이미지', '먼저 이미지를 하나 고르세요.'); return
+        hidden = next(x['hidden'] for x in self.app.work.material_images(self.id) if x['id'] == i)
+        self.app.work.set_material_image(i, hidden=not hidden); self.app.changed(); self.fill_images(i); self.images_changed.emit()
+
+    def move_image(self, step):
+        i = self._cur_image()
+        if not i: return
+        self.app.work.move_material_image(i, step); self.app.changed(); self.fill_images(i); self.images_changed.emit()
+
+    def delete_image(self):
+        i = self._cur_image()
+        if not i: QMessageBox.information(self, '자료 참고 이미지', '먼저 이미지를 하나 고르세요.'); return
+        if QMessageBox.question(self, '참고 이미지 삭제', '이 이미지를 작품에서 지웁니다. 원본 파일은 그대로입니다.') != QMessageBox.Yes: return
+        self.app.work.delete_material_image(i, confirmed=True); self.app.changed(); self.fill_images(); self.images_changed.emit()
 
     def _fill_links(self):
         self.link_list.clear()
@@ -269,8 +327,9 @@ class PlanningPage(QWidget):
         import ui_states        # 12-16 (19)(20)
         ui_states.attach(self.cards, lambda: '' if not self.app.work else ('검색 결과가 없습니다.' if self.search.text().strip() else '이 분류에는 아직 자료가 없습니다. "새 자료"를 눌러 주세요.'))
         self.cards.currentItemChanged.connect(lambda cur, _p: self.editor.load(cur.data(Qt.UserRole) if cur else None)); tv.addWidget(self.cards, 1)
+        self.cards.itemDoubleClicked.connect(self.view_card_image)     # (14) 카드 그림 두 번 누르면 원본 크기
         catw.addWidget(top2)
-        self.editor = MaterialEditor(app); self.editor.changed.connect(self.refresh_keep); self.editor.navigate.connect(self.navigate)
+        self.editor = MaterialEditor(app); self.editor.changed.connect(self.refresh_keep); self.editor.navigate.connect(self.navigate); self.editor.images_changed.connect(self.fill_cards)
         from PySide6.QtWidgets import QScrollArea, QFrame
         esa = QScrollArea(); esa.setWidgetResizable(True); esa.setFrameShape(QFrame.NoFrame); esa.setWidget(self.editor)   # 12-16: 작은 창에서는 자료 편집만 스크롤
         catw.addWidget(esa); catw.setSizes([300, 600])
@@ -359,15 +418,29 @@ class PlanningPage(QWidget):
         self.cards.setGridSize(QSize(220, 96) if cards else QSize()); self.cards.setMovement(QListView.Snap if cards else QListView.Free)
         self.cards.setDragDropMode(QAbstractItemView.InternalMove if not self.search.text() else QAbstractItemView.NoDragDrop)
         color = QColor(w.category_colors().get(self.current[1], '#C9C5BB'))
-        for m in w.materials(self.current[1], query=self.search.text()):
+        mats = w.materials(self.current[1], query=self.search.text()); covers = w.material_cover_map()
+        has_img = any(m['id'] in covers for m in mats)                   # (15) 이미지가 하나도 없으면 카드에 그림 칸이 생기지 않는다
+        self.cards.setIconSize(QSize(96, 64) if cards else QSize(40, 28))
+        if cards: self.cards.setGridSize(QSize(220, 168 if has_img else 96))
+        from ui_charimages import source_pixmap, fitted
+        for m in mats:
             mark = ('[고정] ' if m['pinned'] else '') + ('★ ' if m['favorite'] else '') + ('[비밀] ' if m['secret'] else '')
             text = f"{mark}{m['title']}" + (f"\n{m['body'][:60]}" if cards else f"   ·  {m['body'][:80]}")
             it = QListWidgetItem(text.replace('\n\n', '\n')); it.setData(Qt.UserRole, m['id']); it.setToolTip(m['title'])
+            if m['id'] in covers:                                          # (13) 등록 이미지 표시
+                h, png = covers[m['id']]; sz = self.cards.iconSize(); it.setIcon(QIcon(fitted(source_pixmap(png, 'mat:' + h), sz.width(), sz.height())))
+                it.setToolTip(m['title'] + ' · 두 번 누르면 이미지를 크게 봅니다')
             it.setBackground(QBrush(QColor(color.red(), color.green(), color.blue(), 60))); self.cards.addItem(it)
             if m['id'] == keep: self.cards.setCurrentItem(it)
         self.cards.blockSignals(False)
         if self.cards.currentItem() is None: self.editor.load(None)
         self.fill_back()
+
+    def view_card_image(self, it):
+        from ui_charimages import ImageViewer
+        w = self.app.work; mid = it.data(Qt.UserRole) if it else None
+        xs = [x for x in w.material_images(mid) if not x['hidden']] if (w and mid) else []
+        if xs: ImageViewer(w.material_image_png(xs[0]['id']), xs[0]['title'] or it.toolTip().split(' · ')[0], self).exec()
 
     def fill_back(self):
         self.back.clear(); w = self.app.work
