@@ -412,7 +412,7 @@ class RelationsPage(QWidget):
     def __init__(self, app):
         super().__init__(); self.app = app; self.map_id = None; self.nodes = {}; self.edge_items = {}
         lay = QVBoxLayout(self)
-        t = QLabel('관계도'); t.setObjectName('Title'); lay.addWidget(t)
+        from ui_header import PageTitle; lay.addWidget(PageTitle('relations', '관계도'))
         bar = FlowLayout(); lay.addLayout(bar)        # 12-16: 좁은 창에서는 다음 줄로
         self.maps = QComboBox(); self.maps.currentIndexChanged.connect(self.load_map); bar.addWidget(self.maps, 1)
         for text, fn in (('새 관계도', self.new_map), ('배경 전환', self.toggle_bg), ('관계도 복제', self.dup_map)):

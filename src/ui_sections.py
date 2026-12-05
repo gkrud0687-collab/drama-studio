@@ -117,7 +117,7 @@ class EpisodesPage(QWidget):
         self.card_size = s.get('card_size'); self.pal = palette()
         lay = QVBoxLayout(self)
         top = QHBoxLayout(); lay.addLayout(top)
-        t = QLabel('회차·씬'); t.setObjectName('Title'); top.addWidget(t)
+        from ui_header import PageTitle; top.addWidget(PageTitle('episodes', '회차·씬 관리'))
         self.summary = QLabel(''); self.summary.setObjectName('Muted'); top.addWidget(self.summary, 1)   # 9: 전체 및 현재 회차
         bar = FlowLayout(); lay.addLayout(bar)        # 12-16: 좁은 창에서는 다음 줄로
         self.search = QLineEdit(); self.search.setPlaceholderText('씬 검색 (제목·장소·요약·메모·태그)'); self.search.textChanged.connect(self.fill_scenes); bar.addWidget(self.search, 2)

@@ -119,6 +119,7 @@ class MainWindow(QMainWindow):
             g = workpos.place_geom(settings.get('window_geom'), screens)
             if g: self.setGeometry(*g[:4]); self._start_max = g[4]
         except Exception: pass
+        QApplication.instance().setProperty('ui_mode', settings.get('mode'))
         root = QWidget(); self.setCentralWidget(root)
         h = QHBoxLayout(root); h.setContentsMargins(12, 12, 12, 0); h.setSpacing(10)
         # first sidebar: 13 common menus (12-6)
@@ -228,12 +229,15 @@ class MainWindow(QMainWindow):
         p = palette(self.settings.get('theme'), self.settings.get('mode'))
         import fontprefs     # 12-3: 설치된 글꼴만 (없으면 기본 후보)
         fams = fontprefs.families()
+        QApplication.instance().setProperty('ui_mode', self.settings.get('mode'))
         QApplication.instance().setStyleSheet(stylesheet(p, self.settings.get('ui_font_px'), bool(self.settings.get('theme_strong')),
                                                          fontprefs.title_family(self.settings, fams), fontprefs.ui_family(self.settings, fams)))
         for key, name, _ in MENUS:
             f = icon_file({'home': 'home', 'write': 'write', 'episodes': 'episodes', 'characters': 'person', 'relations': 'network', 'names': 'book', 'planning': 'plan',
                            'timeline': 'timeline', 'notes': 'note', 'records': 'chart', 'export': 'export', 'backup': 'sync', 'settings': 'settings'}[key], self.mode)
             if f: self.menu_buttons[key].setIcon(QIcon(str(f)))
+        from ui_header import PageTitle
+        for pt in self.findChildren(PageTitle): pt.set_mode(self.mode)
         from PySide6.QtGui import QColor
         self.editor.editor.muted = QColor(p['secondary']); self.editor.apply_icons(self.mode)
 

@@ -73,7 +73,7 @@ class HomePage(QWidget):
     def __init__(self, app):
         super().__init__(); self.app = app
         lay = QVBoxLayout(self); lay.setSpacing(12)
-        trow = QHBoxLayout(); lay.addLayout(trow); trow.addWidget(label('드라마 집필실', 'Title'), 1)
+        trow = QHBoxLayout(); lay.addLayout(trow); from ui_header import PageTitle; trow.addWidget(PageTitle('home', '작품 관리'), 1)
         self.hide_btn = QPushButton('제목·표지 숨김'); self.hide_btn.setCheckable(True); self.hide_btn.setChecked(bool(app.settings.get('hide_titles')))
         self.hide_btn.setToolTip('옆 사람에게 작품 제목·표지·소개가 보이지 않게 화면 표시만 가립니다. 작품은 바뀌지 않으며 암호화가 아닙니다.')
         self.hide_btn.toggled.connect(self.set_hidden); trow.addWidget(self.hide_btn)
@@ -1049,7 +1049,7 @@ class CharactersPage(QWidget):
         from ui_speech import PeriodsTab, SpeechTab, LinesTab
         lay = QHBoxLayout(self)
         left = QVBoxLayout(); lay.addLayout(left, 1)
-        left.addWidget(label('등장인물', 'Title'))
+        from ui_header import PageTitle; left.addWidget(PageTitle('characters', '등장인물'))
         self.search = QLineEdit(); self.search.setPlaceholderText('이름·초성 검색 (Ctrl+F)'); self.search.setClearButtonEnabled(True); self.search.textChanged.connect(self.refresh); left.addWidget(self.search)
         import charsearch       # 3-5 검색 범위·정확히·필터·정렬
         srow = QHBoxLayout(); left.addLayout(srow)
