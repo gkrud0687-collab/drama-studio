@@ -63,7 +63,7 @@ HOME_VIEWS = (('shelf', '책장형'), ('gallery', '카드형'), ('list', '목록
 HOME_SIZES = (('small', '작게'), ('medium', '보통'), ('large', '크게'))
 HOME_FIELDS = (('type', '대본 유형'), ('genre', '메인 장르'), ('status', '진행 상태'), ('modified', '최근 수정일'), ('subgenres', '서브 장르'),
                ('episodes', '작성/목표 회차'), ('chars', '글자 수'), ('created', '생성일'), ('author', '작가명'), ('tags', '키워드'), ('target_date', '목표일'),
-               ('characters', '등장인물 수'), ('favorite', '즐겨찾기'), ('intro', '작품 소개'))      # 12-5 표시 항목 (v1.99 추가 3개)
+               ('characters', '등장인물 수'), ('favorite', '즐겨찾기'), ('intro', '작품 소개'), ('current', '현재 회차'))      # 12-5 표시 항목 (v1.99 추가 3개)
 RECENT_COUNTS = (3, 6, 9, 12)
 
 
@@ -429,6 +429,9 @@ class HomePage(QWidget):
         if k == 'target_date': return '목표일 ' + (sr.get('target_date') or '미정')
         if k == 'characters': return f"인물 {r.get('characters', 0)}명"
         if k == 'favorite': return '★ 즐겨찾기' if r.get('favorite') else ''
+        if k == 'current':      # 마지막으로 작업한 회차의 순번 (이 PC 기록, 숫자만)
+            n = self.app.settings.get('work_pos').get(r['id'], {}).get('ep_no')
+            return f'현재 {n}회' if n else '현재 회차 기록 없음'
         if k == 'intro':
             t = ' '.join((r.get('introduction') or '').split()); return (t[:40] + '…' if len(t) > 40 else t) or '작품 소개 없음'
         return ''

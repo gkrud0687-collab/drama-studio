@@ -442,7 +442,8 @@ k: v for k, v in self.settings.get('recent_opened').items() if k != id}; ro[id] 
         try:
             ed = self.editor.editor; sid = self.editor.scene
             r = self.work.db.execute('SELECT episode_id FROM scene WHERE id=?', (sid,)).fetchone() if sid else None
-            workpos.remember(self.settings, self.work.id, {'menu': self._work_menu, 'scene': sid, 'episode': r[0] if r else None,
+            ep_no = next((i for i, e in enumerate(self.work.episodes(), 1) if r and e['id'] == r[0]), None)
+            workpos.remember(self.settings, self.work.id, {'menu': self._work_menu, 'scene': sid, 'episode': r[0] if r else None, 'ep_no': ep_no,
                 'pos': ed.textCursor().position() if sid else 0, 'scroll': ed.verticalScrollBar().value() if sid else 0,
                 'ref_tab': self.ref_tabs.currentIndex(), 'focus': bool(self.focus_mode)})
         except Exception: pass

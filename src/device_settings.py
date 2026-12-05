@@ -28,7 +28,7 @@ DEFAULTS = {
     'editor_line_spacing': 100, 'editor_toolbar': True, 'editor_revmarks': True,
     'char_search_scope': 'name', 'char_search_exact': False, 'char_sort': 'default', 'char_sort_desc': False,
 }
-_HOME_FIELDS = ('type', 'genre', 'status', 'modified', 'subgenres', 'episodes', 'chars', 'created', 'author', 'tags', 'target_date', 'characters', 'favorite', 'intro')
+_HOME_FIELDS = ('type', 'genre', 'status', 'modified', 'subgenres', 'episodes', 'chars', 'created', 'author', 'tags', 'target_date', 'characters', 'favorite', 'intro', 'current')
 _CHOICES = {'material_sort': ('manual', 'title', 'modified', 'created'), 'names_view': ('dict', 'card', 'table'), 'names_sort': ('name', 'work', 'role_major', 'created', 'modified', 'first_used'), 'char_display': ('card', 'list', 'table'), 'char_group': ('role', 'none'),
             'open_target': ('last', 'write', 'episodes', 'characters', 'planning', 'home', 'ask'), 'board_sort': ('worked', 'title', 'progress'),
             'home_view': ('shelf', 'gallery', 'list'), 'home_size': ('small', 'medium', 'large'), 'home_recent_count': (3, 6, 9, 12),
