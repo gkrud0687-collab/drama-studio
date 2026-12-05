@@ -4,6 +4,7 @@
 * 이름·뜻·한자는 직접 입력 또는 기존 인물 참조만. 자동 생성·추천·AI 없음.
 * 보기·정렬·표 열·상태 색·빈 항목 숨김·상세 패널 접기는 이 PC 설정(device.json, 이름 글자는 저장하지 않음).
 """
+from ui_flow import FlowLayout
 from PySide6.QtCore import Qt, QSize
 from PySide6.QtGui import QColor, QBrush
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLineEdit, QComboBox, QCheckBox, QListWidget, QListWidgetItem, QStackedWidget,
@@ -58,7 +59,7 @@ class NamesPage(QWidget):
         self.exact = QCheckBox('정확히'); self.exact.setToolTip('항목 전체가 검색어와 같은 것만 (공백·대소문자 무시)'); self.exact.toggled.connect(self.fill); top.addWidget(self.exact)
         self.state = QComboBox(); self.state.addItem('전체 상태', ''); [self.state.addItem(x, x) for x in STATES]; self.state.addItem('중복 이름만', 'dup'); self.state.currentIndexChanged.connect(self.fill); top.addWidget(self.state)
         self.show_trash = QCheckBox('휴지통 보기'); self.show_trash.toggled.connect(self.fill); top.addWidget(self.show_trash)
-        frow = QHBoxLayout(); lay.addLayout(frow)
+        frow = FlowLayout(); lay.addLayout(frow)       # 12-16: 좁으면 다음 줄로
         self.filters = {}
         for key, name in (('gender', '성별'), ('role', '역할'), ('work', '작품'), ('genre', '장르'), ('tag', '태그')):
             c = QComboBox(); c.addItem(f'{name} 전체', ''); c.setMinimumContentsLength(6); c.currentIndexChanged.connect(self.fill); frow.addWidget(c); self.filters[key] = c
@@ -107,7 +108,7 @@ class NamesPage(QWidget):
                 if k == 'image': w.setPlaceholderText('이미지 등록 미구현'); w.setEnabled(False)
             self.inputs[k] = w; f.addRow(LABELS[k], w)
         sc = QScrollArea(); sc.setWidgetResizable(True); sc.setWidget(form); right.addWidget(sc, 1)
-        rows = (QHBoxLayout(), QHBoxLayout()); right.addLayout(rows[0]); right.addLayout(rows[1])      # 상세 패널이 좁아도 단추가 잘리지 않게 두 줄
+        rows = (FlowLayout(), FlowLayout()); right.addLayout(rows[0]); right.addLayout(rows[1])      # 상세 패널이 좁아도 단추가 잘리지 않게 두 줄
         for i, (t, fn, name) in enumerate((('이름 추가', self.add, 'Primary'), ('줄 단위 일괄 추가', self.add_lines, None), ('변경 적용', self.apply, 'Primary'),
                             ('독립 복제', self.copy_ref, None), ('현재 작품 인물로 배정', self.assign, None), ('휴지통으로/복원', self.trash, 'Danger'))):
             b = QPushButton(t); b.clicked.connect(fn); rows[i // 3].addWidget(b)

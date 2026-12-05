@@ -1,5 +1,6 @@
 """v1.42 screens. Every screen reads the same canonical IDs from StudioProject.
 Screens not implemented yet say so plainly (no fake data, no fake security status)."""
+from ui_flow import FlowLayout
 from datetime import datetime
 from pathlib import Path
 from PySide6.QtCore import Qt, Signal, QTimer, QSize
@@ -61,7 +62,8 @@ NOT_IMPLEMENTED = {
 HOME_VIEWS = (('shelf', '책장형'), ('gallery', '카드형'), ('list', '목록형'))
 HOME_SIZES = (('small', '작게'), ('medium', '보통'), ('large', '크게'))
 HOME_FIELDS = (('type', '대본 유형'), ('genre', '메인 장르'), ('status', '진행 상태'), ('modified', '최근 수정일'), ('subgenres', '서브 장르'),
-               ('episodes', '작성/목표 회차'), ('chars', '글자 수'), ('created', '생성일'), ('author', '작가명'), ('tags', '키워드'), ('target_date', '목표일'))
+               ('episodes', '작성/목표 회차'), ('chars', '글자 수'), ('created', '생성일'), ('author', '작가명'), ('tags', '키워드'), ('target_date', '목표일'),
+               ('characters', '등장인물 수'), ('favorite', '즐겨찾기'), ('intro', '작품 소개'))      # 12-5 표시 항목 (v1.99 추가 3개)
 RECENT_COUNTS = (3, 6, 9, 12)
 
 
@@ -96,7 +98,7 @@ class HomePage(QWidget):
         self.works.itemSelectionChanged.connect(self._sel_info)
         l.addWidget(self.works, 1)
         self.sel_info = label('', 'Muted'); l.addWidget(self.sel_info)
-        row = QHBoxLayout(); l.addLayout(row)
+        row = FlowLayout(); l.addLayout(row)          # 12-16: 좁은 창에서는 단추가 다음 줄로
         b = QPushButton('새 작품 만들기'); b.setObjectName('Primary'); b.clicked.connect(self.new_work); row.addWidget(b)
         b = QPushButton('선택 작품 열기'); b.clicked.connect(self.open_selected); row.addWidget(b)
         self.trash_btn = QPushButton('휴지통으로 이동'); self.trash_btn.setObjectName('Danger'); self.trash_btn.clicked.connect(self.trash_selected); row.addWidget(self.trash_btn)
@@ -126,7 +128,7 @@ class HomePage(QWidget):
         self.cover_lbl = QLabel(); self.cover_lbl.setFixedSize(120, 180); db.addWidget(self.cover_lbl, 0, Qt.AlignTop)
         col = QVBoxLayout(); db.addLayout(col, 1)
         self.detail_text = label('작품을 선택하세요.'); self.detail_text.setTextFormat(Qt.PlainText); col.addWidget(self.detail_text)
-        brow = QHBoxLayout(); col.addLayout(brow)
+        brow = FlowLayout(); col.addLayout(brow)       # 12-16: 좁으면 다음 줄로
         self.info_btn = QPushButton('상세 정보·표지 수정'); self.info_btn.clicked.connect(self.edit_info); brow.addWidget(self.info_btn)
         self.fav_btn = QPushButton('즐겨찾기'); self.fav_btn.clicked.connect(self.toggle_favorite); brow.addWidget(self.fav_btn)
         self.pin_btn = QPushButton('상단 고정'); self.pin_btn.clicked.connect(self.toggle_pinned); brow.addWidget(self.pin_btn)
@@ -415,6 +417,10 @@ class HomePage(QWidget):
         if k == 'author': return sr.get('author') or '작가 미정'
         if k == 'tags': return '#' + ' #'.join(sr.get('tags')) if sr.get('tags') else '키워드 없음'
         if k == 'target_date': return '목표일 ' + (sr.get('target_date') or '미정')
+        if k == 'characters': return f"인물 {r.get('characters', 0)}명"
+        if k == 'favorite': return '★ 즐겨찾기' if r.get('favorite') else ''
+        if k == 'intro':
+            t = ' '.join((r.get('introduction') or '').split()); return (t[:40] + '…' if len(t) > 40 else t) or '작품 소개 없음'
         return ''
 
     def _toggle_fold(self):
@@ -451,7 +457,7 @@ class HomePage(QWidget):
         if st['sort'] != 'free': res = [x for x in res if x[0].get('pinned')] + [x for x in res if not x[0].get('pinned')]     # 상단 고정 (즐겨찾기와 별개)
         for r0, hit in res:
             self._rows[r0['id']] = r0; r = self._show(r0)
-            extra = [self.field_text(r, k) for k in fields]
+            extra = [t for t in (self.field_text(r, k) for k in fields) if t]
             text = f"{'[고정] ' if r.get('pinned') else ''}{'★ ' if r['favorite'] else ''}{r['title']}" + (('\n' + '\n'.join(extra[:4] if view == 'gallery' else extra)) if gallery and extra else ''.join(f'   ·  {x}' for x in extra) if extra else '')
             if hit and hit != ['현재 제목']: text += ('\n' if gallery else '   ') + '[일치: ' + ', '.join(hit) + ']'
             try: icon = QIcon(render_cover({'title': r['title'], 'author': r.get('author', ''), 'cover': r.get('cover')}, r.get('cover_png'), cs))
@@ -759,7 +765,7 @@ class EditorPage(QWidget):
         self.view_mode.setCurrentIndex(max(0, self.view_mode.findData(app.settings.get('editor_view'))))
         self.scope_mode.setCurrentIndex(max(0, self.scope_mode.findData(app.settings.get('editor_scope'))))
         self.view_mode.currentIndexChanged.connect(self.change_view); self.scope_mode.currentIndexChanged.connect(self.change_view)
-        vrow = QHBoxLayout(); vrow.setContentsMargins(0, 0, 0, 0); self._view_row = vrow
+        vrow = FlowLayout(); vrow.setContentsMargins(0, 0, 0, 0); self._view_row = vrow     # 12-16: 좁으면 다음 줄로
         vrow.addWidget(label('보기', 'Muted')); vrow.addWidget(self.view_mode); vrow.addWidget(self.scope_mode)
         pv = QPushButton('출력 미리보기'); pv.clicked.connect(self.output_preview); vrow.addWidget(pv)
         from PySide6.QtWidgets import QMenu, QToolButton
@@ -797,6 +803,7 @@ class EditorPage(QWidget):
             b.clicked.connect(fn); bar.addWidget(b); self.tool_buttons.append(b)
         bar.addStretch()
         self.enter_hint = label('Enter: 다음 블록 · Shift+Enter: 줄바꿈 · 화자 줄에서 이름 입력 후 Enter', 'Muted', False); bar.addWidget(self.enter_hint, 1)
+        self.enter_hint.setWordWrap(True); self.enter_hint.setMinimumWidth(120)        # 12-16: 좁은 창에서는 줄바꿈
         from PySide6.QtWidgets import QSizePolicy
         self.enter_hint.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred); self.enter_hint.setMinimumWidth(0)   # 좁은 창에서 집필 화면 단추가 잘리지 않게 (안내 글은 툴팁에도)
         ph = asset_path('character_placeholder_neutral') or next(iter(sorted((ASSETS / 'character_placeholder').glob('*.png'))), None)
@@ -1014,6 +1021,10 @@ class CharactersPage(QWidget):
         self.list = QListWidget(); self.list.setSelectionMode(QAbstractItemView.ExtendedSelection); self.list.currentItemChanged.connect(self.select)
         self.list.itemSelectionChanged.connect(self._sel_count); self.list.setContextMenuPolicy(Qt.CustomContextMenu); self.list.customContextMenuRequested.connect(self.context_menu)
         self.list.itemClicked.connect(self._header_clicked)
+        import ui_states        # 12-16 (19)(20) 빈 목록·검색 결과 없음 안내
+        ui_states.attach(self.list, lambda: '' if not self.app.work else ('휴지통이 비어 있습니다.' if self.show_trash.isChecked() else
+                         '검색 결과가 없습니다. 검색어를 지우거나 필터·보기를 바꿔 보세요.' if (self.search.text().strip() or any(self.filters.values()) or self.view.currentData() != 'all') else
+                         '아직 등록한 인물이 없습니다. 아래 "인물 추가"를 눌러 주세요.'))
         self.table = CharTable(self); self.table.itemSelectionChanged.connect(self._table_sel); self.table.doubleClicked.connect(lambda _: self.open_detail())
         self.table.customContextMenuRequested.connect(self.context_menu)
         from PySide6.QtWidgets import QStackedWidget
@@ -1034,6 +1045,7 @@ class CharactersPage(QWidget):
         m.addAction('선택 인물을 템플릿으로 저장…', self.save_template); m.addAction('템플릿 지우기…', self.delete_template); m.addSeparator()
         m.addAction('개별 백업 파일로 저장…', self.export_backup); m.addAction('개별 백업 불러오기…', self.import_backup); m.addSeparator()
         m.addAction('역할 색…', self.edit_role_colors); self.cols_menu = m.addMenu('표형 열 고르기'); self.cols_menu.aboutToShow.connect(self._fill_cols_menu); m.addSeparator()
+        m.addAction('인물 프로필 출력…', self.export_profiles)
         m.addAction('출연 현황표…', self.appearance_table)
         m.addAction('이름 중복 검사…', self.name_scan)
         m.addAction('선택 인물 정보 수정 이력…', self.profile_history)
@@ -1052,7 +1064,7 @@ class CharactersPage(QWidget):
         self.photo_del = QPushButton('지우기'); self.photo_del.clicked.connect(self.delete_photo); prow.addWidget(self.photo_del)
         col = QVBoxLayout(); top.addLayout(col, 1)
         self.name = QLineEdit(); self.name.setPlaceholderText('이름 (F2)'); col.addWidget(self.name)
-        rrow = QHBoxLayout(); col.addLayout(rrow)
+        rrow = FlowLayout(); col.addLayout(rrow)       # 12-16
         self.role = QComboBox(); self.role.addItems(ROLES); rrow.addWidget(self.role)
         self.fav_cb = QCheckBox('즐겨찾기'); self.pin_cb = QCheckBox('목록 위 고정'); self.temp_cb = QCheckBox('임시')
         for k, cb in (('favorite', self.fav_cb), ('pinned', self.pin_cb), ('temporary', self.temp_cb)):
@@ -1560,6 +1572,15 @@ class CharactersPage(QWidget):
         if len(ids) < 2: QMessageBox.information(self, '인물 비교', '비교하려면 인물이 두 명 이상 있어야 합니다.'); return
         keys = [k for k in (self.app.settings.get('char_required') or []) if k in self.fields or k == 'A:역할'] or ['A:역할', 'A:성별', 'A:나이', 'A:한 줄 소개', 'C:직업', 'D:성격', 'G:말투', 'H:목표']
         CompareDialog(w, ids, keys, self).exec()
+
+    def export_profiles(self):
+        """09: 인물 프로필 출력 (PDF·DOCX·TXT·XLSX·CSV). 비밀·메모·이미지 기본 제외."""
+        from ui_dataexport import CharExportDialog
+        if not self.app.work: return None
+        self.app.editor_flush()
+        listed = [self.list.item(i).data(Qt.UserRole) for i in range(self.list.count()) if self.list.item(i).data(Qt.UserRole)]
+        sel = [i for i in self.selected_ids() if i] if not self.show_trash.isChecked() else []
+        d = CharExportDialog(self, self.app, sel, [] if self.show_trash.isChecked() else listed); d.exec(); return d
 
     def export_backup(self):
         from ui_charextras import BackupDialog

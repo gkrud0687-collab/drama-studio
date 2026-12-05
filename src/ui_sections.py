@@ -2,6 +2,7 @@
 회차: D 카드+상세(기본) · B 진행 보드 · C 목록 / 씬: A 스토리보드(기본) · B 세로 구성표 · C 목록.
 회차 제작 파일형(A안)은 v1.14에서 제외 확정. 카드·선은 Qt 위젯/페인터로 그린다(고정 배경 이미지 없음).
 """
+from ui_flow import FlowLayout
 import hashlib
 from PySide6.QtCore import Qt, QSize, QRect, QRectF, Signal
 from PySide6.QtGui import QColor, QPainter, QPen, QFont, QFontMetrics, QBrush
@@ -118,7 +119,7 @@ class EpisodesPage(QWidget):
         top = QHBoxLayout(); lay.addLayout(top)
         t = QLabel('회차·씬'); t.setObjectName('Title'); top.addWidget(t)
         self.summary = QLabel(''); self.summary.setObjectName('Muted'); top.addWidget(self.summary, 1)   # 9: 전체 및 현재 회차
-        bar = QHBoxLayout(); lay.addLayout(bar)
+        bar = FlowLayout(); lay.addLayout(bar)        # 12-16: 좁은 창에서는 다음 줄로
         self.search = QLineEdit(); self.search.setPlaceholderText('씬 검색 (제목·장소·요약·메모·태그)'); self.search.textChanged.connect(self.fill_scenes); bar.addWidget(self.search, 2)
         self.filter = QComboBox(); self.filter.addItem('모든 상태', None); [self.filter.addItem(x, x) for x in SCENE_STATES]; self.filter.currentIndexChanged.connect(self.fill_scenes); bar.addWidget(self.filter)
         self.ep_view = QComboBox(); [self.ep_view.addItem(n, k) for k, n in (('cards', '회차: 카드+상세'), ('board', '회차: 진행 보드'), ('list', '회차: 목록'))]
@@ -150,7 +151,7 @@ class EpisodesPage(QWidget):
         for wdg in (self.ep_cards, board_scroll, self.ep_table): self.ep_stack.addWidget(wdg)
         self.ep_cards.currentItemChanged.connect(lambda cur, _p: cur and self.select('episode', cur.data(Qt.UserRole)))
         self.ep_table.currentCellChanged.connect(lambda r, *_: r >= 0 and self.ep_table.item(r, 0) and self.select('episode', self.ep_table.item(r, 0).data(Qt.UserRole)))
-        row = QHBoxLayout(); el.addLayout(row); row2 = QHBoxLayout(); el.addLayout(row2)
+        row = FlowLayout(); el.addLayout(row); row2 = FlowLayout(); el.addLayout(row2)     # 12-16: 좁으면 다음 줄로
         for text, fn in (('회차 추가', self.add_episode), ('▲', lambda: self.shift_episode(-1)), ('▼', lambda: self.shift_episode(1)), ('복제…', self.dup_episode), ('문서 가져오기…', self.import_doc), ('휴지통으로', lambda: self.trash('episode'))):
             b = QPushButton(text); b.clicked.connect(fn); (row if text in ('회차 추가', '▲', '▼') else row2).addWidget(b)
             if text == '회차 추가': b.setToolTip('선택한 회차 바로 뒤에 추가합니다. 선택이 없으면 맨 뒤에 추가합니다.')
@@ -173,7 +174,7 @@ class EpisodesPage(QWidget):
         self.sc_table.currentCellChanged.connect(lambda r, *_: r >= 0 and self.sc_table.item(r, 0) and self.select('scene', self.sc_table.item(r, 0).data(Qt.UserRole)))
         for wdg in (self.sc_cards, self.sc_list): wdg.itemDoubleClicked.connect(lambda it: self.open_in_editor(it.data(Qt.UserRole)))   # 26
         self.sc_table.cellDoubleClicked.connect(lambda r, _c: self.open_in_editor(self.sc_table.item(r, 0).data(Qt.UserRole)))
-        row = QHBoxLayout(); sl.addLayout(row); row2 = QHBoxLayout(); sl.addLayout(row2)
+        row = FlowLayout(); sl.addLayout(row); row2 = FlowLayout(); sl.addLayout(row2)
         for text, fn in (('씬 추가', self.add_scene), ('◀', lambda: self.shift_scene(-1)), ('▶', lambda: self.shift_scene(1)), ('다른 회차로…', self.move_scene_other),
                          ('복제…', self.dup_scene), ('일괄 변경…', self.bulk_scenes), ('휴지통으로', lambda: self.trash('scene')), ('대본 집필로 이동', lambda: self.open_in_editor(self.sel[1] if self.sel[0] == 'scene' else None))):
             b = QPushButton(text); b.clicked.connect(fn); (row if text in ('씬 추가', '◀', '▶', '다른 회차로…') else row2).addWidget(b)

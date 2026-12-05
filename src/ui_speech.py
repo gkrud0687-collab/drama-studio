@@ -1,4 +1,5 @@
 """시기별 프로필(3-2)·말투·호칭·대사(3-6) 화면. 작가가 입력한 내용만 보여 주며 추천·분석·평가·자동 수정은 하지 않는다."""
+from ui_flow import FlowLayout   # 12-16: 좁은 창에서 단추 줄바꿈
 from pathlib import Path
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QListWidget, QListWidgetItem, QTableWidget, QTableWidgetItem,
@@ -48,7 +49,7 @@ class PeriodsTab(QWidget):
         super().__init__(); self.page = page; v = QVBoxLayout(self)
         v.addWidget(wl('같은 인물(같은 ID)의 시기별 정보입니다. 위쪽 "시기"에서 고르면 나이·외형·직업·성격·말투 등 시기마다 다를 수 있는 칸만 따로 적을 수 있고, 적지 않은 칸은 공통 정보를 씁니다.', True))
         self.list = QListWidget(); self.list.itemDoubleClicked.connect(lambda _: self.edit()); v.addWidget(self.list, 1)
-        row = QHBoxLayout(); v.addLayout(row)
+        row = FlowLayout(); v.addLayout(row)
         for text, fn in (('시기 추가…', self.add), ('편집…', self.edit), ('위로', lambda: self.move(-1)), ('아래로', lambda: self.move(1)), ('삭제', self.delete)):
             b = QPushButton(text); b.clicked.connect(fn); row.addWidget(b)
         row.addStretch()
@@ -157,7 +158,7 @@ class SpeechTab(QWidget):
         self.addr = QTableWidget(0, 5); self.addr.setHorizontalHeaderLabels(['방향', '호칭', '적용 범위', '메모', '확인']); self.addr.verticalHeader().hide()
         self.addr.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch); self.addr.setSelectionBehavior(QAbstractItemView.SelectRows); self.addr.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.addr.itemDoubleClicked.connect(lambda _: self.edit_addr()); bv.addWidget(self.addr, 1)
-        r = QHBoxLayout(); bv.addLayout(r)
+        r = FlowLayout(); bv.addLayout(r)
         for text, fn in (('호칭 추가…', self.add_addr), ('편집…', self.edit_addr), ('수정 이력', self.history), ('삭제', self.del_addr)):
             b = QPushButton(text); b.clicked.connect(fn); r.addWidget(b)
         r.addStretch()
@@ -274,7 +275,7 @@ class LinesTab(QWidget):
         self.list = QListWidget(); self.list.currentItemChanged.connect(self.show_context); self.list.itemDoubleClicked.connect(lambda _: self.go()); sp.addWidget(self.list)
         self.ctx = QTextBrowser(); sp.addWidget(self.ctx)
         box = QWidget(); bv = QVBoxLayout(box); bv.setContentsMargins(0, 0, 0, 0); sp.addWidget(box)
-        r = QHBoxLayout(); bv.addLayout(r)
+        r = FlowLayout(); bv.addLayout(r)
         for text, fn in (('원고로 이동', self.go), ('대표 대사로 보관', lambda: self.keep('대표')), ('대체 대사로 보관', lambda: self.keep('대체'))):
             b = QPushButton(text); b.clicked.connect(fn); r.addWidget(b)
         r.addStretch()
@@ -286,7 +287,7 @@ class LinesTab(QWidget):
         self.kind = QComboBox(); self.kind.addItems(LINE_KINDS); r.addWidget(self.kind)
         self.new_line = QLineEdit(); self.new_line.setPlaceholderText('직접 적어 보관'); r.addWidget(self.new_line, 1)
         b = QPushButton('보관'); b.clicked.connect(self.add_own); r.addWidget(b)
-        r = QHBoxLayout(); bv.addLayout(r)
+        r = FlowLayout(); bv.addLayout(r)
         b = QPushButton('선택한 보관 대사로 위 원고 대사 바꾸기…'); b.clicked.connect(self.swap); r.addWidget(b)
         self.undo_btn = QPushButton('마지막 교체 실행 취소'); self.undo_btn.setEnabled(False); self.undo_btn.clicked.connect(self.undo); r.addWidget(self.undo_btn)
         b = QPushButton('보관 삭제'); b.clicked.connect(self.del_kept); r.addWidget(b); r.addStretch()
