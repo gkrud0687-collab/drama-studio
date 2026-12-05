@@ -82,7 +82,8 @@ class Ui(unittest.TestCase):
         hp.hide_btn.click(); self.assertFalse(self.st.get('hide_titles')); self.assertIn('가상 탭 작품', shown())
         # 화면 가리기
         self.assertTrue(mw.cover_screen()); self.assertTrue(mw._cover.isVisible())
-        self.assertEqual(mw._cover.geometry(), mw.centralWidget().rect())
+        self.assertEqual(mw._cover.geometry(), mw.rect()); self.assertFalse(mw.toasts.isVisible())
+        mw.toast('가상 알림'); self.assertFalse(mw.toasts.isVisible() and mw.toasts.geometry().intersects(mw._cover.geometry()) and mw.children().index(mw.toasts) > mw.children().index(mw._cover))
         shot = os.environ.get('DRAMA_SHOT_DIR')
         if shot: mw.grab().save(os.path.join(shot, 'v194_screen_cover.png'))
         self.assertTrue(mw.uncover_screen()); self.assertFalse(mw._cover.isVisible()); self.assertFalse(mw.uncover_screen())

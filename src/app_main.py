@@ -490,14 +490,14 @@ k: v for k, v in self.settings.get('recent_opened').items() if k != id}; ro[id] 
         """11 '편집 화면 즉시 숨기기': 창 전체를 바로 가린다. 누르거나 키를 누르면 다시 보인다(잠금·암호화 아님)."""
         if getattr(self, '_cover', None) is None:
             from PySide6.QtWidgets import QLabel as _L
-            c = _L(self.centralWidget()); c.setObjectName('ScreenCover'); c.setAlignment(Qt.AlignCenter)
+            c = _L(self); c.setObjectName('ScreenCover'); c.setAlignment(Qt.AlignCenter)
             c.setText('화면을 가렸습니다\n\n누르거나 아무 키나 누르면 다시 보입니다\n(화면 가림은 잠금·암호화가 아닙니다)')
             c.setStyleSheet(f"background: {palette(self.settings.get('theme'), self.settings.get('mode'))['bg']}; font-size: 16pt;")
             c.setFocusPolicy(Qt.StrongFocus)
             c.mousePressEvent = lambda e: self.uncover_screen(); c.keyPressEvent = lambda e: self.uncover_screen()
             self._cover = c
         self.editor_flush()
-        c = self._cover; c.setGeometry(self.centralWidget().rect()); c.show(); c.raise_(); c.setFocus(); return True
+        c = self._cover; c.setGeometry(self.rect()); self.toasts.hide(); c.show(); c.raise_(); c.setFocus(); return True   # 상태줄·알림까지 가림
 
     def uncover_screen(self):
         c = getattr(self, '_cover', None)
@@ -507,7 +507,7 @@ k: v for k, v in self.settings.get('recent_opened').items() if k != id}; ro[id] 
     def resizeEvent(self, e):
         super().resizeEvent(e)
         c = getattr(self, '_cover', None)
-        if c is not None and c.isVisible(): c.setGeometry(self.centralWidget().rect())
+        if c is not None and c.isVisible(): c.setGeometry(self.rect())
 
     def with_work(self, id, fn):
         if self.work and self.work.id == id: fn(self.work); return

@@ -49,6 +49,8 @@ class ToastHost(QWidget):
         while len(self.cards) > self.MAX: self._drop(self.cards[0])
         QTimer.singleShot(ms, card, lambda c=card: self._drop(c))   # 창·카드가 먼저 사라지면 자동 취소
         self.relayout(); self.show(); self.raise_()
+        c = getattr(self.win, '_cover', None)
+        if c is not None and c.isVisible(): c.raise_()     # 화면 가리기 중에는 알림도 가림
 
     def _drop(self, card):
         if card in self.cards:
