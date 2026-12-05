@@ -72,7 +72,7 @@ def stylesheet(p, ui_font_px=14, strong=False, title_family='', ui_family=''):
     QLabel#Heading {{ font-size: 20px; font-weight: 700;{title_css} }}
     QLabel#Muted {{ color: {muted}; font-size: 12px; }}
     QLabel#Badge {{ background: {p['secondary']}; color: {d['badge_text']}; border-radius: 7px; padding: 2px 8px; font-size: 12px; }}
-    QToolButton#Menu {{ background: transparent; border: none; border-radius: 9px; padding: 8px 12px; text-align: left; }}
+    QToolButton#Menu {{ background: transparent; border: none; border-radius: 9px; padding: 8px 10px; text-align: left; }}
     QToolButton#Menu:hover {{ background: {hover}; }}
     QToolButton#Menu:checked {{ background: {p['primary']}; color: {sel_text}; font-weight: 700; }}
     QPushButton {{ background: {p['surface']}; border: 1px solid {border}; border-radius: 9px; padding: 8px 14px; min-height: 20px; }}

@@ -64,7 +64,7 @@ class Window(unittest.TestCase):
                 for key in mw.pages:
                     mw.go(key); app.processEvents(); app.processEvents()
                     sa = mw.stack._wrap[mw.pages[key]]
-                    self.assertLessEqual(mw.pages[key].width(), sa.maximumViewportSize().width(), f'{key} {W}x{H}: 가로 스크롤')
+                    self.assertLessEqual(mw.pages[key].width(), sa.maximumViewportSize().width(), f'{key} {W}x{H}: 가로 스크롤 (사이드바 {mw.menu_panel.width()}, 패널 {mw.detail.isVisible()}/{mw.reference.isVisible()}, 분할 {mw.split.sizes()}, 최소 {mw.pages[key].minimumSizeHint().width()})')
                     if shot and (W, H) == (1366, 768): mw.grab().save(os.path.join(shot, f'v198_{key}_1366.png'))
             self.assertLessEqual(mw.minimumSizeHint().width(), 1000)               # 상태줄 글이 창 최소 폭을 늘리지 않음
             mw.resize(1366, 768); mw.go('home'); app.processEvents()
