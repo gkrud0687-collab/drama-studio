@@ -193,6 +193,9 @@ class MainWindow(QMainWindow):
         self.st_save = QLabel('저장: -'); self.st_sync = QLabel(''); self.st_count = QLabel(''); self.st_scene = QLabel(''); self.st_zoom = QLabel('')
         for w in (self.st_save, self.st_sync, self.st_count, self.st_scene, self.st_zoom): sb.addWidget(w)
         self.refresh_sync_status()
+        from PySide6.QtWidgets import QProgressBar
+        self.st_prog = QProgressBar(); self.st_prog.setObjectName('StatusProg'); self.st_prog.setFixedSize(110, 16); self.st_prog.setRange(0, 100); self.st_prog.setFormat('진행률 %p%'); self.st_prog.setToolTip('완료로 표시한 회차 ÷ 목표 회차(없으면 전체 회차)'); self.st_prog.hide()
+        sb.addPermanentWidget(self.st_prog)
         self.toast_label = QLabel(''); sb.addPermanentWidget(self.toast_label)
         self.st_fold = QLabel(''); self.st_fold.setObjectName('Muted'); self.st_fold.setMinimumWidth(40)   # 상태줄 글이 창 최소 폭을 늘리지 않게(좁으면 잘림, 전체 글은 풍선 도움말)
         self.st_fold.setToolTip('창을 넓히면 다시 펼쳐집니다. 환경설정 → 화면 배치에서 자동 접기를 끌 수 있습니다.')
@@ -201,6 +204,7 @@ class MainWindow(QMainWindow):
         self._shortcuts = []; self.apply_shortcuts()
         self.toasts = ToastHost(self)
         self.timer = QTimer(self); self.timer.timeout.connect(self.tick); self.timer.start(250)
+        self.prog_timer = QTimer(self); self.prog_timer.timeout.connect(self.refresh_progress); self.prog_timer.start(3000)
         self.draft = None; self.draft_paused = False
         self.draft_timer = QTimer(self); self.draft_timer.setSingleShot(True); self.draft_timer.timeout.connect(self.write_draft)
         self.focus_mode = False
@@ -255,6 +259,14 @@ class MainWindow(QMainWindow):
         self.collapse_btn.setText('≡' if c else '≡  메뉴 접기'); self.work_label.setVisible(not c)
         self.settings.set('menu_collapsed', c); self.settings.save()
 
+    def refresh_progress(self):
+        """상태줄 진행률: 작가가 '완료'로 표시한 회차 ÷ (목표 회차 또는 전체 회차). 새 계산이 아니라 기존 회차 진행 값이다."""
+        try:
+            if not self.work: self.st_prog.hide(); return
+            p = self.work.episode_progress(); base = p['target'] or p['total']
+            self.st_prog.setValue(min(100, round(100 * p['done'] / base)) if base else 0); self.st_prog.show()
+        except Exception: self.st_prog.hide()
+
     def current_key(self):
         page = self.stack.currentWidget(); return next((k for k, v in self.pages.items() if v is page), '')
 
@@ -298,6 +310,7 @@ class MainWindow(QMainWindow):
         for k, b in self.menu_buttons.items(): b.setChecked(k == key)
         page = self.pages[key]; self.stack.setCurrentWidget(page)
         if hasattr(page, 'refresh'): page.refresh()
+        self.refresh_progress()
         self._fold_override = False; self.fit_panels(); QTimer.singleShot(0, self, self.fit_panels)   # 화면 배치가 끝난 뒤 한 번 더
         if key not in ('home', 'settings', 'backup'): self._work_menu = key
         self.settings.set('last_menu', key); self.remember_pos(); self.settings.save()

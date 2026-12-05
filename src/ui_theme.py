@@ -98,12 +98,17 @@ def stylesheet(p, ui_font_px=14, strong=False, title_family='', ui_family=''):
     QScrollBar:horizontal {{ background: transparent; height: 10px; margin: 2px; }}
     QScrollBar::handle:horizontal {{ background: {border}; border-radius: 4px; min-width: 28px; }}
     QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {{ width: 0; }}
+    QListWidget#CatTabs {{ background: transparent; border: none; }}
+    QListWidget#CatTabs::item {{ background: {p['surface']}; border: 1px solid {border}; border-radius: 9px; padding: 4px 10px; }}
+    QListWidget#CatTabs::item:selected {{ background: {p['primary']}; color: {sel_text}; font-weight: 700; border-color: {p['secondary']}; }}
     QListWidget::item, QTreeWidget::item {{ padding: 6px; border-radius: 6px; }}
     QListWidget::item:selected, QTreeWidget::item:selected {{ background: {hover}; color: {p['text']}; }}
     QTabWidget::pane {{ border: 1px solid {border}; border-radius: 8px; background: {p['surface']}; }}
     QTabBar::tab {{ background: transparent; padding: 7px 12px; border-bottom: 2px solid transparent; }}
     QTabBar::tab:selected {{ border-bottom: 2px solid {p['secondary']}; font-weight: 700; }}
     QStatusBar {{ background: {p['surface']}; border-top: 1px solid {border}; }}
+    QProgressBar#StatusProg {{ background: {p['bg']}; border: 1px solid {border}; border-radius: 8px; text-align: center; font-size: 11px; }}
+    QProgressBar#StatusProg::chunk {{ background: {p['primary']}; border-radius: 7px; }}
     QStatusBar QLabel {{ padding: 0 10px; font-size: 12px; }}
     QStatusBar QToolButton {{ padding: 2px 10px; font-size: 12px; border-radius: 7px; }}
     QStatusBar QToolButton:checked {{ background: {p['primary']}; color: {sel_text}; border-color: {p['primary']}; }}

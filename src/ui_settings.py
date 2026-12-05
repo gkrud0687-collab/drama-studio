@@ -27,14 +27,21 @@ COMPONENTS = (('Python', None, 'PSF'), ('PySide6', 'PySide6', 'LGPLv3'), ('crypt
 class SettingsPage(QWidget):
     def __init__(self, app):
         super().__init__(); self.app = app; self.s = app.settings; self.words = {}
-        lay = QHBoxLayout(self)
-        left = QVBoxLayout(); lay.addLayout(left)
-        self.search = QLineEdit(); self.search.setPlaceholderText('설정 검색'); self.search.setClearButtonEnabled(True); self.search.textChanged.connect(self.filter); left.addWidget(self.search)
-        self.cats = QListWidget(); self.cats.setFixedWidth(210); left.addWidget(self.cats, 1)
-        self.result = label('', 'Muted'); self.result.setFixedWidth(210); left.addWidget(self.result)
+        lay = QVBoxLayout(self)
+        from ui_header import PageTitle
+        lay.addWidget(PageTitle('settings', '환경설정'))
+        top = QHBoxLayout(); lay.addLayout(top)       # UI 개정: 분류를 위쪽 탭 줄로(설정 내용·검색은 그대로)
+        self.search = QLineEdit(); self.search.setPlaceholderText('설정 검색'); self.search.setClearButtonEnabled(True); self.search.textChanged.connect(self.filter); self.search.setMaximumWidth(280); top.addWidget(self.search)
+        self.result = label('', 'Muted'); top.addWidget(self.result, 1)
+        from PySide6.QtWidgets import QListView
+        from PySide6.QtCore import QSize
+        self.cats = QListWidget(); self.cats.setObjectName('CatTabs'); self.cats.setFlow(QListView.LeftToRight); self.cats.setWrapping(True); self.cats.setResizeMode(QListView.Adjust)
+        self.cats.setSpacing(4); self.cats.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff); self.cats.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded); self.cats.setMovement(QListView.Static)
+        self.cats.setFixedHeight(100); lay.addWidget(self.cats)
         self.stack = QStackedWidget(); lay.addWidget(self.stack, 1)
+        fm = self.cats.fontMetrics()
         for c in CATS:
-            self.cats.addItem(c); self.stack.addWidget(self.page(c))
+            self.cats.addItem(c); self.cats.item(self.cats.count() - 1).setSizeHint(QSize(fm.horizontalAdvance(c) + 60, 38)); self.stack.addWidget(self.page(c))
         self.cats.currentRowChanged.connect(self._cat_changed)
         last = self.s.get('settings_last'); self.cats.setCurrentRow(last if 0 <= last < len(CATS) else 1)
 

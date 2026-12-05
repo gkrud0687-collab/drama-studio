@@ -25,6 +25,7 @@ class Panels(unittest.TestCase):
         self.assertIn('', h._chip_btns); self.assertEqual(h._chip_btns[''].text(), '전체 (1)')
         st_name = h._rows[next(iter(h._rows))]['status']; self.assertIn(st_name, h._chip_btns)
         h._set_chip(st_name); self.assertEqual(h.works.count(), 1); h._set_chip(st_name); self.assertEqual(h._chip, '')   # 같은 칩을 다시 누르면 전체
+        mw.go('write'); mw.refresh_progress(); self.assertTrue(mw.st_prog.isVisible()); self.assertEqual(mw.st_prog.value(), 0)      # 완료 회차 0
         mw.close()
 
 
