@@ -42,9 +42,13 @@ def options(rows, key):
     return sorted(vals, key=norm)
 
 
-def filter_rows(rows, *, state='', dup=False, gender='', role='', work='', genre='', tag='', favorite=False):
-    out = []
+def filter_rows(rows, *, state='', dup=False, gender='', role='', work='', genre='', tag='', favorite=False, days=0, now=None):
+    out = []; cut = None
+    if days:
+        from datetime import datetime, timedelta, timezone
+        cut = ((now or datetime.now(timezone.utc)) - timedelta(days=days)).isoformat(timespec='seconds')
     for r in rows:
+        if cut and (r.get('modified') or '') < cut: continue
         if state and r['status'] != state: continue
         if dup and not r.get('duplicate'): continue
         if favorite and not r.get('favorite'): continue

@@ -24,6 +24,7 @@ from materialimages import MaterialImagesMixin
 from materialfiles import MaterialFilesMixin
 from sectionpurge import SectionPurgeMixin
 from charfields import CharFieldsMixin
+from charfilters import CharFiltersMixin
 from charlife import CharLifeMixin
 from templates import TemplatesMixin
 from storage import StorageCatalogMixin, VersionsMixin
@@ -123,7 +124,7 @@ class StudioCatalog(WorkSearchMixin, StorageCatalogMixin, RecoveryCatalog):
         p = super().open(id)
         w = StudioProject(self, id, p.db, p.base)
         try:
-            w._relmap_schema(); w._cover_schema(); w._sections_schema(); w._planning_schema(); w._records_schema(); w._templates_schema(); w._versions_schema(); w._charimages_schema(); w._charextras_schema(); w._speech_schema(); w._sceneimages_schema(); w._materialimages_schema(); w._materialfiles_schema(); w._charfields_schema()
+            w._relmap_schema(); w._cover_schema(); w._sections_schema(); w._planning_schema(); w._records_schema(); w._templates_schema(); w._versions_schema(); w._charimages_schema(); w._charextras_schema(); w._speech_schema(); w._sceneimages_schema(); w._materialimages_schema(); w._materialfiles_schema(); w._charfields_schema(); w._charfilters_schema()
         except Exception:
             w.close(); raise
         return w
@@ -156,7 +157,7 @@ class StudioCatalog(WorkSearchMixin, StorageCatalogMixin, RecoveryCatalog):
             return {'cover': 'auto:1', 'cover_png': None}
 
 
-class StudioProject(CharFieldsMixin, SectionPurgeMixin, CharLifeMixin, MaterialFilesMixin, MaterialImagesMixin, SceneImagesMixin, SpeechMixin, CharExtrasMixin, CharImagesMixin, VersionsMixin, TemplatesMixin, RecordsMixin, PlanningMixin, FindReplaceMixin, SectionsMixin, CoverMixin, RelMapMixin, ProtectedProject):
+class StudioProject(CharFiltersMixin, CharFieldsMixin, SectionPurgeMixin, CharLifeMixin, MaterialFilesMixin, MaterialImagesMixin, SceneImagesMixin, SpeechMixin, CharExtrasMixin, CharImagesMixin, VersionsMixin, TemplatesMixin, RecordsMixin, PlanningMixin, FindReplaceMixin, SectionsMixin, CoverMixin, RelMapMixin, ProtectedProject):
     # ---------- structure queries ----------
     def episodes(self):
         rows = self.db.execute("SELECT e.id,e.title,e.position,COALESCE(m.data,'{}') FROM episode e LEFT JOIN episode_meta m ON m.id=e.id WHERE COALESCE(m.deleted,0)=0 ORDER BY e.position").fetchall()
