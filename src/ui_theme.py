@@ -56,7 +56,7 @@ def stylesheet(p, ui_font_px=14, strong=False, title_family='', ui_family=''):
     QWidget {{ background: {p['bg']}; color: {p['text']}; font-size: {ui_font_px}px;{ui_css} }}
     QFrame#Panel, QWidget#Panel {{ background: {p['surface']}; border: 1px solid {border}; border-radius: 12px; }}
     QFrame#Panel QWidget {{ background: transparent; }}
-    QToolButton {{ background: {p['surface']}; border: 1px solid {border}; border-radius: 9px; padding: 6px 12px; }}
+    QToolButton {{ background: {p['surface']}; border: 1px solid {border}; border-radius: 9px; padding: 5px 8px; }}
     QToolButton:hover {{ background: {hover}; border-color: {p['secondary']}; }}
     QToolButton#Primary {{ background: {p['primary']}; color: {sel_text}; border: none; font-weight: 700; }}
     QFrame#Panel QPushButton, QFrame#Panel QToolButton {{ background: {p['surface']}; }}
@@ -85,8 +85,8 @@ def stylesheet(p, ui_font_px=14, strong=False, title_family='', ui_family=''):
     QLineEdit, QPlainTextEdit, QTextEdit, QComboBox, QSpinBox, QListWidget, QTreeWidget, QTableWidget {{
         background: {p['surface']}; border: 1px solid {border}; border-radius: 7px; padding: 5px; selection-background-color: {p['primary']}; selection-color: {sel_text}; }}
     QFrame#Panel QLineEdit, QFrame#Panel QPlainTextEdit, QFrame#Panel QTextEdit, QFrame#Panel QComboBox, QFrame#Panel QSpinBox, QFrame#Panel QListWidget, QFrame#Panel QTreeWidget, QFrame#Panel QTableWidget {{ background: {p['bg']}; }}
-    QComboBox {{ padding: 5px 8px; min-height: 20px; }}
-    QComboBox::drop-down {{ border: none; width: 24px; background: transparent; }}
+    QComboBox {{ padding: 5px 4px 5px 6px; min-height: 20px; }}
+    QComboBox::drop-down {{ border: none; width: 20px; background: transparent; }}
     QComboBox::down-arrow {{ image: url({arrow}); width: 14px; height: 14px; }}
     QComboBox QAbstractItemView {{ background: {p['surface']}; border: 1px solid {border}; selection-background-color: {p['primary']}; selection-color: {sel_text}; }}
     QScrollBar:vertical {{ background: transparent; width: 10px; margin: 2px; }}
