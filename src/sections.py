@@ -165,16 +165,53 @@ class SectionsMixin:
                 order.insert(order.index(scene) + 1, new); self.reorder_scenes(episode, order)
         return new
 
-    def duplicate_episode(self, episode, *, body=True):
-        """06: 회차 전체 복제. 회차·씬·블록 모두 새 ID, 원본 바로 뒤에 놓는다."""
+    def insert_episode(self, title, after=None):
+        """06: 선택한 회차 바로 뒤에 새 회차. after가 없거나 휴지통 회차면 맨 뒤."""
+        with self.edit():
+            new = self.add_episode(title)
+            order = [e['id'] for e in self.episodes() if e['id'] != new]
+            if after in order:
+                order.insert(order.index(after) + 1, new); self.reorder_episodes(order)
+        return new
+
+    def search_episodes(self, query='', status=None):
+        """06: 회차 검색·필터. 제목·표시 번호·요약·메모·태그 문자 일치, 띄어 쓴 낱말은 모두 포함 (AI 검색 없음)."""
+        words = [x.casefold() for x in (query or '').split()]; out = []
+        for e in self.episodes():
+            m = e['meta']
+            if status and (m.get('status') or '기획 중') != status: continue
+            hay = ' '.join([e['title'], m.get('number', ''), m.get('summary', ''), m.get('memo', ''), ' '.join(m.get('tags', []))]).casefold()
+            if all(w in hay for w in words): out.append(e['id'])
+        return out
+
+    def bulk_scene_meta(self, scenes, *, status=None, add_tags=(), remove_tags=()):
+        """06/05-3: 여러 씬의 상태·태그를 한 번에. 원고·순서·다른 정보는 그대로. 바뀐 씬 수."""
+        scenes = list(dict.fromkeys(scenes or []))
+        for x in scenes: self._active_scene(x)
+        if status is not None and (not isinstance(status, str) or not status.strip() or len(status) > 40): raise ValueError('invalid status')
+        add = [t.strip() for t in add_tags if isinstance(t, str) and t.strip()]; rem = {t.strip() for t in remove_tags if isinstance(t, str) and t.strip()}
+        n = 0
+        with self.edit():
+            for x in scenes:
+                m = self.scene_meta(x); before = json.dumps(m, sort_keys=True, ensure_ascii=False)
+                if status is not None: m['status'] = status.strip()
+                if add or rem:
+                    tags = [t for t in m.get('tags', []) if t not in rem]
+                    m['tags'] = list(dict.fromkeys(tags + add))
+                    if not m['tags']: m.pop('tags')
+                if json.dumps(m, sort_keys=True, ensure_ascii=False) != before: self.set_meta('scene', x, m); n += 1
+        return n
+
+    def duplicate_episode(self, episode, *, body=True, info=True):
+        """06: 회차 전체 복제. 회차·씬·블록 모두 새 ID, 원본 바로 뒤에 놓는다. body=원고 포함, info=회차·씬 정보 포함 (씬 제목·번호는 항상)."""
         if not any(e['id'] == episode for e in self.episodes()): raise ValueError('inactive episode')
         with self.edit():
             title = self.db.execute('SELECT title FROM episode WHERE id=?', (episode,)).fetchone()[0]
             new = self.add_episode(title + ' (복제)')
-            m = {k: v for k, v in self.episode_meta(episode).items() if k != 'number'}
+            m = {k: v for k, v in self.episode_meta(episode).items() if k != 'number'} if info else {}
             if m: self.set_meta('episode', new, m)
             for s in self.scenes(episode):
-                c = self.duplicate_scene_into(s['id'], new, body=body)
+                c = self.duplicate_scene_into(s['id'], new, body=body, info=info, planned=info)
                 n = self.scene_meta(s['id']).get('number')
                 if n: m2 = self.scene_meta(c); m2['number'] = n; self.set_meta('scene', c, m2)
             order = [e['id'] for e in self.episodes() if e['id'] != new]
@@ -194,6 +231,13 @@ class SectionsMixin:
         actual = list(dict.fromkeys(c for p in per for c in p['actual']))   # 중복 집계 방지
         return {'scenes': len(sc), 'chars': sum(p['chars'] for p in per), 'dialogues': sum(p['dialogues'] for p in per), 'actual': actual,
                 'done_scenes': sum(1 for s in sc if s['meta'].get('status') == '완료')}
+
+    def episode_target(self, episode, minutes=None):
+        """06: 목표 대비. 목표가 없으면 None. minutes는 예상 러닝타임(미산정이면 None). 좋고 나쁨 판정 없음."""
+        m = self.episode_meta(episode); es = self.episode_stats(episode)
+        tc, tm = m.get('target_chars'), m.get('target_minutes')
+        return {'chars': es['chars'], 'target_chars': tc, 'chars_pct': round(es['chars'] * 100 / tc) if tc else None,
+                'minutes': minutes, 'target_minutes': tm, 'minutes_pct': round(minutes * 100 / tm) if tm and minutes is not None else None}
 
     def trash_impact(self, kind, id):
         """삭제 전 영향 안내 (05-3/06): 포함된 씬·블록·글자 수. 실제 삭제가 아니라 휴지통 이동."""

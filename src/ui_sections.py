@@ -133,6 +133,9 @@ class EpisodesPage(QWidget):
         # ---------------- episodes
         epw = QWidget(); el = QVBoxLayout(epw); el.setContentsMargins(0, 0, 0, 0); split.addWidget(epw)
         h = QLabel('회차'); h.setObjectName('Heading'); el.addWidget(h)
+        er = QHBoxLayout(); el.addLayout(er)
+        self.ep_search = QLineEdit(); self.ep_search.setPlaceholderText('회차 검색 (제목·번호·요약·메모·태그)'); self.ep_search.textChanged.connect(self.refresh); er.addWidget(self.ep_search, 1)
+        self.ep_filter = QComboBox(); self.ep_filter.addItem('모든 상태', None); [self.ep_filter.addItem(x, x) for x in EP_STATES]; self.ep_filter.currentIndexChanged.connect(self.refresh); er.addWidget(self.ep_filter)
         self.ep_stack = QStackedWidget(); el.addWidget(self.ep_stack, 1)
         self.ep_cards = CardList(self); self.ep_cards.setFlow(QListView.TopToBottom); self.ep_cards.setWrapping(False)
         self.ep_cards.orderChanged.connect(self.episodes_reordered)
@@ -142,14 +145,15 @@ class EpisodesPage(QWidget):
             lw = QListWidget(); lw.setMinimumWidth(120); col.addWidget(lw, 1); self.board_lists[st] = lw; self.board_lay.addLayout(col)
             lw.currentItemChanged.connect(lambda cur, _prev: cur and self.select('episode', cur.data(Qt.UserRole)))
         board_scroll = QScrollArea(); board_scroll.setWidget(self.ep_board); board_scroll.setWidgetResizable(True)
-        self.ep_table = QTableWidget(0, 6); self.ep_table.setHorizontalHeaderLabels(['번호', '제목', '상태', '씬', '글자 수', '목표 글자 수'])
+        self.ep_table = QTableWidget(0, 7); self.ep_table.setHorizontalHeaderLabels(['번호', '제목', '상태', '씬', '글자 수', '목표 글자 수', '목표 분량(분)'])
         self.ep_table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch); self.ep_table.setEditTriggers(QAbstractItemView.NoEditTriggers); self.ep_table.setSelectionBehavior(QAbstractItemView.SelectRows)
         for wdg in (self.ep_cards, board_scroll, self.ep_table): self.ep_stack.addWidget(wdg)
         self.ep_cards.currentItemChanged.connect(lambda cur, _p: cur and self.select('episode', cur.data(Qt.UserRole)))
         self.ep_table.currentCellChanged.connect(lambda r, *_: r >= 0 and self.ep_table.item(r, 0) and self.select('episode', self.ep_table.item(r, 0).data(Qt.UserRole)))
-        row = QHBoxLayout(); el.addLayout(row)
-        for text, fn in (('회차 추가', self.add_episode), ('문서 가져오기…', self.import_doc), ('▲', lambda: self.shift_episode(-1)), ('▼', lambda: self.shift_episode(1)), ('복제', self.dup_episode), ('휴지통으로', lambda: self.trash('episode'))):
-            b = QPushButton(text); b.clicked.connect(fn); row.addWidget(b)
+        row = QHBoxLayout(); el.addLayout(row); row2 = QHBoxLayout(); el.addLayout(row2)
+        for text, fn in (('회차 추가', self.add_episode), ('▲', lambda: self.shift_episode(-1)), ('▼', lambda: self.shift_episode(1)), ('복제…', self.dup_episode), ('문서 가져오기…', self.import_doc), ('휴지통으로', lambda: self.trash('episode'))):
+            b = QPushButton(text); b.clicked.connect(fn); (row if text in ('회차 추가', '▲', '▼') else row2).addWidget(b)
+            if text == '회차 추가': b.setToolTip('선택한 회차 바로 뒤에 추가합니다. 선택이 없으면 맨 뒤에 추가합니다.')
             if text == '휴지통으로': b.setObjectName('Danger')
             if text in '▲▼': b.setToolTip('선택 회차 순서 위/아래로 이동')
         # ---------------- scenes
@@ -162,18 +166,20 @@ class EpisodesPage(QWidget):
         self.sc_table.horizontalHeader().setSectionResizeMode(QHeaderView.Interactive); self.sc_table.horizontalHeader().setStretchLastSection(True)
         self.sc_table.setEditTriggers(QAbstractItemView.NoEditTriggers); self.sc_table.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.sc_list = QListWidget()
+        for x in (self.sc_table, self.sc_list): x.setSelectionMode(QAbstractItemView.ExtendedSelection)   # Ctrl·Shift로 여러 씬 선택 → 일괄 변경
         for wdg in (self.sc_cards, self.sc_table, self.sc_list): self.sc_stack.addWidget(wdg)
         self.sc_cards.currentItemChanged.connect(lambda cur, _p: cur and self.select('scene', cur.data(Qt.UserRole)))
         self.sc_list.currentItemChanged.connect(lambda cur, _p: cur and self.select('scene', cur.data(Qt.UserRole)))
         self.sc_table.currentCellChanged.connect(lambda r, *_: r >= 0 and self.sc_table.item(r, 0) and self.select('scene', self.sc_table.item(r, 0).data(Qt.UserRole)))
         for wdg in (self.sc_cards, self.sc_list): wdg.itemDoubleClicked.connect(lambda it: self.open_in_editor(it.data(Qt.UserRole)))   # 26
         self.sc_table.cellDoubleClicked.connect(lambda r, _c: self.open_in_editor(self.sc_table.item(r, 0).data(Qt.UserRole)))
-        row = QHBoxLayout(); sl.addLayout(row)
+        row = QHBoxLayout(); sl.addLayout(row); row2 = QHBoxLayout(); sl.addLayout(row2)
         for text, fn in (('씬 추가', self.add_scene), ('◀', lambda: self.shift_scene(-1)), ('▶', lambda: self.shift_scene(1)), ('다른 회차로…', self.move_scene_other),
-                         ('복제…', self.dup_scene), ('휴지통으로', lambda: self.trash('scene')), ('대본 집필로 이동', lambda: self.open_in_editor(self.sel[1] if self.sel[0] == 'scene' else None))):
-            b = QPushButton(text); b.clicked.connect(fn); row.addWidget(b)
+                         ('복제…', self.dup_scene), ('일괄 변경…', self.bulk_scenes), ('휴지통으로', lambda: self.trash('scene')), ('대본 집필로 이동', lambda: self.open_in_editor(self.sel[1] if self.sel[0] == 'scene' else None))):
+            b = QPushButton(text); b.clicked.connect(fn); (row if text in ('씬 추가', '◀', '▶', '다른 회차로…') else row2).addWidget(b)
             if text == '휴지통으로': b.setObjectName('Danger')
             if text == '대본 집필로 이동': b.setObjectName('Primary')
+            if text == '일괄 변경…': b.setToolTip('목록·세로 구성표 보기에서 Ctrl·Shift로 여러 씬을 고른 뒤 상태·태그를 한 번에 바꿉니다.')
         # ---------------- detail (21)
         self.detail = QScrollArea(); self.detail.setWidgetResizable(True); dw = QWidget(); self.detail.setWidget(dw); split.addWidget(self.detail)
         f = QFormLayout(dw); self.form = f
@@ -190,6 +196,7 @@ class EpisodesPage(QWidget):
         self.f_special = QComboBox(); self.f_special.setEditable(True); self.f_special.addItems(SPECIAL); f.addRow('특수 표기', self.f_special)
         self.f_tags = QLineEdit(); self.f_tags.setPlaceholderText('쉼표로 구분'); f.addRow('태그', self.f_tags)
         self.f_target = QSpinBox(); self.f_target.setRange(0, 10_000_000); self.f_target.setSpecialValueText('미정'); f.addRow('목표 글자 수', self.f_target)
+        self.f_minutes = QSpinBox(); self.f_minutes.setRange(0, 100_000); self.f_minutes.setSuffix(' 분'); self.f_minutes.setSpecialValueText('미정'); f.addRow('목표 분량', self.f_minutes)
         self.f_planned = QListWidget(); self.f_planned.setMaximumHeight(120); f.addRow('예정 등장인물', self.f_planned)
         self.f_actual = QLabel(''); self.f_actual.setWordWrap(True); f.addRow('실제 등장(원고)', self.f_actual)
         iw = QWidget(); il = QVBoxLayout(iw); il.setContentsMargins(0, 0, 0, 0)
@@ -232,11 +239,19 @@ class EpisodesPage(QWidget):
         target = w.info()['target_episodes']
         cur_ep = self._current_episode()
         cur_no = num.get(cur_ep, '-')
-        self.summary.setText(f"회차 {len(eps)}개 · 목표 {target if target is not None else '미정'} · 현재 집필 {cur_no}회")
-        for row, e in enumerate(eps):
+        q = self.ep_search.text(); stf = self.ep_filter.currentData(); ep_filtering = bool(q.strip() or stf)
+        shown_ids = set(w.search_episodes(q, stf)) if ep_filtering else None
+        self.summary.setText(f"회차 {len(eps)}개 · 목표 {target if target is not None else '미정'} · 현재 집필 {cur_no}회"
+                             + (f" · 회차 검색 결과 {len(shown_ids)}개" if ep_filtering else ''))
+        mins = self.runtime_minutes()
+        row = -1
+        for e in eps:
+            if ep_filtering and e['id'] not in shown_ids: continue
+            row += 1
             st = e['meta'].get('status') or '기획 중'; es = w.episode_stats(e['id'])
             tc = e['meta'].get('target_chars')
-            prog = f" / 목표 {tc:,}자" if tc else ''
+            tm = e['meta'].get('target_minutes'); pr = w.episode_target(e['id'], mins.get(e['id']))
+            prog = (f" / 목표 {tc:,}자 ({pr['chars_pct']}%)" if tc else '') + (f" · 목표 {tm}분" if tm else '')
             d = {'number': num[e['id']], 'title': e['title'], 'status': st, 'color': colors.get(st, '#C9C5BB'), 'current': e['id'] == cur_ep,
                  'lines': [f"씬 {es['scenes']}개 · 완료 {es['done_scenes']}개", f"{es['chars']:,}자{prog}", e['meta'].get('summary', '')],
                  'memo': e['meta'].get('memo', '')}
@@ -244,12 +259,31 @@ class EpisodesPage(QWidget):
             if e['id'] == self.episode: self.ep_cards.setCurrentItem(it)
             bi = QListWidgetItem(f"{num[e['id']]}. {e['title']}"); bi.setData(Qt.UserRole, e['id']); self.board_lists.get(st, self.board_lists['기획 중']).addItem(bi)
             self.ep_table.insertRow(row)
-            for c, v in enumerate((num[e['id']], e['title'], st, str(es['scenes']), f"{es['chars']:,}", f"{tc:,}" if tc else '미정')):
+            for c, v in enumerate((num[e['id']], e['title'], st, str(es['scenes']), f"{es['chars']:,}", f"{tc:,} ({pr['chars_pct']}%)" if tc else '미정',
+                                   (f"{tm} ({pr['minutes_pct']}%)" if pr['minutes_pct'] is not None else f"{tm} (예상 미산정)") if tm else '미정')):
                 ti = QTableWidgetItem(v); ti.setData(Qt.UserRole, e['id']); self.ep_table.setItem(row, c, ti)
         self.ep_cards.setGridSize(QSize(SIZES[self.card_size][0] + 12, SIZES[self.card_size][1] + 12)); self.sc_cards.setGridSize(self.ep_cards.gridSize())
+        self.ep_cards.setDragDropMode(QAbstractItemView.NoDragDrop if ep_filtering else QAbstractItemView.InternalMove)   # 검색 중에는 순서 이동 제한
         if not eps:
             it = QListWidgetItem('회차가 없습니다. "회차 추가"를 눌러 시작하세요.'); it.setFlags(Qt.NoItemFlags); self.ep_cards.addItem(it)
+        elif ep_filtering and not shown_ids:
+            it = QListWidgetItem('검색 결과가 없습니다.'); it.setFlags(Qt.NoItemFlags); self.ep_cards.addItem(it)
         self.fill_scenes()
+
+    def runtime_minutes(self):
+        """예상 러닝타임(분)을 회차 ID별로. 분당 글자 수를 정하지 않았으면 빈 사전(미산정)."""
+        from writeaid import runtime, runtime_config
+        if not runtime_config(self.app.work)['cpm']: return {}
+        rows, _total = runtime(self.app.work)
+        return {r['episode']: r['minutes'] for r in rows if r['minutes'] is not None}
+
+    def progress_text(self, episode):
+        w = self.app.work; pr = w.episode_target(episode, self.runtime_minutes().get(episode))
+        a = f"목표 글자 수 대비 {pr['chars_pct']}% ({pr['chars']:,} / {pr['target_chars']:,}자)" if pr['target_chars'] else '목표 글자 수 미정'
+        if not pr['target_minutes']: b = '목표 분량 미정'
+        elif pr['minutes'] is None: b = f"목표 분량 {pr['target_minutes']}분 · 예상 시간 미산정 (분석 → 예상 러닝타임에서 기준을 정하면 비교합니다)"
+        else: b = f"목표 분량 대비 {pr['minutes_pct']}% (예상 {pr['minutes']}분 / {pr['target_minutes']}분)"
+        return a + '\n' + b
 
     def _current_episode(self):
         sc = getattr(self.app.editor, 'scene', None); w = self.app.work
@@ -308,7 +342,7 @@ class EpisodesPage(QWidget):
             scene = kind == 'scene'
             for wd in (self.f_place, self.f_io, self.f_time, self.f_date, self.f_special, self.f_planned, self.f_imgs, self.img_add, self.img_del): wd.setEnabled(scene)
             self.fill_scene_images(id if scene else None)
-            self.f_target.setEnabled(not scene)
+            self.f_target.setEnabled(not scene); self.f_minutes.setEnabled(not scene); self.f_minutes.setValue(0)
             self.f_status.clear(); self.f_status.addItems(SCENE_STATES if scene else EP_STATES)
             if scene:
                 s = w.db.execute('SELECT heading FROM scene WHERE id=?', (id,)).fetchone()[0]; m = w.scene_meta(id); ss = w.scene_stats(id)
@@ -330,8 +364,8 @@ class EpisodesPage(QWidget):
                 for x in (self.f_place, self.f_date): x.clear()
                 for x in (self.f_io, self.f_time, self.f_special): x.setCurrentText('')
                 self.d_head.setText('회차 정보'); self.f_title.setText(e['title']); self.f_status.setCurrentText(m.get('status') or '기획 중')
-                self.f_target.setValue(m.get('target_chars') or 0); self.f_planned.clear(); self.f_actual.setText(f"{len(es['actual'])}명")
-                self.f_stats.setText(f"씬 {es['scenes']}개 · 완료 {es['done_scenes']}개 · 글자 수 {es['chars']:,} · 대사 {es['dialogues']}\n완료 여부는 작가가 직접 지정합니다 (글자 수로 자동 판정하지 않음).")
+                self.f_target.setValue(m.get('target_chars') or 0); self.f_minutes.setValue(m.get('target_minutes') or 0); self.f_planned.clear(); self.f_actual.setText(f"{len(es['actual'])}명")
+                self.f_stats.setText(f"씬 {es['scenes']}개 · 완료 {es['done_scenes']}개 · 글자 수 {es['chars']:,} · 대사 {es['dialogues']}\n{self.progress_text(id)}\n완료 여부는 작가가 직접 지정합니다 (글자 수로 자동 판정하지 않음).")
             m = w.scene_meta(id) if scene else next(x['meta'] for x in w.episodes() if x['id'] == id)
             self.f_number.setText(m.get('number', '')); self.f_tags.setText(', '.join(m.get('tags', [])))
             self.f_sum.setPlainText(m.get('summary', '')); self.f_memo.setPlainText(m.get('memo', ''))
@@ -383,7 +417,7 @@ class EpisodesPage(QWidget):
                 w.update_scene_info(id, self.f_title.text(), dict(base, place=self.f_place.text(), io=self.f_io.currentText(), time=self.f_time.currentText(),
                                                                     story_date=self.f_date.text(), special=self.f_special.currentText(), planned=planned))
             else:
-                w.update_episode(id, self.f_title.text(), dict(base, target_chars=self.f_target.value() or None))
+                w.update_episode(id, self.f_title.text(), dict(base, target_chars=self.f_target.value() or None, target_minutes=self.f_minutes.value() or None))
         except ValueError as e:
             QMessageBox.warning(self, '적용 실패', f'입력값을 확인해 주세요. 제목은 비울 수 없고, 표시 번호는 글자·숫자 12자 이내입니다. ({e})'); return
         self.app.changed(); self.refresh()
@@ -412,7 +446,11 @@ class EpisodesPage(QWidget):
     def add_episode(self):
         w = self.app.work
         if not w: return
-        e = w.add_episode(f'{len(w.episodes()) + 1}회'); self.episode = e; self.sel = ('episode', e); self.app.changed(); self.refresh()
+        after = self.sel[1] if self.sel[0] == 'episode' else None
+        ids = [x['id'] for x in w.episodes()]
+        title = f'{len(ids) + 1}회' if after not in ids or after == ids[-1] else '새 회차'
+        e = w.insert_episode(title, after if after in ids else None)
+        self.episode = e; self.sel = ('episode', e); self.app.changed(); self.refresh(); self.select('episode', e)
 
     def import_doc(self):
         """TXT·DOCX 가져오기: 미리보기 확인 후 지금 작품 뒤에 새 회차·씬으로 추가."""
@@ -461,8 +499,38 @@ class EpisodesPage(QWidget):
     def dup_episode(self):
         w = self.app.work
         if not w or self.sel[0] != 'episode': return
-        if not _confirm(self, '회차 복제', '선택한 회차와 그 안의 씬·원고를 새 ID로 복제해 바로 뒤에 놓습니다. 원본은 그대로 둡니다.'): return
-        self.app.editor_flush(); new = w.duplicate_episode(self.sel[1]); self.episode = new; self.sel = ('episode', new); self.app.changed(); self.refresh()
+        d = QDialog(self); d.setWindowTitle('회차 복제'); l = QVBoxLayout(d)
+        body = QCheckBox('원고 포함'); info = QCheckBox('요약·메모·태그·상태·목표, 씬 정보·예정 등장인물 포함')
+        for c in (body, info): c.setChecked(True); l.addWidget(c)
+        l.addWidget(QLabel('선택한 회차와 그 안의 씬을 새 ID로 복제해 바로 뒤에 놓습니다. 씬 제목은 항상 복제하고, 원본은 그대로 둡니다.'))
+        bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel); bb.accepted.connect(d.accept); bb.rejected.connect(d.reject); l.addWidget(bb)
+        if d.exec() != QDialog.Accepted: return
+        self.app.editor_flush(); new = w.duplicate_episode(self.sel[1], body=body.isChecked(), info=info.isChecked())
+        self.episode = new; self.sel = ('episode', new); self.app.changed(); self.refresh()
+
+    def selected_scenes(self):
+        """지금 보기에서 고른 씬들(목록·세로 구성표는 여러 개, 카드는 하나)."""
+        v = self.sc_stack.currentWidget()
+        if v is self.sc_table: ids = [self.sc_table.item(r.row(), 0).data(Qt.UserRole) for r in self.sc_table.selectionModel().selectedRows()]
+        elif v is self.sc_list: ids = [it.data(Qt.UserRole) for it in self.sc_list.selectedItems()]
+        else: ids = []
+        if not ids and self.sel[0] == 'scene': ids = [self.sel[1]]
+        return [i for i in dict.fromkeys(ids) if i]
+
+    def bulk_scenes(self):
+        w = self.app.work; ids = self.selected_scenes() if w else []
+        if not ids: QMessageBox.information(self, '씬 일괄 변경', '바꿀 씬을 먼저 고르세요. 목록·세로 구성표 보기에서 Ctrl·Shift로 여러 개를 고를 수 있습니다.'); return
+        d = QDialog(self); d.setWindowTitle('씬 일괄 변경'); f = QFormLayout(d)
+        f.addRow(QLabel(f'고른 씬 {len(ids)}개의 상태·태그를 바꿉니다. 원고와 다른 정보는 그대로입니다.'))
+        st = QComboBox(); st.addItem('바꾸지 않음', None); [st.addItem(x, x) for x in SCENE_STATES]; f.addRow('진행 상태', st)
+        add = QLineEdit(); add.setPlaceholderText('쉼표로 구분'); f.addRow('태그 더하기', add)
+        rem = QLineEdit(); rem.setPlaceholderText('쉼표로 구분'); f.addRow('태그 빼기', rem)
+        bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel); bb.accepted.connect(d.accept); bb.rejected.connect(d.reject); f.addRow(bb)
+        d.st, d.add, d.rem = st, add, rem; self._bulk_dialog = d
+        if d.exec() != QDialog.Accepted: return
+        split = lambda t: [x.strip() for x in t.split(',') if x.strip()]
+        n = w.bulk_scene_meta(ids, status=st.currentData(), add_tags=split(add.text()), remove_tags=split(rem.text()))
+        self.app.changed(); self.refresh(); self.app.toast(f'씬 {n}개를 바꿨습니다' if n else '바뀐 씬이 없습니다')
 
     def trash(self, kind):
         w = self.app.work
