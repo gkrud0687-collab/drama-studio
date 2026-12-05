@@ -101,3 +101,46 @@ def export_bytes(rows, fields, fmt):
         from address_export import xlsx_bytes
         return xlsx_bytes(data, title='이름 모음집', head=head, widths=tuple(30 if f in ('memo', 'meaning') else 16 for f in fields))
     raise ValueError('format')
+
+
+# ====================================================================== CSV 가져오기 (03-10)
+MAX_IMPORT_BYTES = 1024 * 1024
+MAX_IMPORT_ROWS = 2000
+IMPORT_FIELDS = [k for k in FIELDS if k not in ('image', 'created', 'modified')]
+_LABEL_TO_KEY = {LABELS[k]: k for k in IMPORT_FIELDS}
+
+
+def parse_csv(raw):
+    """이름 모음집 CSV(첫 줄은 항목 이름) → (항목 dict 목록, 건너뛴 줄 수). 이 프로그램이 내보낸 CSV 모양을 그대로 읽는다.
+
+    UTF-8(BOM 있어도 됨)이 아니면 Windows 한글 CSV(CP949)로 다시 읽는다. 이름이 빈 줄·알 수 없는 항목은 건너뛴다.
+    표 프로그램이 수식 방지로 붙인 앞의 작은따옴표는 뗀다. 크기·줄 수 한도를 넘으면 ValueError."""
+    if not isinstance(raw, (bytes, bytearray)) or len(raw) > MAX_IMPORT_BYTES: raise ValueError('file too large')
+    try: text = bytes(raw).decode('utf-8-sig')
+    except UnicodeDecodeError:
+        try: text = bytes(raw).decode('cp949')
+        except UnicodeDecodeError: raise ValueError('unreadable encoding')
+    rows = list(csv.reader(io.StringIO(text)))
+    if not rows: raise ValueError('empty file')
+    head = [h.strip() for h in rows[0]]; cols = {i: _LABEL_TO_KEY[h] for i, h in enumerate(head) if h in _LABEL_TO_KEY}
+    if 'name' not in cols.values(): raise ValueError('name column required')
+    if len(rows) - 1 > MAX_IMPORT_ROWS: raise ValueError('too many rows')
+    out, skipped = [], 0
+    for r in rows[1:]:
+        if not any(c.strip() for c in r): continue
+        e = {}
+        for i, k in cols.items():
+            v = (r[i] if i < len(r) else '').strip()
+            if len(v) > 1 and v[0] == "'" and v[1] in '=+-@': v = v[1:]
+            if k in ('former_names', 'tags'): e[k] = [x.strip() for x in v.split(',') if x.strip()]
+            elif k == 'favorite': e[k] = v in ('예', 'Y', 'y', 'TRUE', 'true', '1', '★')
+            else: e[k] = v[:2000]
+        if not (e.get('name') or '').strip(): skipped += 1; continue
+        e['name'] = e['name'][:200]
+        if e.get('status') not in STATES_OK: e['status'] = '미사용'
+        out.append(e)
+    return out, skipped
+
+
+from namebook import STATES as _STATES
+STATES_OK = _STATES[:5]

@@ -48,6 +48,27 @@ def summary(rows, today=None, last_backup_text='', free_text='', used_text=''):
     return out
 
 
+ALERT_DAYS = (0, 3, 7, 14)        # 2-6 임박 알림: 목표일이 며칠 이내면 알림 (0 = 끔)
+
+
+def deadline_alerts(rows, today=None, days=7):
+    """목표일이 days일 이내이거나 이미 지난 작품 [(작품 ID, 제목, 날짜, 남은 일수)] (완결·보관 제외, 가까운 순). 알림만 하고 상태는 바꾸지 않는다."""
+    if days not in ALERT_DAYS or days == 0: return []
+    today = today or date.today(); out = []
+    for r in rows:
+        if r.get('archived') or r.get('status') == '완결': continue
+        d = _date((r.get('search') or {}).get('target_date'))
+        if d and (d - today).days <= days: out.append((r['id'], r['title'], d, (d - today).days))
+    return sorted(out, key=lambda x: (x[3], x[1]))
+
+
+def alert_text(alerts):
+    """한 줄 안내. 알림이 없으면 빈 글자."""
+    if not alerts: return ''
+    _i, t, d, n = alerts[0]; when = f'D-{n}' if n > 0 else 'D-day' if n == 0 else f'{-n}일 지남'
+    return f'마감 임박: {t} {d.isoformat()} ({when})' + (f' 외 {len(alerts) - 1}개' if len(alerts) > 1 else '')
+
+
 def clean_order(v):
     """기기 설정의 카드 순서: 알려진 키만, 중복 없이, 빠진 키는 뒤에 기본 순서로."""
     seen = [k for i, k in enumerate(v or []) if k in CARD_KEYS and k not in (v or [])[:i]]

@@ -109,9 +109,9 @@ class NamesPage(QWidget):
             self.inputs[k] = w; f.addRow(LABELS[k], w)
         sc = QScrollArea(); sc.setWidgetResizable(True); sc.setWidget(form); right.addWidget(sc, 1)
         rows = (FlowLayout(), FlowLayout()); right.addLayout(rows[0]); right.addLayout(rows[1])      # 상세 패널이 좁아도 단추가 잘리지 않게 두 줄
-        for i, (t, fn, name) in enumerate((('이름 추가', self.add, 'Primary'), ('줄 단위 일괄 추가', self.add_lines, None), ('변경 적용', self.apply, 'Primary'),
+        for i, (t, fn, name) in enumerate((('이름 추가', self.add, 'Primary'), ('줄 단위 일괄 추가', self.add_lines, None), ('CSV 가져오기…', self.import_csv, None), ('변경 적용', self.apply, 'Primary'),
                             ('독립 복제', self.copy_ref, None), ('현재 작품 인물로 배정', self.assign, None), ('휴지통으로/복원', self.trash, 'Danger'))):
-            b = QPushButton(t); b.clicked.connect(fn); rows[i // 3].addWidget(b)
+            b = QPushButton(t); b.clicked.connect(fn); rows[i // 4].addWidget(b)
             if name: b.setObjectName(name)
         right.addWidget(label('이름·뜻·한자는 직접 입력하거나 기존 인물 정보를 참조합니다. 자동 생성·추천 기능은 없습니다. 작품 인물의 이름은 등장인물 화면에서 수정합니다.', 'Muted'))
         self._apply_view(); self._apply_panel()
@@ -316,6 +316,27 @@ class NamesPage(QWidget):
         if dups and not confirm(self, '같은 이름 확인', f"이미 있거나 겹치는 이름 {len(set(dups))}개가 있습니다: {', '.join(list(dict.fromkeys(dups))[:8])}\n그대로 추가할까요? (중복은 목록에서 따로 표시됩니다)"): return
         self.book.add_lines(text)
         if self._save(): self.fill()
+
+    def import_csv(self, path=None):
+        """이름 모음집 CSV 가져오기: 이 프로그램이 내보낸 CSV 모양(첫 줄이 항목 이름). 고른 파일은 읽기만 한다."""
+        if not self.book: return
+        if path is None:
+            path, _ = QFileDialog.getOpenFileName(self, 'CSV 파일 선택', '', 'CSV (*.csv)')
+            if not path: return
+        try:
+            with open(path, 'rb') as fh: raw = fh.read(nv.MAX_IMPORT_BYTES + 1)
+            entries, skipped = nv.parse_csv(raw)
+        except OSError: QMessageBox.warning(self, 'CSV 가져오기', '파일을 읽을 수 없습니다. 원본은 그대로입니다.'); return
+        except ValueError as e:
+            msg = {'file too large': '파일이 너무 큽니다(1MB까지).', 'too many rows': '줄이 너무 많습니다(2000줄까지).', 'name column required': '첫 줄에 "이름" 항목이 있어야 합니다. 이 프로그램에서 내보낸 CSV를 쓰세요.',
+                   'unreadable encoding': '글자 모양을 읽을 수 없습니다. UTF-8 또는 CP949로 저장해 주세요.'}.get(str(e), '읽을 수 없는 CSV입니다.')
+            QMessageBox.warning(self, 'CSV 가져오기', msg); return
+        if not entries: QMessageBox.information(self, 'CSV 가져오기', '가져올 이름이 없습니다.'); return
+        dups = [e['name'] for e in entries if self._same_names(e['name'])]
+        if not confirm(self, 'CSV 가져오기', f"이름 {len(entries)}개를 새 후보로 추가합니다." + (f" (이름이 비어 건너뛴 줄 {skipped}개)" if skipped else '') +
+                       (f"\n이미 있는 이름 {len(set(dups))}개는 중복으로 표시됩니다: {', '.join(list(dict.fromkeys(dups))[:6])}" if dups else '') + "\n계속할까요?"): return
+        for e in entries: self.book.add(e.pop('name'), **e)
+        if self._save(): self.fill(); self.app.toast(f'이름 {len(entries)}개를 가져왔습니다')
 
     def apply(self):
         r = self.cur

@@ -161,6 +161,12 @@ class HomePage(QWidget):
         # 2-9 작품 현황 (전체 통계·집필 중·즐겨찾기·고정·진행률·목표일·최근 백업·저장 공간)
         w, l = panel(); self.home_cards['overview'] = w
         l.addWidget(label('작품 현황', 'Heading'))
+        ar = QHBoxLayout(); l.addLayout(ar)
+        self.alert_label = label('', 'Muted'); self.alert_label.setWordWrap(True); ar.addWidget(self.alert_label, 1)
+        self.alert_days = QComboBox(); self.alert_days.setToolTip('목표일이 가까운 작품을 홈에서 알려 줍니다. 안내만 하며 작품 상태는 바뀌지 않습니다.')
+        import dashboard as _d
+        for n in _d.ALERT_DAYS: self.alert_days.addItem('임박 알림 끔' if n == 0 else f'목표일 {n}일 전부터 알림', n)
+        self.alert_days.setCurrentIndex(max(0, self.alert_days.findData(app.settings.get('deadline_alert_days')))); self.alert_days.currentIndexChanged.connect(self._alert_days); ar.addWidget(self.alert_days)
         self.overview = QListWidget(); self.overview.setWordWrap(True); self.overview.setMinimumHeight(150); self.overview.setMaximumHeight(220)
         self.overview.itemDoubleClicked.connect(lambda it: it.data(Qt.UserRole) and self.openWork.emit(it.data(Qt.UserRole))); l.addWidget(self.overview)
         # 12-4 A안 + C안 메모·할 일: 오늘의 집필량·목표, 오늘의 메모, 할 일, 이어서 집필
@@ -252,6 +258,8 @@ class HomePage(QWidget):
         try: used = human_size(sum(p.stat().st_size for p in st.root.iterdir() if p.is_file() and not p.is_symlink()))
         except OSError: used = '확인 불가'
         last = st.last_backup_time()
+        al = dashboard.deadline_alerts(self._index[0], days=self.app.settings.get('deadline_alert_days'))
+        self.alert_label.setText(('⚠ ' + dashboard.alert_text(al)) if al else ''); self.alert_label.setVisible(bool(al))
         self.overview.clear()
         for key, name, text, wid in dashboard.summary(self._index[0], last_backup_text=local_time(last) if last else '', free_text=free, used_text=used):
             it = QListWidgetItem(f'{name}: {text}'); it.setData(Qt.UserRole, wid); it.setData(Qt.UserRole + 1, key)
@@ -288,6 +296,9 @@ class HomePage(QWidget):
         elif pos.get('scene'): where = (where + ' · ' if where else '') + '마지막 씬 기억됨'
         self.last_text.setText('\n'.join([r['title'], f"{r['type']} · {r.get('genre') or '장르 미정'} · {r['status']}",
                                           f"작업 위치: {where or '처음부터'}", f"수정: {(r.get('modified') or '')[:16].replace('T', ' ')} (UTC)"]))
+
+    def _alert_days(self, *_):
+        self.app.settings.set('deadline_alert_days', self.alert_days.currentData()); self.app.settings.save(); self.refresh_overview()
 
     def _recent_count(self, *_):
         self.app.settings.set('home_recent_count', self.recent_n.currentData()); self.app.settings.save(); self.refresh_recent()
@@ -395,7 +406,41 @@ class HomePage(QWidget):
         for k, n in (HOME_FIELDS[:3] if shelf else HOME_FIELDS):
             a = m.addAction(n); a.setCheckable(True); a.setChecked(k in cur)
             a.toggled.connect(lambda on, k=k: self.set_field(key, k, on))
+        m.addSeparator(); m.addAction('표시 순서 바꾸기…', self.order_fields)
         m.exec(self.fields_btn.mapToGlobal(self.fields_btn.rect().bottomLeft()))
+
+    def ordered_fields(self, fields):
+        """2-3·12-5 목록 열 순서: 작가가 정한 순서(home_field_order)를 먼저, 정하지 않은 항목은 기본 순서로 뒤에."""
+        order = [x for x in self.app.settings.get('home_field_order') if x in fields]
+        return order + [x for x in fields if x not in order]
+
+    def order_fields(self):
+        """표시 항목의 순서를 끌어서 또는 위/아래 단추로 바꾼다 (기기별 저장, 작품은 바뀌지 않음)."""
+        from PySide6.QtWidgets import QDialog, QDialogButtonBox, QListWidgetItem
+        shelf = self.view_mode.currentData() == 'shelf'; key = 'shelf_fields' if shelf else 'home_fields'
+        names = dict(HOME_FIELDS); cur = self.ordered_fields(self.app.settings.get(key))
+        d = QDialog(self); d.setWindowTitle('표시 항목 순서'); v = QVBoxLayout(d)
+        v.addWidget(label('끌어서 놓거나 위/아래 단추로 순서를 바꿉니다. 체크한 표시 항목만 나옵니다.', 'Muted'))
+        lst = QListWidget(); lst.setDragDropMode(QAbstractItemView.InternalMove); lst.setDefaultDropAction(Qt.MoveAction); v.addWidget(lst)
+        for k in cur:
+            it = QListWidgetItem(names[k]); it.setData(Qt.UserRole, k); lst.addItem(it)
+        if cur: lst.setCurrentRow(0)
+        def move(step):
+            r = lst.currentRow(); t = r + step
+            if r < 0 or not 0 <= t < lst.count(): return
+            it = lst.takeItem(r); lst.insertItem(t, it); lst.setCurrentRow(t)
+        row = QHBoxLayout(); v.addLayout(row)
+        for text, fn in (('위로', lambda: move(-1)), ('아래로', lambda: move(1)), ('기본 순서로', lambda: self._reset_field_order(d))):
+            b = QPushButton(text); b.clicked.connect(fn); row.addWidget(b)
+        row.addStretch(); self._order_dialog = (d, lst, move)
+        bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel); bb.accepted.connect(d.accept); bb.rejected.connect(d.reject); v.addWidget(bb)
+        if d.exec() != QDialog.Accepted: return
+        picked = [lst.item(i).data(Qt.UserRole) for i in range(lst.count())]
+        keep = [x for x in self.app.settings.get('home_field_order') if x not in picked]       # 이 화면에 없는 항목의 순서 기록은 유지
+        self.app.settings.set('home_field_order', picked + keep); self.app.settings.save(); self._view_changed()
+
+    def _reset_field_order(self, dlg):
+        self.app.settings.set('home_field_order', []); self.app.settings.save(); dlg.accept(); self._view_changed()
 
     def set_field(self, key, k, on):
         cur = [x for x in self.app.settings.get(key) if x != k] + ([k] if on else [])
@@ -461,7 +506,7 @@ class HomePage(QWidget):
         cur = self.selected()
         self.works.blockSignals(True); self.works.clear(); self._rows = {}
         trash = self.show_trash.isChecked(); view = self.view_mode.currentData(); gallery = view != 'list'
-        fields = self.app.settings.get('shelf_fields' if view == 'shelf' else 'home_fields'); cs = self._cover_size()
+        fields = self.ordered_fields(self.app.settings.get('shelf_fields' if view == 'shelf' else 'home_fields')); cs = self._cover_size()
         rows, errors = self._index
         st = self.sb.state(); res = ws.apply(rows, order=self.app.settings.get('work_order'), **st)
         fsel = self._fill_folders([r['id'] for r in rows]) if not trash else None
@@ -1110,6 +1155,8 @@ class CharactersPage(QWidget):
         from ui_charviews import MagazineTab, BoardTab, HistoryTab          # 12-8 잡지형 전체 열람·요약 보드·수정 이력
         self.magazine = MagazineTab(self); self.tabs.addTab(self.magazine, '전체 보기')
         self.board = BoardTab(self); self.tabs.addTab(self.board, '요약 보드')
+        from ui_charfields import CharFieldsTab
+        self.fields_tab = CharFieldsTab(self); self.tabs.addTab(self.fields_tab, '내 항목')
         self.history_tab = HistoryTab(self); self.tabs.addTab(self.history_tab, '수정 이력')
         self.tabs.setCurrentIndex(min(app.settings.get('char_tab'), self.tabs.count() - 1)); self.tabs.currentChanged.connect(self._tab_changed)
         b = QPushButton('변경 적용'); b.setObjectName('Primary'); b.clicked.connect(self.apply); right.addWidget(b)
@@ -1403,7 +1450,7 @@ class CharactersPage(QWidget):
         if remember: self._remember(self.cid)
 
     def _fill_tabs(self):
-        self.completion.fill(); self.memo.fill(); self.scenes.fill(); self.periods_tab.fill(); self.speech.fill(); self.lines.fill()
+        self.completion.fill(); self.fields_tab.fill(); self.memo.fill(); self.scenes.fill(); self.periods_tab.fill(); self.speech.fill(); self.lines.fill()
 
     # ---------------------------------------------------------- 시기별 프로필 (3-2, 12-8 '시기별 프로필 상단 선택')
     def refresh_periods(self, select=None):
