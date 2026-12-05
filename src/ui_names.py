@@ -79,7 +79,7 @@ class NamesPage(QWidget):
         self.fold = QPushButton(''); self.fold.clicked.connect(self.toggle_panel); vrow.addWidget(self.fold)
         body = QHBoxLayout(); lay.addLayout(body, 1)
         self.index = QListWidget(); self.index.setFixedWidth(70); self.index.currentRowChanged.connect(lambda _: self.fill()); body.addWidget(self.index)
-        self.stack = QStackedWidget(); body.addWidget(self.stack, 2)
+        self.stack = QStackedWidget(); self.stack.setMinimumWidth(320); body.addWidget(self.stack, 3)   # 목록이 상세 패널에 눌리지 않게
         self.list = QListWidget(); self.list.currentItemChanged.connect(lambda it, _p=None: self.select(it.data(Qt.UserRole) if it else None))
         self.cards = QListWidget(); self.cards.setViewMode(QListWidget.IconMode); self.cards.setResizeMode(QListWidget.Adjust); self.cards.setMovement(QListWidget.Static)
         self.cards.setGridSize(QSize(180, 96)); self.cards.setWordWrap(True); self.cards.setSpacing(6)
@@ -88,7 +88,7 @@ class NamesPage(QWidget):
         self.table.setEditTriggers(QAbstractItemView.NoEditTriggers); self.table.verticalHeader().hide(); self.table.setSortingEnabled(False)
         self.table.currentCellChanged.connect(lambda r, *_: self.select(self.table.item(r, 0).data(Qt.UserRole) if r >= 0 and self.table.item(r, 0) else None))
         for w in (self.list, self.cards, self.table): self.stack.addWidget(w)
-        self.panel = QFrame(); right = QVBoxLayout(self.panel); right.setContentsMargins(0, 0, 0, 0); body.addWidget(self.panel, 3)
+        self.panel = QFrame(); self.panel.setMaximumWidth(520); right = QVBoxLayout(self.panel); right.setContentsMargins(0, 0, 0, 0); body.addWidget(self.panel, 2)
         hrow = QHBoxLayout(); right.addLayout(hrow)
         self.src = label('', 'Muted'); hrow.addWidget(self.src, 1)
         self.hide_empty = QCheckBox('빈 항목 숨김'); self.hide_empty.setToolTip('작품 인물 참조(읽기 전용)를 볼 때 값이 없는 항목을 숨깁니다. 이름 후보는 고칠 수 있게 모두 보입니다.')
@@ -107,10 +107,10 @@ class NamesPage(QWidget):
                 if k == 'image': w.setPlaceholderText('이미지 등록 미구현'); w.setEnabled(False)
             self.inputs[k] = w; f.addRow(LABELS[k], w)
         sc = QScrollArea(); sc.setWidgetResizable(True); sc.setWidget(form); right.addWidget(sc, 1)
-        row = QHBoxLayout(); right.addLayout(row)
-        for t, fn, name in (('이름 추가', self.add, 'Primary'), ('줄 단위 일괄 추가', self.add_lines, None), ('변경 적용', self.apply, 'Primary'),
-                            ('독립 복제', self.copy_ref, None), ('현재 작품 인물로 배정', self.assign, None), ('휴지통으로/복원', self.trash, 'Danger')):
-            b = QPushButton(t); b.clicked.connect(fn); row.addWidget(b)
+        rows = (QHBoxLayout(), QHBoxLayout()); right.addLayout(rows[0]); right.addLayout(rows[1])      # 상세 패널이 좁아도 단추가 잘리지 않게 두 줄
+        for i, (t, fn, name) in enumerate((('이름 추가', self.add, 'Primary'), ('줄 단위 일괄 추가', self.add_lines, None), ('변경 적용', self.apply, 'Primary'),
+                            ('독립 복제', self.copy_ref, None), ('현재 작품 인물로 배정', self.assign, None), ('휴지통으로/복원', self.trash, 'Danger'))):
+            b = QPushButton(t); b.clicked.connect(fn); rows[i // 3].addWidget(b)
             if name: b.setObjectName(name)
         right.addWidget(label('이름·뜻·한자는 직접 입력하거나 기존 인물 정보를 참조합니다. 자동 생성·추천 기능은 없습니다. 작품 인물의 이름은 등장인물 화면에서 수정합니다.', 'Muted'))
         self._apply_view(); self._apply_panel()
