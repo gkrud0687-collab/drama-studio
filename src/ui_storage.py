@@ -93,7 +93,7 @@ class BackupPage(QWidget):
             if name: b.setObjectName(name)
         row.addStretch()
         row = QHBoxLayout(); l.addLayout(row)
-        for text, fn in (('휴지통 관리', self.open_trash), ('원고 버전', self.open_versions), ('저장 위치 변경', self.move_folder), ('보안 정책 보기', self.show_policy)):
+        for text, fn in (('휴지통 관리', self.open_trash), ('원고 버전', self.open_versions), ('작품 비교', self.open_compare), ('저장 위치 변경', self.move_folder), ('보안 정책 보기', self.show_policy)):
             b = QPushButton(text); b.clicked.connect(fn); row.addWidget(b)
         row.addStretch(); l.addStretch()
         return w
@@ -300,6 +300,11 @@ class BackupPage(QWidget):
 
     def open_trash(self):
         TrashDialog(self.app, self).exec(); self.refresh(); self.app.home.refresh()
+
+    def open_compare(self, a=None, b=None):
+        """두 작품(예: 원래 작품과 충돌 사본) 글자 차이 비교 — 읽기 전용."""
+        from ui_workdiff import WorkDiffDialog
+        WorkDiffDialog(self.app, self, a, b).exec()
 
     def open_versions(self):
         if not self.app.work: QMessageBox.information(self, '원고 버전', '먼저 작품을 열어 주세요.'); return

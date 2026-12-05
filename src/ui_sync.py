@@ -213,6 +213,7 @@ class SyncDialog(QDialog):
             self.table.removeCellWidget(i, 2)
         fails = sum(1 for r in res if r[2].startswith('실패'))
         self.msg.setText(f'동기화를 마쳤습니다. 처리 {len(res)}건' + (f', 실패 {fails}건(정상본 유지)' if fails else '') + '.')
+        if 'both' in choices.values(): self.msg.setText(self.msg.text() + "\n충돌 사본은 백업·동기화 → 안전 관리 → '작품 비교'에서 원래 작품과 글자 단위로 비교할 수 있습니다.")
         import time; self.app.settings.set('sync_last', int(time.time())); self.app.settings.save()
 
     def done(self, r):
