@@ -1,7 +1,7 @@
 """단축키 배정 (12-15 (24)(25)(26)). 원문: "단축키 예시는 최종 배정 아님" — 아래 기본값은 후보이고 사용자가 바꿀 수 있다."""
 ACTIONS = (('save', '저장', 'Ctrl+S'), ('focus', '집중 집필 모드', 'F11'), ('find', '찾기', 'Ctrl+F'), ('replace', '찾기·바꾸기', 'Ctrl+H'),
            ('detail', '왼쪽 회차·씬 패널 접기·펼치기', 'Ctrl+['), ('reference', '오른쪽 참고 패널 접기·펼치기', 'Ctrl+]'),
-           ('memo', '빠른 메모', 'Ctrl+M'), ('notices', '알림 기록', 'Ctrl+Shift+N'))
+           ('memo', '빠른 메모', 'Ctrl+M'), ('notices', '알림 기록', 'Ctrl+Shift+N'), ('help', '도움말', 'F1'))
 DEFAULTS = {k: d for k, _n, d in ACTIONS}
 NAMES = {k: n for k, n, _d in ACTIONS}
 RESERVED = {'Ctrl+Z': '실행 취소', 'Ctrl+Y': '다시 실행', 'Ctrl+C': '복사', 'Ctrl+V': '붙여넣기', 'Ctrl+X': '잘라내기', 'Ctrl+A': '전체 선택',

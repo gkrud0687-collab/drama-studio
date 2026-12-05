@@ -93,6 +93,8 @@ class MainWindow(QMainWindow):
             b.setIconSize(QSize(22, 22)); b.setText('  ' + name); b.setToolTip(name); b.setSizePolicy(b.sizePolicy().horizontalPolicy().Expanding, b.sizePolicy().verticalPolicy())
             b.clicked.connect(lambda _=False, k=key: self.go(k)); mv.addWidget(b); self.menu_buttons[key] = b
         mv.addStretch()
+        self.help_btn = QToolButton(); self.help_btn.setObjectName('Menu'); self.help_btn.setText('  ?  도움말'); self.help_btn.setToolTip('도움말 (오프라인)')
+        self.help_btn.clicked.connect(lambda: self.show_help()); mv.addWidget(self.help_btn)
         self.work_label = label('작품 없음', 'Muted'); mv.addWidget(self.work_label)
         h.addWidget(self.menu_panel)
         # splitter: detail sidebar | centre | reference panel
@@ -199,7 +201,7 @@ class MainWindow(QMainWindow):
         for key, name, _ in MENUS:
             b = self.menu_buttons[key]; b.setText('' if c else '  ' + name)
             b.setToolButtonStyle(Qt.ToolButtonIconOnly if c else Qt.ToolButtonTextBesideIcon)
-        self.collapse_btn.setText('≡' if c else '≡  메뉴 접기'); self.work_label.setVisible(not c)
+        self.collapse_btn.setText('≡' if c else '≡  메뉴 접기'); self.help_btn.setText('?' if c else '  ?  도움말'); self.work_label.setVisible(not c)
         self.settings.set('menu_collapsed', c); self.settings.save()
 
     def toggle_panel(self, which):
@@ -657,6 +659,15 @@ k: v for k, v in self.settings.get('recent_opened').items() if k != id}; ro[id] 
     def show_notices(self):
         NoticeLogDialog(self.notifier, self).exec()
 
+    HELP_FOR = {'write': 'write', 'episodes': 'episodes', 'characters': 'characters', 'relations': 'characters', 'backup': 'save', 'settings': 'settings'}
+
+    def show_help(self, key=None):
+        """오프라인 도움말. 지금 보는 메뉴에 맞는 주제를 먼저 연다(글은 프로그램 안에만 있음)."""
+        from ui_help import HelpDialog
+        if key is None:
+            cur = next((k for k, p in self.pages.items() if p is self.stack.currentWidget()), None); key = self.HELP_FOR.get(cur)
+        HelpDialog(self, key).exec()
+
     def quick_memo(self):
         QuickMemoDialog(self, self).exec()
 
@@ -664,7 +675,7 @@ k: v for k, v in self.settings.get('recent_opened').items() if k != id}; ro[id] 
         for q in self._shortcuts: q.setEnabled(False); q.setParent(None); q.deleteLater()
         acts = {'save': self.manual_save, 'focus': self.toggle_focus, 'find': self.find_dispatch, 'replace': self.find_replace,
                 'detail': lambda: self.toggle_panel('detail'), 'reference': lambda: self.toggle_panel('reference'),
-                'memo': self.quick_memo, 'notices': self.show_notices}
+                'memo': self.quick_memo, 'notices': self.show_notices, 'help': lambda: self.show_help()}
         eff = sc.effective(self.settings.get('shortcuts'))
         if sc.conflicts(eff): eff = dict(sc.DEFAULTS)      # 손상된 설정 파일: 기본값으로
         self._shortcuts = [QShortcut(QKeySequence(eff[k]), self, activated=fn) for k, fn in acts.items() if eff[k]]
