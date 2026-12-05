@@ -59,23 +59,28 @@ class Ui(unittest.TestCase):
         mw = app_main.MainWindow(r, st); mw.show(); app.processEvents()
         shot = os.environ.get('DRAMA_SHOT_DIR')
         try:
-            fams = sorted(fp.korean_families()); self.assertTrue(fams, '한글 글꼴이 하나는 있어야 함')
-            other = fams[-1]
-            # 편집기 글꼴·자간: 화면 표시만
-            st.set('editor_font_family', other); st.set('editor_letter_spacing', 110); mw.apply_editor_settings(); app.processEvents()
-            ed = mw.editor.editor
-            self.assertEqual(ed.font().letterSpacing(), 110.0); self.assertEqual(ed.font().letterSpacingType(), QFont.PercentageSpacing)
-            self.assertIn(f'font-family: "{other}"', ed.styleSheet())
-            st.set('editor_font_family', '없는 가상 글꼴'); mw.apply_editor_settings(); self.assertNotIn('font-family', ed.styleSheet())   # 없으면 기본
-            # 화면·제목 글꼴
-            st.set('title_font_family', other); mw.apply_theme(); self.assertIn(f'font-family: "{other}"', app.styleSheet())
-            st.set('title_font_family', ''); st.set('ui_font_family', '')
-            # 설정 화면
-            mw.go('settings'); app.processEvents(); sp = mw.settings_page
-            self.assertTrue(sp.ui_family.itemText(0).startswith('기본')); self.assertEqual(sp.ed_family.count(), len(fams) + 1)
-            sp.ed_spacing.setCurrentIndex(sp.ed_spacing.findData(115)); self.assertEqual(st.get('editor_letter_spacing'), 115); self.assertEqual(ed.font().letterSpacing(), 115.0)
-            sp.title_family.setCurrentIndex(sp.title_family.findData(other)); self.assertEqual(st.get('title_font_family'), other)
-            sp.title_family.setCurrentIndex(0); self.assertEqual(st.get('title_font_family'), '')
+            fams = sorted(fp.korean_families())
+            if not fams:      # Windows 화면 없는 시험(offscreen)은 글꼴 목록이 비어 있다. 실제 Windows 화면에서는 설치 글꼴이 보인다.
+                mw.go('settings'); app.processEvents(); sp = mw.settings_page
+                self.assertEqual((sp.ui_family.count(), sp.ed_family.count()), (1, 1)); self.assertTrue(sp.ui_family.itemText(0).startswith('기본'))
+                st.set('editor_font_family', '없는 가상 글꼴'); mw.apply_editor_settings(); self.assertNotIn('font-family', mw.editor.editor.styleSheet())
+            else:
+                other = fams[-1]
+                # 편집기 글꼴·자간: 화면 표시만
+                st.set('editor_font_family', other); st.set('editor_letter_spacing', 110); mw.apply_editor_settings(); app.processEvents()
+                ed = mw.editor.editor
+                self.assertEqual(ed.font().letterSpacing(), 110.0); self.assertEqual(ed.font().letterSpacingType(), QFont.PercentageSpacing)
+                self.assertIn(f'font-family: "{other}"', ed.styleSheet())
+                st.set('editor_font_family', '없는 가상 글꼴'); mw.apply_editor_settings(); self.assertNotIn('font-family', ed.styleSheet())   # 없으면 기본
+                # 화면·제목 글꼴
+                st.set('title_font_family', other); mw.apply_theme(); self.assertIn(f'font-family: "{other}"', app.styleSheet())
+                st.set('title_font_family', ''); st.set('ui_font_family', '')
+                # 설정 화면
+                mw.go('settings'); app.processEvents(); sp = mw.settings_page
+                self.assertTrue(sp.ui_family.itemText(0).startswith('기본')); self.assertEqual(sp.ed_family.count(), len(fams) + 1)
+                sp.ed_spacing.setCurrentIndex(sp.ed_spacing.findData(115)); self.assertEqual(st.get('editor_letter_spacing'), 115); self.assertEqual(ed.font().letterSpacing(), 115.0)
+                sp.title_family.setCurrentIndex(sp.title_family.findData(other)); self.assertEqual(st.get('title_font_family'), other)
+                sp.title_family.setCurrentIndex(0); self.assertEqual(st.get('title_font_family'), '')
             # 홈 표시 항목
             st.set('home_fields', ['characters', 'favorite', 'intro']); mw.go('home'); hv = mw.home.view_mode; hv.setCurrentIndex(hv.findData('gallery')); mw.home.refresh(); app.processEvents()
             text = mw.home.works.item(0).text()
