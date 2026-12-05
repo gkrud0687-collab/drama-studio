@@ -207,7 +207,8 @@ class HomePage(QWidget):
         from PySide6.QtWidgets import QDialog, QDialogButtonBox, QListWidgetItem
         d = QDialog(self); d.setWindowTitle('시작 화면 카드'); v = QVBoxLayout(d)
         hidden = set(self.app.settings.get('home_hidden')); names = dict(self.HOME_CARDS)
-        lst = QListWidget(); v.addWidget(label('체크를 끄면 숨깁니다. 아래쪽 카드는 위/아래 단추로 순서를 바꿉니다.', 'Muted')); v.addWidget(lst)
+        lst = QListWidget(); v.addWidget(label('체크를 끄면 숨깁니다. 아래쪽 카드는 끌어서 놓거나 위/아래 단추로 순서를 바꿉니다.', 'Muted')); v.addWidget(lst)
+        lst.setDragDropMode(QAbstractItemView.InternalMove); lst.setDefaultDropAction(Qt.MoveAction)
         def add(k):
             it = QListWidgetItem(names[k] + ('  (위쪽 고정)' if k in dashboard.TOP_KEYS else '')); it.setData(Qt.UserRole, k)
             it.setFlags(it.flags() | Qt.ItemIsUserCheckable); it.setCheckState(Qt.Unchecked if k in hidden else Qt.Checked); lst.addItem(it)
@@ -219,10 +220,19 @@ class HomePage(QWidget):
             r = lst.currentRow(); t = r + step; top = len(dashboard.TOP_KEYS)
             if r < top or not top <= t < lst.count(): return
             it = lst.takeItem(r); lst.insertItem(t, it); lst.setCurrentRow(t)
+        def keep_top(*_):      # 위쪽 고정 카드는 끌어도 늘 맨 위에 있다
+            top = list(dashboard.TOP_KEYS); items = [lst.item(i) for i in range(lst.count())]
+            if [it.data(Qt.UserRole) for it in items[:len(top)]] == top: return
+            order = sorted(range(len(items)), key=lambda i: (items[i].data(Qt.UserRole) not in top, top.index(items[i].data(Qt.UserRole)) if items[i].data(Qt.UserRole) in top else i))
+            state = [(items[i].data(Qt.UserRole), items[i].checkState()) for i in order]
+            lst.blockSignals(True); lst.clear()
+            for k, cs in state: add(k); lst.item(lst.count() - 1).setCheckState(cs)
+            lst.blockSignals(False)
+        lst.model().rowsMoved.connect(lambda *_: QTimer.singleShot(0, d, keep_top))
         row = QHBoxLayout(); v.addLayout(row)
         for text, fn in (('위로', lambda: move(-1)), ('아래로', lambda: move(1)), ('기본값으로', lambda: fill(dashboard.CARD_KEYS, set()))):
             b = QPushButton(text); b.clicked.connect(fn); row.addWidget(b)
-        row.addStretch(); self._card_dialog = (d, lst, move)
+        row.addStretch(); self._card_dialog = (d, lst, move); self._card_keep_top = keep_top
         v.addWidget(label('숨겨도 자료는 지워지지 않습니다. 저장 오류 안내는 숨김과 상관없이 상태 표시줄에 나옵니다.', 'Muted'))
         bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel); bb.accepted.connect(d.accept); bb.rejected.connect(d.reject); v.addWidget(bb)
         if d.exec() != QDialog.Accepted: return

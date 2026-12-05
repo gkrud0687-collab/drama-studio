@@ -8,6 +8,8 @@ from core import TYPES
 
 UNTITLED = '제목 미정'
 MAX_PRECREATE = 200
+SINGLE_KINDS = ('단막극', '영화 시나리오')       # 06: 단막·영화는 회차 없이 '단일 원고 컨테이너' 하나로 시작 (필요하면 회차를 더 추가)
+SINGLE_TITLE = '본편'
 AFTER = (('write', '대본 집필'), ('planning', '작품 기획'), ('characters', '등장인물'), ('info', '작품 상세 정보'))
 
 
@@ -40,7 +42,9 @@ def create_work(store, title, kind, info=None, custom=None, episodes=0):
                 w.update_info(extra)
                 w.db.execute('DELETE FROM work_history')        # 생성 때 넣은 값은 '변경'이 아니다
             if custom: w.set_custom_fields(custom)
-            for i in range(episodes): w.add_episode(f'{i + 1}회')
+            if kind in SINGLE_KINDS and episodes == 0: w.add_episode(SINGLE_TITLE); episodes = 1
+            else:
+                for i in range(episodes): w.add_episode(f'{i + 1}회')
             if extra or custom or episodes: w.save()
         finally: w.close()
     except Exception:
