@@ -75,7 +75,8 @@ def plan_sections(work, parts, *, include_secret=False):
             rows = [(clean(t), clean(s).strip()) for _, t, s in work.episode_summaries() if s.strip()]
             if rows: out.append({'title': name, 'rows': rows, 'image': None})
         elif name in cats:
-            rows = [(clean(m['title']) + (' (비밀)' if m.get('secret') else ''), clean(m['body']).strip())
+            from planning import field_lines
+            rows = [(clean(m['title']) + (' (비밀)' if m.get('secret') else ''), '\n'.join(x for x in [clean(m['body']).strip()] + [clean(f) for f in field_lines(m)] if x))
                     for m in work.materials(name, include_secret=include_secret)]
             if rows: out.append({'title': name, 'rows': rows, 'image': None})
     return out

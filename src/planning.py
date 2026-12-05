@@ -27,6 +27,13 @@ CREATE TABLE IF NOT EXISTS planning_setting(key TEXT PRIMARY KEY,value TEXT NOT 
 '''
 DATA_TEXT = ('alias', 'io', 'date', 'time', 'payoff_plan', 'color')
 DATA_INT = ('order',)
+MATERIAL_SORTS = ('manual', 'title', 'modified', 'created')         # 07 정렬: 사용자 순서(기본)·제목·수정일·작성일
+MAX_FIELDS = 30                                                      # 07 사용자 정의 항목: 자료 하나에 이름·값 30개까지
+
+
+def field_lines(m):
+    """사용자 정의 항목을 '이름: 값' 줄로 (전체 기획서·출력용). 값이 빈 항목은 뺀다."""
+    return [f"{f['name']}: {f['value']}" for f in m['data'].get('fields', []) if f['value'].strip()]
 MAX_TEXT = 200_000
 
 
@@ -115,6 +122,15 @@ class PlanningMixin:
                 out[k] = list(dict.fromkeys(x.strip() for x in v))
             elif k == 'links':
                 out[k] = self._clean_links(v)
+            elif k == 'fields':
+                if not isinstance(v, list) or len(v) > MAX_FIELDS: raise ValueError('invalid fields')
+                fs = []
+                for f in v:
+                    if not isinstance(f, dict) or set(f) != {'name', 'value'}: raise ValueError('invalid field')
+                    n = _text(f['name'], 'field name', 40, required=True).strip(); val = _text(f['value'], 'field value', 2000)
+                    if '\n' in n: raise ValueError('invalid field name')
+                    fs.append({'name': n, 'value': val})
+                out[k] = fs
             elif k == 'status':
                 if v not in FORESHADOW: raise ValueError('invalid status')
                 out[k] = v
@@ -155,15 +171,29 @@ class PlanningMixin:
         return {'id': r[0], 'category': r[1], 'title': r[2], 'body': r[3], 'data': json.loads(r[4]), 'secret': bool(r[5]), 'favorite': bool(r[6]),
                 'pinned': bool(r[7]), 'position': r[8], 'created': r[9], 'modified': r[10], 'deleted': bool(r[11])}
 
-    def materials(self, category=None, *, include_secret=True, query='', trash=False):
-        """26: 검색·필터. 12: 상단 고정 먼저, 그다음 사용자 순서."""
+    def materials(self, category=None, *, include_secret=True, query='', trash=False, sort='manual', desc=False):
+        """26: 검색·필터. 12: 상단 고정 먼저, 그다음 사용자 순서. 07: 정렬 고르기(제목·수정일·작성일, 고정 자료는 늘 위)."""
+        if sort not in MATERIAL_SORTS: raise ValueError('invalid sort')
         rows = [self.material(i) for i, in self.db.execute('SELECT id FROM material WHERE deleted=? AND (? IS NULL OR category=?) ORDER BY pinned DESC, position', (int(trash), category, category))]
         q = (query or '').casefold()
         out = []
         for m in rows:
             if m['secret'] and not include_secret: continue
-            if q and q not in ' '.join([m['title'], m['body'], ' '.join(m['data'].get('tags', [])), m['data'].get('alias', '')]).casefold(): continue
+            fields = ' '.join(f"{f['name']} {f['value']}" for f in m['data'].get('fields', []))
+            if q and q not in ' '.join([m['title'], m['body'], ' '.join(m['data'].get('tags', [])), m['data'].get('alias', ''), fields]).casefold(): continue
             out.append(m)
+        if sort != 'manual':
+            key = {'title': lambda m: m['title'].casefold(), 'modified': lambda m: m['modified'], 'created': lambda m: m['created']}[sort]
+            pinned = [m for m in out if m['pinned']]; rest = [m for m in out if not m['pinned']]
+            out = sorted(pinned, key=key, reverse=desc) + sorted(rest, key=key, reverse=desc)
+        return out
+
+    def category_field_names(self, category):
+        """같은 분류 자료에서 쓴 사용자 정의 항목 이름 (처음 쓴 순서). 새 자료에 같은 항목을 불러올 때 쓴다."""
+        out = []
+        for m in self.materials(category):
+            for f in m['data'].get('fields', []):
+                if f['name'] not in out: out.append(f['name'])
         return out
 
     def update_material(self, id, *, title=None, body=None, category=None, secret=None, favorite=None, pinned=None, data=None):
@@ -259,5 +289,8 @@ class PlanningMixin:
         if eps: parts += ['■ 회차 줄거리'] + [f'{t}: {s}' for t, s in eps] + ['']
         for c in self.categories():
             ms = [m for m in self.materials(c, include_secret=include_secret) if c != '자유 메모']   # 메모는 기본 출력 제외
-            if ms: parts += [f'■ {c}'] + [f"- {m['title']}" + (f": {m['body']}" if m['body'] else '') for m in ms] + ['']
+            if ms:
+                parts.append(f'■ {c}')
+                for m in ms: parts += [f"- {m['title']}" + (f": {m['body']}" if m['body'] else '')] + [f'  {x}' for x in field_lines(m)]
+                parts.append('')
         return '\n'.join(parts).strip() + '\n'

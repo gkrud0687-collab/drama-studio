@@ -42,6 +42,10 @@ def link_targets(w, kind, exclude=None):
     return [(m['id'], f"{m['category']} · {m['title']}") for m in w.materials() if m['id'] != exclude]
 
 
+def _size_text(n):
+    return f'{n} B' if n < 1024 else f'{n / 1024:.0f} KB' if n < 1024 * 1024 else f'{n / 1024 / 1024:.1f} MB'
+
+
 class MaterialEditor(QWidget):
     """자료 하나 편집. 확인(저장 대상 반영) 버튼을 눌러야 적용된다."""
     changed = Signal(); navigate = Signal(dict); images_changed = Signal()
@@ -57,6 +61,15 @@ class MaterialEditor(QWidget):
         flags = QHBoxLayout(); self.secret = QCheckBox('비밀 (출력 기본 제외)'); self.fav = QCheckBox('★ 즐겨찾기'); self.pin = QCheckBox('상단 고정')
         for x in (self.secret, self.fav, self.pin): flags.addWidget(x)
         f.addRow(flags)
+        # 07 사용자 정의 항목: 작가가 이름을 정하는 칸 (예: 규모, 소속, 주의할 점). 자료 하나에 30개까지.
+        self.fields = QTableWidget(0, 2); self.fields.setHorizontalHeaderLabels(['항목 이름', '내용']); self.fields.verticalHeader().hide()
+        self.fields.horizontalHeader().setSectionResizeMode(0, QHeaderView.Interactive); self.fields.horizontalHeader().setStretchLastSection(True)
+        self.fields.setColumnWidth(0, 120); self.fields.setMaximumHeight(150)
+        f.addRow('내 항목', self.fields)
+        fr = FlowLayout()
+        for text, fn in (('항목 추가', self.add_field), ('항목 빼기', self.remove_field), ('같은 분류 항목 불러오기', self.load_cat_fields)):
+            b = QPushButton(text); b.clicked.connect(fn); fr.addWidget(b)
+        frw = QWidget(); frw.setLayout(fr); f.addRow(frw)
         self.alias = QLineEdit(); f.addRow('별칭 (장소)', self.alias)
         self.io = QComboBox(); self.io.addItems(['', '내부', '외부', '내/외부']); f.addRow('내·외부 (장소)', self.io)
         self.date = QLineEdit(); self.date.setPlaceholderText('직접 입력 · 불명확해도 됨 (예: 그해 겨울쯤)'); f.addRow('날짜 (사건)', self.date)
@@ -80,6 +93,16 @@ class MaterialEditor(QWidget):
         self.img_del = QPushButton('이미지 삭제'); self.img_del.clicked.connect(self.delete_image)
         for x in (self.img_add, self.img_hide, self.img_left, self.img_del): ir.addWidget(x)
         self.img_row = QWidget(); self.img_row.setLayout(ir); f.addRow(self.img_row)
+        # 07 첨부: 고른 파일의 사본을 작품 안에 보관. 프로그램은 열거나 실행하지 않고, 꺼낼 때는 사본을 저장만 한다.
+        self.files = QListWidget(); self.files.setMaximumHeight(100); self.files.setToolTip('첨부 파일은 프로그램에서 열지 않습니다. "사본 저장…"으로 꺼내 쓰세요.')
+        f.addRow('첨부 파일', self.files)
+        fr2 = FlowLayout()
+        self.file_add = QPushButton('파일 첨부…'); self.file_add.clicked.connect(self.add_file)
+        self.file_save = QPushButton('사본 저장…'); self.file_save.clicked.connect(self.save_file)
+        self.file_ren = QPushButton('이름 바꾸기'); self.file_ren.clicked.connect(self.rename_file)
+        self.file_del = QPushButton('첨부 삭제'); self.file_del.clicked.connect(self.delete_file)
+        for x in (self.file_add, self.file_save, self.file_ren, self.file_del): fr2.addWidget(x)
+        self.file_row = QWidget(); self.file_row.setLayout(fr2); f.addRow(self.file_row)
         br = QHBoxLayout()
         self.apply_btn = QPushButton('적용'); self.apply_btn.setObjectName('Primary'); self.apply_btn.clicked.connect(self.apply)
         h = QPushButton('수정 이력'); h.clicked.connect(self.history); d = QPushButton('복제'); d.clicked.connect(self.duplicate)
@@ -90,7 +113,7 @@ class MaterialEditor(QWidget):
 
     def load(self, id):
         w = self.app.work; self.id = id
-        if not id: self.head.setText('자료를 선택하세요'); self.setEnabled(False); self.fill_images(); return
+        if not id: self.head.setText('자료를 선택하세요'); self.setEnabled(False); self.fill_images(); self.fill_files(); return
         m = w.material(id); d = m['data']; self.setEnabled(True)
         self.head.setText(f"{m['category']} 자료"); self.cat.clear(); self.cat.addItems(w.categories()); self.cat.setCurrentText(m['category'])
         self.title.setText(m['title']); self.body.setPlainText(m['body']); self.tags.setText(', '.join(d.get('tags', [])))
@@ -105,7 +128,94 @@ class MaterialEditor(QWidget):
                        (self.status, cat == '복선'), (self.plan, cat == '복선'), (self.planted, cat == '복선'), (self.payoff, cat == '복선')):
             self.form.setRowVisible(wd, on)   # 분류에 맞는 항목만 보인다
         self.links = list(d.get('links', [])); self._fill_links()
-        self.fill_images()
+        self.fields.setRowCount(0)
+        for x in d.get('fields', []): self.add_field(x['name'], x['value'])
+        self.fill_images(); self.fill_files()
+
+    # ------------------------------------------------------------ 첨부 파일 (07)
+    def fill_files(self, keep=None):
+        w = self.app.work; self.files.clear()
+        xs = w.material_files(self.id) if (w and self.id) else []
+        for x in xs:
+            it = QListWidgetItem(f"{x['name']}  ·  {_size_text(x['size'])}"); it.setData(Qt.UserRole, x['id']); it.setData(Qt.UserRole + 1, x['name']); self.files.addItem(it)
+            if x['id'] == keep: self.files.setCurrentItem(it)
+        self.form.setRowVisible(self.files, bool(xs))
+        for b in (self.file_save, self.file_ren, self.file_del): b.setVisible(bool(xs))
+
+    def _cur_file(self):
+        it = self.files.currentItem()
+        if not it: QMessageBox.information(self, '첨부 파일', '먼저 첨부 파일을 하나 고르세요.')
+        return it
+
+    def add_file(self):
+        import os
+        from materialfiles import MAX_FILE
+        from PySide6.QtWidgets import QFileDialog
+        w = self.app.work
+        if not w or not self.id: return
+        path, _ = QFileDialog.getOpenFileName(self, '첨부할 파일 선택', '', '모든 파일 (*)')
+        if not path: return
+        try:
+            if os.path.getsize(path) > MAX_FILE: raise ValueError('file too large')
+            with open(path, 'rb') as fh: data = fh.read(MAX_FILE + 1)        # 원본은 읽기만 한다
+            new = w.add_material_file(self.id, os.path.basename(path), data)
+        except OSError:
+            QMessageBox.warning(self, '첨부 파일', '파일을 읽을 수 없습니다. 원본은 그대로입니다.'); return
+        except ValueError as e:
+            msg = {'file too large': '파일 하나는 10MB까지 첨부할 수 있습니다.', 'too many files': '자료 하나에 첨부 파일은 10개까지입니다.',
+                   'work attachments full': '작품 전체 첨부 파일은 100MB까지입니다. 필요 없는 첨부를 지운 뒤 다시 해 주세요.'}.get(str(e), '첨부할 수 없습니다.')
+            QMessageBox.warning(self, '첨부 파일', msg); return
+        self.app.changed(); self.fill_files(new)
+
+    def save_file(self):
+        from ui_storage import ask_save_path
+        from ui_export import safe_write
+        it = self._cur_file()
+        if not it: return
+        path = ask_save_path(self, it.data(Qt.UserRole + 1), '모든 파일 (*)')
+        if not path: return
+        try: safe_write(path, self.app.work.material_file_data(it.data(Qt.UserRole)))
+        except Exception: QMessageBox.warning(self, '사본 저장', '저장하지 못했습니다. 작품은 바뀌지 않았습니다.'); return
+        self.app.toast('첨부 파일 사본을 저장했습니다')
+
+    def rename_file(self):
+        it = self._cur_file()
+        if not it: return
+        t, ok = QInputDialog.getText(self, '첨부 이름 바꾸기', '새 이름', text=it.data(Qt.UserRole + 1))
+        if not ok or not t.strip(): return
+        self.app.work.rename_material_file(it.data(Qt.UserRole), t); self.app.changed(); self.fill_files(it.data(Qt.UserRole))
+
+    def delete_file(self):
+        it = self._cur_file()
+        if not it: return
+        if QMessageBox.question(self, '첨부 삭제', '이 첨부 파일 사본을 작품에서 지웁니다. 원본 파일은 그대로입니다.') != QMessageBox.Yes: return
+        self.app.work.delete_material_file(it.data(Qt.UserRole), confirmed=True); self.app.changed(); self.fill_files()
+
+    # ------------------------------------------------------------ 사용자 정의 항목
+    def add_field(self, name='', value=''):
+        if self.fields.rowCount() >= 30: QMessageBox.information(self, '내 항목', '자료 하나에 항목은 30개까지 넣을 수 있습니다.'); return
+        r = self.fields.rowCount(); self.fields.insertRow(r)
+        self.fields.setItem(r, 0, QTableWidgetItem(name if isinstance(name, str) else '')); self.fields.setItem(r, 1, QTableWidgetItem(value))
+
+    def remove_field(self):
+        r = self.fields.currentRow()
+        if r >= 0: self.fields.removeRow(r)
+
+    def load_cat_fields(self):
+        w = self.app.work
+        if not w or not self.id: return
+        have = {self.fields.item(r, 0).text().strip() for r in range(self.fields.rowCount()) if self.fields.item(r, 0)}
+        new = [n for n in w.category_field_names(self.cat.currentText()) if n not in have]
+        if not new: QMessageBox.information(self, '내 항목', '이 분류의 다른 자료에 불러올 새 항목이 없습니다.'); return
+        for n in new: self.add_field(n, '')
+
+    def field_values(self):
+        out = []
+        for r in range(self.fields.rowCount()):
+            n = (self.fields.item(r, 0).text() if self.fields.item(r, 0) else '').strip(); v = self.fields.item(r, 1).text() if self.fields.item(r, 1) else ''
+            if n: out.append({'name': n, 'value': v})
+            elif v.strip(): raise ValueError('항목 이름이 빈 칸이 있습니다')
+        return out
 
     # ------------------------------------------------------------ 참고 이미지
     def _cur_image(self):
@@ -177,7 +287,9 @@ class MaterialEditor(QWidget):
         w = self.app.work
         if not self.id: return
         cat = self.cat.currentText()
-        data = {'tags': [x.strip() for x in self.tags.text().split(',') if x.strip()], 'links': self.links}
+        try: fields = self.field_values()
+        except ValueError as e: QMessageBox.warning(self, '자료 적용', f'{e}. 이름을 적거나 그 줄을 빼 주세요.'); return
+        data = {'tags': [x.strip() for x in self.tags.text().split(',') if x.strip()], 'links': self.links, 'fields': fields}
         if cat == '장소': data.update(alias=self.alias.text(), io=self.io.currentText())
         if cat == '사건': data.update(date=self.date.text(), time=self.time.text(), order=self.order.value() or None)
         if cat == '복선': data.update(status=self.status.currentText(), payoff_plan=self.plan.text(), planted=self.planted.currentData() or None, payoff=self.payoff.currentData() or None)
@@ -299,9 +411,13 @@ class PlanningPage(QWidget):
         t = QLabel('작품 기획'); t.setObjectName('Title'); top.addWidget(t)
         self.view = QComboBox(); [self.view.addItem(n, k) for k, n in (('mixed', '문서·자료 혼합 (기본)'), ('editorial', '전체 기획서'), ('board', '아이디어 보드'))]
         self.view.setCurrentIndex(max(0, self.view.findData(app.settings.get('planning_view')))); self.view.currentIndexChanged.connect(self.view_changed); top.addWidget(self.view)
-        self.search = QLineEdit(); self.search.setPlaceholderText('자료 검색 (제목·내용·태그·별칭)'); self.search.textChanged.connect(self.fill_cards); top.addWidget(self.search, 1)
+        self.search = QLineEdit(); self.search.setPlaceholderText('자료 검색 (제목·내용·태그·별칭·내 항목)'); self.search.textChanged.connect(self.fill_cards); top.addWidget(self.search, 1)
         self.card_mode = QComboBox(); self.card_mode.addItem('카드형', 'cards'); self.card_mode.addItem('목록형', 'list')
         self.card_mode.setCurrentIndex(max(0, self.card_mode.findData(app.settings.get('material_view')))); self.card_mode.currentIndexChanged.connect(self.mode_changed); top.addWidget(self.card_mode)
+        self.sort = QComboBox(); [self.sort.addItem(n, k) for k, n in (('manual', '내 순서'), ('title', '제목순'), ('modified', '수정일순'), ('created', '작성일순'))]
+        self.sort.setToolTip('자료 정렬 (상단 고정 자료는 늘 맨 위). "내 순서"일 때만 끌어서 순서를 바꿀 수 있습니다.')
+        self.sort.setCurrentIndex(max(0, self.sort.findData(app.settings.get('material_sort')))); self.sort.currentIndexChanged.connect(self.sort_changed); top.addWidget(self.sort)
+        self.sort_desc = QCheckBox('거꾸로'); self.sort_desc.setChecked(bool(app.settings.get('material_sort_desc'))); self.sort_desc.toggled.connect(self.sort_changed); top.addWidget(self.sort_desc)
         for text, fn in (('분류 관리…', self.manage_categories), ('휴지통 보기', self.show_trash), ('출력…', self.export_plan)):
             b = QPushButton(text); b.clicked.connect(fn); top.addWidget(b)
         self.fold = QPushButton('참고 패널 접기'); self.fold.clicked.connect(self.toggle_ref); top.addWidget(self.fold)
@@ -350,6 +466,10 @@ class PlanningPage(QWidget):
     # ------------------------------------------------------------ settings (27, 28)
     def view_changed(self, *_):
         self.app.settings.set('planning_view', self.view.currentData()); self.app.settings.save(); self.stack.setCurrentIndex(self.view.currentIndex()); self.refresh()
+
+    def sort_changed(self, *_):
+        self.app.settings.set('material_sort', self.sort.currentData()); self.app.settings.set('material_sort_desc', self.sort_desc.isChecked()); self.app.settings.save()
+        self.sort_desc.setEnabled(self.sort.currentData() != 'manual'); self.fill_cards()
 
     def mode_changed(self, *_):
         self.app.settings.set('material_view', self.card_mode.currentData()); self.app.settings.save(); self.fill_cards()
@@ -416,9 +536,10 @@ class PlanningPage(QWidget):
         cards = self.card_mode.currentData() == 'cards'
         self.cards.setViewMode(QListView.IconMode if cards else QListView.ListMode); self.cards.setWordWrap(True)
         self.cards.setGridSize(QSize(220, 96) if cards else QSize()); self.cards.setMovement(QListView.Snap if cards else QListView.Free)
-        self.cards.setDragDropMode(QAbstractItemView.InternalMove if not self.search.text() else QAbstractItemView.NoDragDrop)
+        manual = self.sort.currentData() == 'manual'; self.sort_desc.setEnabled(not manual)
+        self.cards.setDragDropMode(QAbstractItemView.InternalMove if (manual and not self.search.text()) else QAbstractItemView.NoDragDrop)
         color = QColor(w.category_colors().get(self.current[1], '#C9C5BB'))
-        mats = w.materials(self.current[1], query=self.search.text()); covers = w.material_cover_map()
+        mats = w.materials(self.current[1], query=self.search.text(), sort=self.sort.currentData(), desc=self.sort_desc.isChecked() and not manual); covers = w.material_cover_map()
         has_img = any(m['id'] in covers for m in mats)                   # (15) 이미지가 하나도 없으면 카드에 그림 칸이 생기지 않는다
         self.cards.setIconSize(QSize(96, 64) if cards else QSize(40, 28))
         if cards: self.cards.setGridSize(QSize(220, 168 if has_img else 96))
@@ -426,7 +547,7 @@ class PlanningPage(QWidget):
         for m in mats:
             mark = ('[고정] ' if m['pinned'] else '') + ('★ ' if m['favorite'] else '') + ('[비밀] ' if m['secret'] else '')
             text = f"{mark}{m['title']}" + (f"\n{m['body'][:60]}" if cards else f"   ·  {m['body'][:80]}")
-            it = QListWidgetItem(text.replace('\n\n', '\n')); it.setData(Qt.UserRole, m['id']); it.setToolTip(m['title'])
+            it = QListWidgetItem(text.replace('\n\n', '\n').strip()); it.setData(Qt.UserRole, m['id']); it.setToolTip(m['title'])
             if m['id'] in covers:                                          # (13) 등록 이미지 표시
                 h, png = covers[m['id']]; sz = self.cards.iconSize(); it.setIcon(QIcon(fitted(source_pixmap(png, 'mat:' + h), sz.width(), sz.height())))
                 it.setToolTip(m['title'] + ' · 두 번 누르면 이미지를 크게 봅니다')
