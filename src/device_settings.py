@@ -9,7 +9,7 @@ DEFAULTS = {
     'theme': 'butter_olive', 'mode': 'light', 'data_folder': '',
     'menu_order': [], 'menu_hidden': [], 'menu_collapsed': False,
     'show_detail': True, 'show_reference': True, 'panel_auto_fold': True, 'last_menu': 'home',
-    'last_work': '', 'editor_font_pt': 13, 'editor_zoom': 100, 'ui_font_px': 14, 'home_view': 'shelf',
+    'last_work': '', 'editor_font_pt': 13, 'ui_font_family': '', 'title_font_family': '', 'editor_font_family': '', 'editor_letter_spacing': 100, 'editor_zoom': 100, 'ui_font_px': 14, 'home_view': 'shelf',
     'episode_view': 'cards', 'scene_view': 'story', 'card_size': 'medium', 'sections_detail': True,
     'planning_view': 'mixed', 'material_view': 'cards', 'planning_ref': True, 'planning_last': '',
     'records_view': 'mixed', 'records_unit': 'chars', 'records_stamp': True, 'records_hidden': [], 'records_order': [], 'records_range': 30,
@@ -28,7 +28,7 @@ DEFAULTS = {
     'editor_line_spacing': 100, 'editor_toolbar': True, 'editor_revmarks': True,
     'char_search_scope': 'name', 'char_search_exact': False, 'char_sort': 'default', 'char_sort_desc': False,
 }
-_HOME_FIELDS = ('type', 'genre', 'status', 'modified', 'subgenres', 'episodes', 'chars', 'created', 'author', 'tags', 'target_date')
+_HOME_FIELDS = ('type', 'genre', 'status', 'modified', 'subgenres', 'episodes', 'chars', 'created', 'author', 'tags', 'target_date', 'characters', 'favorite', 'intro')
 _CHOICES = {'names_view': ('dict', 'card', 'table'), 'names_sort': ('name', 'work', 'role_major', 'created', 'modified', 'first_used'), 'char_display': ('card', 'list', 'table'), 'char_group': ('role', 'none'),
             'open_target': ('last', 'write', 'episodes', 'characters', 'planning', 'home', 'ask'), 'board_sort': ('worked', 'title', 'progress'),
             'home_view': ('shelf', 'gallery', 'list'), 'home_size': ('small', 'medium', 'large'), 'home_recent_count': (3, 6, 9, 12),
@@ -95,6 +95,11 @@ class DeviceSettings:
                             import worktabs; v = worktabs.clean(v)
                         if k == 'home_card_order':
                             import dashboard; v = dashboard.clean_order(v)
+                        if k in ('ui_font_family', 'title_font_family', 'editor_font_family'):     # 12-3: 글꼴 이름만(작품 글자 없음)
+                            import fontprefs; v = fontprefs.clean_name(v)
+                        if k == 'editor_letter_spacing':
+                            import fontprefs
+                            if v not in fontprefs.LETTER_SPACING: continue
                         if k == 'home_hidden': v = [x for x in v if isinstance(x, str) and len(x) < 20]
                         if k in ('home_fields', 'shelf_fields'): v = [x for x in _HOME_FIELDS if x in v]
                         if k in ('home_recent_hidden', 'recent_opened'): v = {a: b for a, b in v.items() if _is_id(a) and isinstance(b, str) and len(b) < 40}

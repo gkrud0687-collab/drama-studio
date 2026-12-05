@@ -223,7 +223,10 @@ class MainWindow(QMainWindow):
 
     def apply_theme(self):
         p = palette(self.settings.get('theme'), self.settings.get('mode'))
-        QApplication.instance().setStyleSheet(stylesheet(p, self.settings.get('ui_font_px'), bool(self.settings.get('theme_strong'))))
+        import fontprefs     # 12-3: 설치된 글꼴만 (없으면 기본 후보)
+        fams = fontprefs.families()
+        QApplication.instance().setStyleSheet(stylesheet(p, self.settings.get('ui_font_px'), bool(self.settings.get('theme_strong')),
+                                                         fontprefs.title_family(self.settings, fams), fontprefs.ui_family(self.settings, fams)))
         for key, name, _ in MENUS:
             f = icon_file({'home': 'home', 'write': 'write', 'episodes': 'episodes', 'characters': 'person', 'relations': 'network', 'names': 'book', 'planning': 'plan',
                            'timeline': 'timeline', 'notes': 'note', 'records': 'chart', 'export': 'export', 'backup': 'sync', 'settings': 'settings'}[key], self.mode)
@@ -781,7 +784,10 @@ k: v for k, v in self.settings.get('recent_opened').items() if k != id}; ro[id] 
 
     def apply_editor_settings(self):
         ed = self.editor.editor; pt = max(6, round(self.settings.get('editor_font_pt') * self.zoom / 100))
-        ed.setStyleSheet(f'font-size: {pt}pt;'); ed.autocomplete = self.settings.get('autocomplete'); ed.auto_format = self.settings.get('editor_auto_format')
+        import fontprefs     # 12-3: 편집기 글꼴·자간은 이 PC 화면 표시만(출력 양식 글꼴과 별개)
+        fam = fontprefs.editor_family(self.settings).replace('"', '').replace('\\', '')
+        ed.setStyleSheet(f'font-size: {pt}pt;' + (f' font-family: "{fam}";' if fam else ''))
+        f = ed.font(); f.setLetterSpacing(QFont.PercentageSpacing, fontprefs.spacing(self.settings)); ed.setFont(f); ed.document().setDefaultFont(f); ed.autocomplete = self.settings.get('autocomplete'); ed.auto_format = self.settings.get('editor_auto_format')
         self.editor.enter_hint.setText('Enter: 다음 블록 · Shift+Enter: 줄바꿈 · 화자 줄에서 이름 입력 후 Enter' if ed.auto_format else
                                        '자동 서식 꺼짐 · 유형은 Ctrl+1~5')
         self.editor.enter_hint.setToolTip(self.editor.enter_hint.text())

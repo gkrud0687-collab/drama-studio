@@ -14,9 +14,9 @@ from notify import SOUND_CATEGORIES, SOUND_DEFAULTS, DURATIONS
 CATS = ('일반 설정', '화면 및 테마', '화면 배치', '대본 편집기', '단축키', '인물 및 관계도', '집필 목표 및 통계', '알림', '저장 및 백업',
         '기기 및 동기화', '보안 및 개인정보', '내보내기', '프로그램 정보')
 KEYS = {  # 분류별 초기화 대상 (기기 화면 설정만)
-    '일반 설정': ('open_last_work', 'last_menu', 'open_target', 'work_open_target', 'window_geom', 'work_tabs_limit', 'work_tabs_restore'), '화면 및 테마': ('theme', 'mode', 'ui_font_px', 'theme_strong'),
+    '일반 설정': ('open_last_work', 'last_menu', 'open_target', 'work_open_target', 'window_geom', 'work_tabs_limit', 'work_tabs_restore'), '화면 및 테마': ('theme', 'mode', 'ui_font_px', 'theme_strong', 'ui_font_family', 'title_font_family'),
     '화면 배치': ('menu_hidden', 'menu_order', 'menu_collapsed', 'show_detail', 'show_reference', 'panel_auto_fold', 'home_hidden', 'board_hide_empty', 'board_show_progress', 'board_sort', 'board_hidden_states', 'home_view', 'home_size', 'home_fields', 'shelf_fields', 'home_recent_count', 'home_recent_hidden', 'recent_opened'),
-    '대본 편집기': ('editor_font_pt', 'editor_zoom', 'autocomplete', 'editor_auto_format', 'editor_block_style', 'editor_view', 'editor_scope', 'editor_kind_tint', 'editor_line_highlight', 'editor_line_numbers', 'editor_line_spacing', 'editor_toolbar', 'editor_revmarks'), '단축키': ('shortcuts',), '인물 및 관계도': ('char_thumb_size', 'char_image_ratio', 'char_archived_autocomplete', 'char_required', 'char_view', 'char_tab', 'char_recent', 'char_last', 'char_display', 'char_group', 'char_search_scope', 'char_search_exact', 'char_sort', 'char_sort_desc', 'char_group_collapsed', 'role_colors', 'char_table_cols', 'relmap_snap', 'relmap_grid', 'names_view', 'names_cols', 'names_sort', 'names_sort_desc', 'names_colors', 'names_hide_empty', 'names_panel'),
+    '대본 편집기': ('editor_font_pt', 'editor_font_family', 'editor_letter_spacing', 'editor_zoom', 'autocomplete', 'editor_auto_format', 'editor_block_style', 'editor_view', 'editor_scope', 'editor_kind_tint', 'editor_line_highlight', 'editor_line_numbers', 'editor_line_spacing', 'editor_toolbar', 'editor_revmarks'), '단축키': ('shortcuts',), '인물 및 관계도': ('char_thumb_size', 'char_image_ratio', 'char_archived_autocomplete', 'char_required', 'char_view', 'char_tab', 'char_recent', 'char_last', 'char_display', 'char_group', 'char_search_scope', 'char_search_exact', 'char_sort', 'char_sort_desc', 'char_group_collapsed', 'role_colors', 'char_table_cols', 'relmap_snap', 'relmap_grid', 'names_view', 'names_cols', 'names_sort', 'names_sort_desc', 'names_colors', 'names_hide_empty', 'names_panel'),
     '집필 목표 및 통계': ('records_unit', 'records_stamp', 'records_range', 'records_hidden', 'records_order', 'records_view'),
     '알림': ('toast_seconds', 'sound_mute', 'sound_categories', 'focus_hide_notices'), '저장 및 백업': ('trash_days', 'trash_auto_delete', 'backup_view'),
     '보안 및 개인정보': ('search_recent_on', 'search_remember', 'hide_titles'), '내보내기': (), '기기 및 동기화': ('sync_enabled', 'sync_port', 'sync_label_kind', 'sync_last'), '프로그램 정보': ()}
@@ -95,12 +95,20 @@ class SettingsPage(QWidget):
             row('색상 테마', self.theme); row('화면 모드', self.mode, '라이트 다크'); row('UI 글자 크기', self.font, '글꼴 크기')
             for wdg in (self.theme, self.mode): wdg.currentIndexChanged.connect(self.apply_theme)
             self.font.valueChanged.connect(self.apply_theme)
+            import fontprefs        # 12-3 글꼴 B안: 설치된 글꼴만 고를 수 있음
+            kf = fontprefs.korean_families()
+            self.ui_family = self._font_combo(kf, s.get('ui_font_family'), f"기본 ({fontprefs.ui_family({'ui_font_family': ''}) or '시스템'})")
+            row('화면 글꼴', self.ui_family, '글꼴 Pretendard 메뉴 단추 목록')
+            self.title_family = self._font_combo(kf, s.get('title_font_family'), f"기본 ({fontprefs.title_family({'title_font_family': ''}) or '화면 글꼴과 같음'})")
+            row('제목 글꼴', self.title_family, '마루부리 큰 제목 작품 제목')
+            for wdg in (self.ui_family, self.title_family): wdg.currentIndexChanged.connect(self.apply_theme)
             self.strong = row('글자 대비', QCheckBox('글자 대비 높이기'), '고대비 명도 대비 가독성')
             self.strong.setChecked(bool(s.get('theme_strong'))); self.strong.toggled.connect(self.apply_theme)
             b = QPushButton('색 대비 점검…'); b.clicked.connect(self.contrast_report); l.addWidget(b); words += ['색 대비 점검', '명도 대비']
             note('바꾸면 바로 반영됩니다. 테마는 이 기기에만 저장되며 작품 데이터는 바뀌지 않습니다.')
             note('글자 대비 높이기(기본 켜짐): 작은 안내 글자·삭제 단추·테두리·태그 글자만 진하게 합니다.')
             note('승인된 기본 색 5가지(배경·패널·메인·서브·글자)는 바뀌지 않습니다.')
+            note('글꼴은 이 PC에 설치된 것만 고를 수 있습니다. 기본은 화면 글꼴 Pretendard·제목 글꼴 마루부리이며, 설치되어 있지 않으면 맑은 고딕 등으로 보입니다. 프로그램이 글꼴을 내려받지 않습니다.')
         elif c == '화면 배치':
             l.addWidget(label('메뉴 표시와 순서 (숨김은 데이터 삭제가 아닙니다)', 'Heading')); words += ['메뉴 표시 숨김', '메뉴 순서']
             from app_menu import menu_order
@@ -124,13 +132,20 @@ class SettingsPage(QWidget):
         elif c == '대본 편집기':
             self.ed_font = row('원고 글자 크기', QSpinBox(), '편집기 글꼴'); self.ed_font.setRange(9, 28); self.ed_font.setSuffix(' pt'); self.ed_font.setValue(s.get('editor_font_pt'))
             self.ed_font.valueChanged.connect(lambda v: (self.set('editor_font_pt', v), self.app.apply_editor_settings()))
+            import fontprefs        # 12-3: 대본 편집기 글꼴·자간 (화면 표시만, 출력 양식과 별개)
+            self.ed_family = row('편집기 글꼴', self._font_combo(fontprefs.korean_families(), s.get('editor_font_family'), '기본 (화면 글꼴과 같음)'), '편집기 글꼴 대본 글꼴')
+            self.ed_family.currentIndexChanged.connect(lambda _i: (self.set('editor_font_family', self.ed_family.currentData() or ''), self.app.apply_editor_settings()))
+            self.ed_spacing = row('편집기 자간', QComboBox(), '자간 글자 간격')
+            for v in fontprefs.LETTER_SPACING: self.ed_spacing.addItem(f'{v}%' + (' (기본)' if v == 100 else ''), v)
+            self.ed_spacing.setCurrentIndex(max(0, self.ed_spacing.findData(fontprefs.spacing(s))))
+            self.ed_spacing.currentIndexChanged.connect(lambda _i: (self.set('editor_letter_spacing', self.ed_spacing.currentData()), self.app.apply_editor_settings()))
             self.auto = row('화자 자동완성', QCheckBox('화자 줄에서 등록 인물 후보 보이기')); self.auto.setChecked(s.get('autocomplete'))
             self.auto.toggled.connect(lambda v: (self.set('autocomplete', v), self.app.apply_editor_settings()))
             self.autofmt = row('자동 서식', QCheckBox('대사 다음 Enter에서 화자 줄로 자동 전환'), '자동 서식 끄기 블록 서식'); self.autofmt.setChecked(s.get('editor_auto_format'))
             self.autofmt.toggled.connect(lambda v: (self.set('editor_auto_format', v), self.app.apply_editor_settings()))
             bs = row('블록별 서식', QPushButton('블록별 서식…'), '블록별 들여쓰기 글꼴 정렬'); bs.clicked.connect(self.app.block_style_dialog)
             note('자동 서식을 끄면 Enter는 항상 지문 줄을 만들고, 블록 유형은 Ctrl+1~5나 유형 상자로 직접 고릅니다. 이미 쓴 원고는 바뀌지 않습니다.')
-            note('화면 글자 크기만 바뀌며 출력 양식(대본 양식)의 글꼴과는 별개입니다.')
+            note('편집기 글자 크기·글꼴·자간·줄 간격은 이 PC 화면에서만 바뀌며, 원고와 출력 양식(대본 양식)의 글꼴과는 별개입니다.')
         elif c == '단축키':
             self.keys = QTableWidget(len(sc.ACTIONS), 2); self.keys.setHorizontalHeaderLabels(['기능', '단축키']); self.keys.verticalHeader().hide()
             self.keys.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch); self.keys.horizontalHeader().setSectionResizeMode(1, QHeaderView.Stretch); self.key_edits = {}
@@ -243,8 +258,15 @@ class SettingsPage(QWidget):
     def set(self, k, v):
         self.s.set(k, v); self.save()
 
+    def _font_combo(self, fams, cur, default_text):
+        cb = QComboBox(); cb.addItem(default_text, '')
+        for f in fams: cb.addItem(f, f)
+        if cur and cb.findData(cur) < 0: cb.addItem(f'{cur} (이 PC에 없음 · 기본으로 보임)', cur)
+        cb.setCurrentIndex(max(0, cb.findData(cur))); cb.setMaxVisibleItems(20); return cb
+
     def apply_theme(self, *_):
         self.s.set('theme', self.theme.currentData()); self.s.set('mode', self.mode.currentData()); self.s.set('ui_font_px', self.font.value())
+        if hasattr(self, 'ui_family'): self.s.set('ui_font_family', self.ui_family.currentData() or ''); self.s.set('title_font_family', self.title_family.currentData() or '')
         if hasattr(self, 'strong'): self.s.set('theme_strong', self.strong.isChecked())
         self.save(); self.app.apply_theme()
 

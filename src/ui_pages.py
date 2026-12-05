@@ -62,7 +62,8 @@ NOT_IMPLEMENTED = {
 HOME_VIEWS = (('shelf', '책장형'), ('gallery', '카드형'), ('list', '목록형'))
 HOME_SIZES = (('small', '작게'), ('medium', '보통'), ('large', '크게'))
 HOME_FIELDS = (('type', '대본 유형'), ('genre', '메인 장르'), ('status', '진행 상태'), ('modified', '최근 수정일'), ('subgenres', '서브 장르'),
-               ('episodes', '작성/목표 회차'), ('chars', '글자 수'), ('created', '생성일'), ('author', '작가명'), ('tags', '키워드'), ('target_date', '목표일'))
+               ('episodes', '작성/목표 회차'), ('chars', '글자 수'), ('created', '생성일'), ('author', '작가명'), ('tags', '키워드'), ('target_date', '목표일'),
+               ('characters', '등장인물 수'), ('favorite', '즐겨찾기'), ('intro', '작품 소개'))      # 12-5 표시 항목 (v1.99 추가 3개)
 RECENT_COUNTS = (3, 6, 9, 12)
 
 
@@ -416,6 +417,10 @@ class HomePage(QWidget):
         if k == 'author': return sr.get('author') or '작가 미정'
         if k == 'tags': return '#' + ' #'.join(sr.get('tags')) if sr.get('tags') else '키워드 없음'
         if k == 'target_date': return '목표일 ' + (sr.get('target_date') or '미정')
+        if k == 'characters': return f"인물 {r.get('characters', 0)}명"
+        if k == 'favorite': return '★ 즐겨찾기' if r.get('favorite') else ''
+        if k == 'intro':
+            t = ' '.join((r.get('introduction') or '').split()); return (t[:40] + '…' if len(t) > 40 else t) or '작품 소개 없음'
         return ''
 
     def _toggle_fold(self):
@@ -452,7 +457,7 @@ class HomePage(QWidget):
         if st['sort'] != 'free': res = [x for x in res if x[0].get('pinned')] + [x for x in res if not x[0].get('pinned')]     # 상단 고정 (즐겨찾기와 별개)
         for r0, hit in res:
             self._rows[r0['id']] = r0; r = self._show(r0)
-            extra = [self.field_text(r, k) for k in fields]
+            extra = [t for t in (self.field_text(r, k) for k in fields) if t]
             text = f"{'[고정] ' if r.get('pinned') else ''}{'★ ' if r['favorite'] else ''}{r['title']}" + (('\n' + '\n'.join(extra[:4] if view == 'gallery' else extra)) if gallery and extra else ''.join(f'   ·  {x}' for x in extra) if extra else '')
             if hit and hit != ['현재 제목']: text += ('\n' if gallery else '   ') + '[일치: ' + ', '.join(hit) + ']'
             try: icon = QIcon(render_cover({'title': r['title'], 'author': r.get('author', ''), 'cover': r.get('cover')}, r.get('cover_png'), cs))

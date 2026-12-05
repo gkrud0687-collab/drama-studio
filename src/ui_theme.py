@@ -43,17 +43,20 @@ def _mix(a, b, r):
     return '#' + ''.join(f'{round(x * (1 - r) + y * r):02X}' for x, y in zip(a, b))
 
 
-def stylesheet(p, ui_font_px=14, strong=False):
+def stylesheet(p, ui_font_px=14, strong=False, title_family='', ui_family=''):
     import contrast                                   # strong: 12-1 '글자 대비 높이기' (기본 꺼짐, 승인 기본색은 그대로)
     d = contrast.derived(p, strong)
     border, muted, hover = d['border'], d['muted'], d['hover']
     sel_text = d['sel_text']  # 버터 옐로 위 글자는 어두운 색으로 고정 (다크 모드 포함)
+    q = lambda f: f.replace('\\', '').replace('"', '')       # 12-3: 설치 글꼴 이름만(따옴표·역슬래시 제거)
+    title_css = f' font-family: "{q(title_family)}";' if title_family else ''      # 큰 제목·화면 제목: 마루부리(설치되어 있을 때)
+    ui_css = f' font-family: "{q(ui_family)}";' if ui_family else ''               # 메뉴·단추·목록: Pretendard(설치되어 있을 때)
     return f"""
-    QWidget {{ background: {p['bg']}; color: {p['text']}; font-size: {ui_font_px}px; }}
+    QWidget {{ background: {p['bg']}; color: {p['text']}; font-size: {ui_font_px}px;{ui_css} }}
     QFrame#Panel, QWidget#Panel {{ background: {p['surface']}; border: 1px solid {border}; border-radius: 8px; }}
     QLabel {{ background: transparent; }}
-    QLabel#Title {{ font-size: 26px; font-weight: 700; }}
-    QLabel#Heading {{ font-size: 20px; font-weight: 700; }}
+    QLabel#Title {{ font-size: 26px; font-weight: 700;{title_css} }}
+    QLabel#Heading {{ font-size: 20px; font-weight: 700;{title_css} }}
     QLabel#Muted {{ color: {muted}; font-size: 12px; }}
     QLabel#Badge {{ background: {p['secondary']}; color: {d['badge_text']}; border-radius: 7px; padding: 2px 8px; font-size: 12px; }}
     QToolButton#Menu {{ background: transparent; border: none; border-radius: 7px; padding: 8px 10px; text-align: left; }}
