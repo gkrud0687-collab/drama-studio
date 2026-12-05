@@ -1056,7 +1056,7 @@ class CharactersPage(QWidget):
         self.scope = QComboBox(); [self.scope.addItem(n, k) for k, n in charsearch.SCOPES]; self.scope.setCurrentIndex(max(0, self.scope.findData(app.settings.get('char_search_scope'))))
         self.exact = QCheckBox('정확히'); self.exact.setChecked(app.settings.get('char_search_exact'))
         self.filter_btn = QPushButton('필터…'); self.filter_btn.clicked.connect(self.edit_filters); self.filters = dict(charsearch.EMPTY_FILTERS)
-        self.saved_btn = QPushButton('저장 필터…'); self.saved_btn.clicked.connect(self.saved_filters_dialog)
+        self.saved_btn = QPushButton('저장'); self.saved_btn.setToolTip('저장 필터'); self.saved_btn.clicked.connect(self.saved_filters_dialog)
         srow.addWidget(self.scope, 1); srow.addWidget(self.exact); srow.addWidget(self.filter_btn); srow.addWidget(self.saved_btn)
         orow = QHBoxLayout(); left.addLayout(orow)
         self.sort = QComboBox(); [self.sort.addItem(n, k) for k, n in charsearch.SORTS]; self.sort.setCurrentIndex(max(0, self.sort.findData(app.settings.get('char_sort'))))
