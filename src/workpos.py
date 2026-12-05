@@ -33,6 +33,7 @@ def clean_entry(v):
     for k in ('pos', 'scroll'):
         if _int(v.get(k)): out[k] = v[k]
     if _int(v.get('ref_tab'), 30): out['ref_tab'] = v['ref_tab']
+    if _int(v.get('ep_no'), 100000) and v['ep_no'] >= 1: out['ep_no'] = v['ep_no']      # 12-5 '현재 회차' 표시용 순번(숫자만)
     if isinstance(v.get('focus'), bool): out['focus'] = v['focus']
     return out
 
