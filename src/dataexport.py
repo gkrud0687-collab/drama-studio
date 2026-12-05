@@ -35,7 +35,7 @@ def default_keys():
 
 
 # ====================================================================== 자료 모으기
-def char_sections(work, cids, keys, *, skip_empty=True, images=False):
+def char_sections(work, cids, keys, *, skip_empty=True, images=False, custom=False):
     """인물마다 {'title', 'rows': [(항목, 값)], 'image': png|None}. 고른 항목 순서는 KEYS 순서."""
     keys = [k for k in KEYS if k in set(keys) and k != 'A:이름']; out = []        # 이름은 제목으로 쓴다
     for cid in cids:
@@ -43,17 +43,25 @@ def char_sections(work, cids, keys, *, skip_empty=True, images=False):
         for k in keys:
             v = clean(p.get(k, '')).strip()
             if v or not skip_empty: rows.append((label(k), v))
+        if custom and hasattr(work, 'char_fields'):
+            rows += [(clean(f['name']), clean(f['value']).strip()) for f in work.char_fields(cid) if f['value'].strip() or not skip_empty]
         img = work.main_image(cid) if images and hasattr(work, 'main_image') else None
         out.append({'title': clean(p['A:이름']), 'rows': rows, 'image': img})
     return out
 
 
-def char_table(work, cids, keys):
+def char_table(work, cids, keys, custom=False):
     """표 형식: 머리줄(이름 + 고른 항목), 인물마다 한 줄."""
     keys = [k for k in KEYS if k in set(keys) and k != 'A:이름']
-    head = ['이름'] + [label(k) for k in keys]; rows = []
+    head = ['이름'] + [label(k) for k in keys]; rows = []; extra = []
+    if custom and hasattr(work, 'char_field_names'):
+        extra = [n for n in work.char_field_names()]
+    head += [clean(n) for n in extra]
     for cid in cids:
-        p = work.profile(cid); rows.append([clean(p['A:이름'])] + [clean(p.get(k, '')) for k in keys])
+        p = work.profile(cid); r = [clean(p['A:이름'])] + [clean(p.get(k, '')) for k in keys]
+        if extra:
+            m = {f['name']: f['value'] for f in work.char_fields(cid)}; r += [clean(m.get(n, '')) for n in extra]
+        rows.append(r)
     return head, rows
 
 
