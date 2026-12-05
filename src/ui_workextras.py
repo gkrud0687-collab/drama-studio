@@ -115,8 +115,9 @@ class WorkCompareDialog(QDialog):
                 self.table.setItem(r, c, it)
 
 
-def batch_report(parent, title, done, failed):
-    """일괄 작업 결과: 대상 수·변경 수·실패 구분 (2-9)."""
-    msg = f'{done + len(failed)}개 중 {done}개를 바꿨습니다.'
+def batch_report(parent, title, done, failed, cancelled=0):
+    """일괄 작업 결과: 대상 수·변경 수·실패·취소 구분 (2-9)."""
+    msg = f'{done + len(failed) + cancelled}개 중 {done}개를 바꿨습니다.'
+    if cancelled: msg += f'\n취소해서 {cancelled}개는 손대지 않았습니다(이미 바꾼 것은 그대로).'
     if failed: msg += '\n\n바꾸지 못한 작품 (원고는 그대로):\n' + '\n'.join(f'· {t}: {why}' for t, why in failed[:20])
     QMessageBox.information(parent, title, msg)

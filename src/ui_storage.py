@@ -479,11 +479,12 @@ class TrashDialog(QDialog):
         rs = self.picked()
         if not rs: return
         if not confirm(self, '작품 복원', f'{len(rs)}개 작품을 휴지통에서 복원합니다.'): return
-        for r in rs:
-            def back(w):
-                w.trash(False)
-                if w is not self.app.work: w.save()
-            self.app.with_work(r['id'], back)
+        import ui_bulk
+        def back(w):
+            w.trash(False)
+            if w is not self.app.work: w.save()
+        res = ui_bulk.run(self, '작품 복원', rs, lambda r: self.app.with_work(r['id'], back), name=lambda r: r['title'], fail_text='복원하지 못함')
+        if len(rs) > 1 or res['failed']: QMessageBox.information(self, '작품 복원', ui_bulk.summary(res, '복원'))
         self.load()
 
     def delete(self):
@@ -503,8 +504,12 @@ class TrashDialog(QDialog):
         text, ok = QInputDialog.getText(self, '휴지통 비우기', f"휴지통의 작품 {len(self.rows)}개를 모두 영구 삭제합니다. 되돌릴 수 없습니다 (백업 파일은 남습니다).\n확인을 위해 '{EMPTY_PHRASE}'를 입력하세요.")
         if not ok: return
         if text != EMPTY_PHRASE: QMessageBox.warning(self, '휴지통 비우기', '문구가 일치하지 않아 비우지 않았습니다.'); return
-        done, failed = self.app.store.empty_trash(text, confirmed=True)
-        QMessageBox.information(self, '휴지통 비우기', f'{len(done)}개 영구 삭제' + (f', {len(failed)}개 실패 (그대로 남음)' if failed else ''))
+        import ui_bulk
+        try: rows = self.app.store.trash_rows(0)[0]
+        except Exception: QMessageBox.warning(self, '휴지통 비우기', '휴지통 목록을 읽지 못했습니다. 아무것도 지우지 않았습니다.'); return
+        res = ui_bulk.run(self, '휴지통 비우기', rows, lambda r: self.app.store.permanent_delete(r['id'], r['title'], confirmed=True),
+                          name=lambda r: r['title'], fail_text='삭제하지 못함(그대로 남음)')
+        QMessageBox.information(self, '휴지통 비우기', ui_bulk.summary(res, '영구 삭제'))
         self.load()
 
 

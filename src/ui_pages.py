@@ -325,15 +325,13 @@ class HomePage(QWidget):
 
     def backup_selected(self):
         """2-3 백업(일괄 가능): 작품 파일 사본을 데이터 폴더 안에 만든다. 열린 작품은 먼저 저장."""
-        ids = self.selected_ids(); done = 0; fails = []
-        for id in ids:
-            try:
-                if self.app.work and self.app.work.id == id and not self.app.flush_all(ask=True): raise IOError('save')
-                with self.app.store.write_guard(id): self.app.store.manual_backup(id)
-                done += 1
-            except Exception: fails.append(self._rows.get(id, {}).get('title', id))
-        msg = f'{len(ids)}개 중 {done}개 작품을 백업했습니다.' + (f"\n백업하지 못한 작품: {', '.join(fails)}" if fails else '')
-        QMessageBox.information(self, '백업 만들기', msg)
+        import ui_bulk
+        ids = self.selected_ids()
+        def one(id):
+            if self.app.work and self.app.work.id == id and not self.app.flush_all(ask=True): raise IOError('save')
+            with self.app.store.write_guard(id): self.app.store.manual_backup(id)
+        res = ui_bulk.run(self, '백업 만들기', ids, one, name=lambda id: self._rows.get(id, {}).get('title', id[:8]), fail_text='백업하지 못함')
+        QMessageBox.information(self, '백업 만들기', ui_bulk.summary(res, '백업'))
 
     def open_data_folder(self):
         """2-3 저장 폴더 열기: 작가가 지정한 데이터 폴더만 운영체제 파일 탐색기로 연다(파일 실행·통신 없음)."""
@@ -557,18 +555,16 @@ class HomePage(QWidget):
     def batch(self, title, fn, needs_closed=False):
         """여러 작품에 같은 변경. 원고는 바꾸지 않는다. 대상 수·변경 수·실패를 따로 알려 준다."""
         from ui_workextras import batch_report
-        ids = self.selected_ids(); done = 0; failed = []
-        for id in ids:
-            t = self._rows.get(id, {}).get('title', id[:8])
-            try:
-                if self.app.work and self.app.work.id == id:
-                    if needs_closed: failed.append((t, '지금 열려 있는 작품')); continue
-                    fn(self.app.work); self.app.changed()
-                else: self.app.with_work(id, lambda w: (fn(w), w.save()))
-                done += 1
-            except Exception: failed.append((t, '저장하지 못함'))
+        import ui_bulk
+        ids = self.selected_ids()
+        def one(id):
+            if self.app.work and self.app.work.id == id:
+                if needs_closed: raise ui_bulk.Skip('지금 열려 있는 작품')
+                fn(self.app.work); self.app.changed()
+            else: self.app.with_work(id, lambda w: (fn(w), w.save()))
+        res = ui_bulk.run(self, title, ids, one, name=lambda id: self._rows.get(id, {}).get('title', id[:8]), fail_text='저장하지 못함')
         self.refresh()
-        if len(ids) > 1 or failed: batch_report(self, title, done, failed)
+        if len(ids) > 1 or res['failed']: batch_report(self, title, res['done'], res['failed'], res['cancelled'])
 
     def batch_folder(self, fid, on):
         f = self.folders(); ids = self.selected_ids()
