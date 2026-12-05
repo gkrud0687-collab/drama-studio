@@ -50,7 +50,8 @@ class Window(unittest.TestCase):
         from app_store import StudioCatalog, FolderPassword
         from device_settings import DeviceSettings
         app = app_main.make_app(['x'])
-        d = tempfile.mkdtemp(); FolderPassword.initialise(d, 'pw-synthetic'); r = StudioCatalog(d, 'pw-synthetic')
+        d = os.path.join(tempfile.mkdtemp(), 'VirtualLongFolderName' * 6); os.makedirs(d)   # 긴 경로(Windows 임시 폴더처럼)도 화면 폭을 늘리지 않아야 함
+        FolderPassword.initialise(d, 'pw-synthetic'); r = StudioCatalog(d, 'pw-synthetic')
         wid = r.create('가상 화면 작품', '웹드라마'); w = r.open(wid); e = w.add_episode('1회'); w.add_scene(e, 'S#1. 가상'); w.save(); w.close()
         st = DeviceSettings(); st.set('data_folder', d); self.assertTrue(st.get('panel_auto_fold'))
         mw = app_main.MainWindow(r, st); mw.show(); mw.open_work(wid); app.processEvents()

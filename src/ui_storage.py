@@ -57,6 +57,13 @@ def ask_save_path(parent, suggested, filt):
     return p
 
 
+def breakable(path):
+    """12-16: 긴 경로가 화면 폭을 늘리지 않게 폴더 구분 기호 뒤에 줄바꿈 자리(보이지 않는 글자)를 넣는다. 화면 표시용으로만 쓴다."""
+    s = str(path)
+    for ch in ('\\', '/', '_', '-', '.'): s = s.replace(ch, ch + '\u200b')
+    return s
+
+
 def tag_item(kind):
     it = QTableWidgetItem(KIND_NAMES.get(kind, kind)); c = QColor(KIND_COLORS.get(kind, STATUS['offline']))
     c.setAlpha(90); it.setBackground(c); return it
@@ -84,7 +91,7 @@ class BackupPage(QWidget):
         w = QWidget(); l = QVBoxLayout(w)
         grid = QGridLayout(); l.addLayout(grid); self.cards = {}
         for i, (key, title) in enumerate((('save', '저장 상태'), ('backup', '마지막 백업'), ('sync', '동기화'), ('folder', '데이터 폴더'), ('disk', '남은 저장 공간'), ('trash', '휴지통'))):
-            f, fl = panel(); fl.addWidget(label(title, 'Muted')); v = label('-', 'Heading'); fl.addWidget(v); self.cards[key] = v
+            f, fl = panel(); fl.addWidget(label(title, 'Muted')); v = label('-', 'Heading'); v.setWordWrap(True); v.setMinimumWidth(80); fl.addWidget(v); self.cards[key] = v   # 긴 경로도 카드 폭을 늘리지 않음(전체는 풍선 도움말)
             grid.addWidget(f, i // 3, i % 3)
         self.advice = label('', None); l.addWidget(self.advice)
         row = QHBoxLayout(); l.addLayout(row)
@@ -193,7 +200,7 @@ class BackupPage(QWidget):
         self.cards['backup'].setText(local_time(st.last_backup_time()))
         self.sub.setText('원고는 이 기기의 데이터 폴더에만 암호화되어 저장됩니다. ' + ('동기화는 켜져 있으며, 기기 연결 탭의 단추를 누른 동안에만 등록된 기기와 통신합니다.' if self.app.settings.get('sync_enabled') else '동기화는 꺼져 있고 이 화면은 통신하지 않습니다.'))
         self.cards['sync'].setText(('켜짐 · 수동 (단추를 누를 때만 통신)' if self.app.settings.get('sync_enabled') else '꺼짐 · 통신 없음')); self.refresh_device()
-        self.cards['folder'].setText(str(st.root)); self.cards['folder'].setToolTip(str(st.root))
+        self.cards['folder'].setText(breakable(st.root)); self.cards['folder'].setToolTip(str(st.root))
         try: self.cards['disk'].setText(human_size(shutil.disk_usage(st.root).free))
         except OSError: self.cards['disk'].setText('확인 불가')
         try: trash = st.trash_rows(s.get('trash_days'))[0]
