@@ -51,7 +51,7 @@ class Data(unittest.TestCase):
         self.assertIn('가상 비밀 메모', nv.export_bytes(ROWS, ['name', 'memo'], 'csv').decode('utf-8-sig'))
         txt = nv.export_bytes(ROWS, ['name', 'meaning'], 'txt').decode(); self.assertIn('가상 하늘\n  뜻: 맑은 하늘', txt)
         z = zipfile.ZipFile(io.BytesIO(nv.export_bytes(ROWS, ['name', 'gender'], 'xlsx'))); self.assertIn('가상 숲', z.read('xl/worksheets/sheet1.xml').decode())
-        with self.assertRaises(ValueError): nv.export_bytes(ROWS, ['name'], 'pdf')
+        with self.assertRaises(ValueError): nv.export_bytes(ROWS, ['name'], 'exe')
 
     def test_device_keys(self):
         import json
