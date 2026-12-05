@@ -56,8 +56,8 @@ class Window(unittest.TestCase):
         mw = app_main.MainWindow(r, st); mw.show(); mw.open_work(wid); app.processEvents()
         shot = os.environ.get('DRAMA_SHOT_DIR')
         try:
-            for key, pg in mw.pages.items():        # Windows 글꼴은 더 넓어서 여유를 둔다(1280×720에서 두 패널 접은 가운데 폭 약 1000)
-                mw.go(key); app.processEvents(); self.assertLessEqual(pg.minimumSizeHint().width(), 860, f'{key} 최소 폭')
+            for key, pg in mw.pages.items():        # Windows 글꼴이 더 넓다(Linux 831 → Windows 896). 1280×720에서 두 패널 접은 가운데 폭 약 1000
+                mw.go(key); app.processEvents(); self.assertLessEqual(pg.minimumSizeHint().width(), 960, f'{key} 최소 폭')
             for W, H in SIZES:
                 mw.resize(W, H); app.processEvents()
                 for key in mw.pages:
@@ -65,6 +65,7 @@ class Window(unittest.TestCase):
                     sa = mw.stack._wrap[mw.pages[key]]
                     self.assertLessEqual(mw.pages[key].width(), sa.maximumViewportSize().width(), f'{key} {W}x{H}: 가로 스크롤')
                     if shot and (W, H) == (1366, 768): mw.grab().save(os.path.join(shot, f'v198_{key}_1366.png'))
+            self.assertLessEqual(mw.minimumSizeHint().width(), 1000)               # 상태줄 글이 창 최소 폭을 늘리지 않음
             mw.resize(1366, 768); mw.go('home'); app.processEvents()
             self.assertIn('reference', mw.folded); self.assertTrue(mw.st_fold.isVisible()); self.assertFalse(mw.reference.isVisible())
             self.assertTrue(st.get('show_reference'))                               # 작가 설정은 그대로

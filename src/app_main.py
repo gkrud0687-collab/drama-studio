@@ -191,7 +191,8 @@ class MainWindow(QMainWindow):
         for w in (self.st_save, self.st_sync, self.st_count, self.st_scene, self.st_zoom): sb.addWidget(w)
         self.refresh_sync_status()
         self.toast_label = QLabel(''); sb.addPermanentWidget(self.toast_label)
-        self.st_fold = QLabel(''); self.st_fold.setObjectName('Muted'); self.st_fold.setToolTip('창을 넓히면 다시 펼쳐집니다. 환경설정 → 화면 배치에서 자동 접기를 끌 수 있습니다.')
+        self.st_fold = QLabel(''); self.st_fold.setObjectName('Muted'); self.st_fold.setMinimumWidth(40)   # 상태줄 글이 창 최소 폭을 늘리지 않게(좁으면 잘림, 전체 글은 풍선 도움말)
+        self.st_fold.setToolTip('창을 넓히면 다시 펼쳐집니다. 환경설정 → 화면 배치에서 자동 접기를 끌 수 있습니다.')
         self.st_fold.hide(); sb.addPermanentWidget(self.st_fold); self._panel_w = {}; self.folded = []
         # shortcuts (12-15 (24): 사용자가 바꿀 수 있음, 기본값은 후보)
         self._shortcuts = []; self.apply_shortcuts()
@@ -848,6 +849,7 @@ k: v for k, v in self.settings.get('recent_opened').items() if k != id}; ro[id] 
         self.folded = folded
         names = {'detail': '회차·씬', 'reference': '참고'}
         self.st_fold.setText(('좁은 창이라 ' + '·'.join(names[k] for k in folded) + ' 패널을 잠시 접었습니다') if folded else '')
+        self.st_fold.setToolTip(self.st_fold.text() + '\n창을 넓히면 다시 펼쳐집니다. 환경설정 → 화면 배치에서 자동 접기를 끌 수 있습니다.')
         self.st_fold.setVisible(bool(folded))
 
     def closeEvent(self, e):
