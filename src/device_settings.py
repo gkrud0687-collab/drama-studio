@@ -13,7 +13,7 @@ DEFAULTS = {
     'episode_view': 'cards', 'scene_view': 'story', 'card_size': 'medium', 'sections_detail': True,
     'planning_view': 'mixed', 'material_view': 'cards', 'planning_ref': True, 'planning_last': '',
     'records_view': 'mixed', 'records_unit': 'chars', 'records_stamp': True, 'records_hidden': [], 'records_order': [], 'records_range': 30,
-    'home_hidden': [], 'home_card_order': [], 'char_trash_days': 30, 'char_view_empty': False, 'char_summary_fields': [], 'char_pinned_fields': [], 'relmap_bg_mode': 'theme', 'relmap_minimap': True, 'relmap_toolbar': True, 'relmap_view': {}, 'theme_strong': True, 'editor_auto_format': True, 'editor_block_style': {}, 'sync_enabled': False, 'sync_port': 47820, 'sync_label_kind': 'desktop', 'sync_last': 0, 'relmap_snap': False, 'relmap_grid': 20, 'hide_titles': False, 'relmap_node_fields': ['role'], 'relmap_node_name': 'name', 'work_tabs': [], 'work_tabs_limit': 5, 'work_tabs_restore': 'ask', 'trash_days': 30, 'trash_auto_delete': False, 'backup_view': 'dashboard',
+    'home_hidden': [], 'home_card_order': [], 'char_trash_days': 30, 'char_view_empty': False, 'char_summary_fields': [], 'char_pinned_fields': [], 'relmap_bg_mode': 'theme', 'relmap_minimap': True, 'relmap_toolbar': True, 'relmap_view': {}, 'theme_strong': True, 'editor_auto_format': True, 'editor_block_style': {}, 'sync_enabled': False, 'sync_port': 47820, 'sync_label_kind': 'desktop', 'sync_last': 0, 'relmap_snap': False, 'relmap_grid': 20, 'hide_titles': False, 'names_view': 'dict', 'names_cols': [], 'names_sort': 'name', 'names_sort_desc': False, 'names_colors': {}, 'names_hide_empty': False, 'names_panel': True, 'relmap_node_fields': ['role'], 'relmap_node_name': 'name', 'work_tabs': [], 'work_tabs_limit': 5, 'work_tabs_restore': 'ask', 'trash_days': 30, 'trash_auto_delete': False, 'backup_view': 'dashboard',
     'home_sort': 'worked', 'home_sort_desc': True, 'home_fav_first': False, 'home_scopes': [], 'search_exact': False,
     'search_recent_on': False, 'search_remember': False, 'work_order': [],
     'char_thumb_size': 'medium', 'char_image_ratio': '3:4',
@@ -29,7 +29,7 @@ DEFAULTS = {
     'char_search_scope': 'name', 'char_search_exact': False, 'char_sort': 'default', 'char_sort_desc': False,
 }
 _HOME_FIELDS = ('type', 'genre', 'status', 'modified', 'subgenres', 'episodes', 'chars', 'created', 'author', 'tags', 'target_date')
-_CHOICES = {'char_display': ('card', 'list', 'table'), 'char_group': ('role', 'none'),
+_CHOICES = {'names_view': ('dict', 'card', 'table'), 'names_sort': ('name', 'work', 'role_major', 'created', 'modified', 'first_used'), 'char_display': ('card', 'list', 'table'), 'char_group': ('role', 'none'),
             'open_target': ('last', 'write', 'episodes', 'characters', 'planning', 'home', 'ask'), 'board_sort': ('worked', 'title', 'progress'),
             'home_view': ('shelf', 'gallery', 'list'), 'home_size': ('small', 'medium', 'large'), 'home_recent_count': (3, 6, 9, 12),
             'char_trash_days': (7, 30, 60, 90, 180, 0), 'work_tabs_limit': (1, 3, 5, 10), 'relmap_node_name': ('name', 'display', 'short'), 'sync_label_kind': ('desktop', 'laptop'), 'relmap_grid': (10, 20, 40), 'work_tabs_restore': ('ask', 'always', 'never'), 'relmap_bg_mode': ('theme', 'light', 'dark'), 'editor_view': ('script', 'doc', 'cards'), 'editor_scope': ('scene', 'episode', 'all'), 'editor_line_spacing': (100, 130, 160, 200),
@@ -71,6 +71,11 @@ class DeviceSettings:
                         if k == 'char_group_collapsed': v = [x for x in v if x in _GROUP_KEYS]
                         if k == 'role_colors': v = {a: b for a, b in v.items() if a in _GROUP_KEYS and isinstance(b, str) and len(b) == 7 and b[0] == '#' and all(c in '0123456789abcdefABCDEF' for c in b[1:])}
                         if k == 'char_table_cols': v = [x for x in v if isinstance(x, str) and len(x) < 20 and (':' in x or x in ('name', 'role', 'lines', 'scenes', 'favorite', 'temporary'))][:20]
+                        if k == 'names_cols':
+                            import nameview; v = nameview.clean_cols(v) if v else []
+                        if k == 'names_colors':
+                            from namebook import STATE_COLORS as _SC
+                            v = {a: b.upper() for a, b in v.items() if a in _SC and isinstance(b, str) and len(b) == 7 and b[0] == '#' and all(c in '0123456789abcdefABCDEF' for c in b[1:])}
                         if k == 'work_pos': v = workpos.clean_positions(v)
                         if k == 'work_open_target': v = workpos.clean_targets(v)
                         if k == 'window_geom': v = workpos.clean_geom(v)
