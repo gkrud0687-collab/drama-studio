@@ -3,7 +3,7 @@ from PySide6.QtCore import Qt, QRectF, QBuffer, QIODevice, QSize, QDate
 from PySide6.QtGui import QPainter, QPixmap, QColor, QFont, QFontMetrics, QImage, QImageReader
 from PySide6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QFormLayout, QTabWidget, QWidget, QLineEdit, QComboBox,
                                QPlainTextEdit, QSpinBox, QCheckBox, QLabel, QPushButton, QDialogButtonBox, QMessageBox,
-                               QFileDialog, QColorDialog, QTableWidget, QTableWidgetItem, QHeaderView, QDateEdit, QAbstractItemView)
+                               QFileDialog, QColorDialog, QTableWidget, QTableWidgetItem, QHeaderView, QDateEdit, QAbstractItemView, QApplication)
 from core import TYPES
 from covers import check_png, MAX_SIDE
 from ui_theme import ASSETS
@@ -93,6 +93,21 @@ def import_cover_image(path, long_side=None):
 
 
 # ------------------------------------------------------------------ dialog
+def fmt_size(n):
+    for u in ('B', 'KB', 'MB', 'GB'):
+        if n < 1024 or u == 'GB': return f'{n:.0f} {u}' if u == 'B' else f'{n:.1f} {u}'
+        n /= 1024
+
+
+def file_info(repo, wid):
+    """작품 파일 정보(2-5): 경로·크기·백업 수·용량·마지막 백업. 내용은 읽지 않는다."""
+    from datetime import datetime
+    p = repo.path(wid); det = repo.backup_details(wid)
+    last = max((d['mtime'] for d in det), default=None)
+    return {'path': str(p), 'size': p.stat().st_size if p.exists() else 0, 'backups': len(det), 'backup_size': sum(d['size'] for d in det),
+            'last_backup': datetime.fromtimestamp(last).strftime('%Y-%m-%d %H:%M') if last else ''}
+
+
 class WorkInfoDialog(QDialog):
     """기본 정보 수정 + 표지 + 변경 이력. 확인을 눌러야 한 번에 반영(취소 시 변경 없음)."""
     def __init__(self, parent, work):
@@ -111,6 +126,7 @@ class WorkInfoDialog(QDialog):
         self.custom0 = work.custom_fields(); self.custom = CustomFieldsEditor(self.custom0); self.tabs.addTab(self.custom, '사용자 정의 항목')
         self.tabs.addTab(self._cover_tab(), '표지')
         self.tabs.addTab(self._history_tab(), '변경 이력')
+        self.tabs.addTab(self._file_tab(), '파일 정보')
         lay.addWidget(QLabel('작품명과 대본 유형만 필수입니다. 나머지는 비워 두어도 됩니다. 확인을 눌러야 저장 대상에 반영됩니다.'))
         bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel); bb.accepted.connect(self.apply); bb.rejected.connect(self.reject); lay.addWidget(bb)
 
@@ -233,14 +249,40 @@ class WorkInfoDialog(QDialog):
         self.hist = QTableWidget(0, 4); self.hist.setHorizontalHeaderLabels(['시각(UTC)', '항목', '이전 값', '바뀐 값'])
         self.hist.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch); self.hist.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.hist.setSelectionBehavior(QAbstractItemView.SelectRows)
-        rows = list(reversed(self.work.history())); self._hist_ids = [r[0] for r in rows]
-        for i, (hid, at, k, before, after) in enumerate(rows):
-            self.hist.insertRow(i)
-            for j, t in enumerate((at[:19].replace('T', ' '), LABELS.get(k, k), _fmt(before), _fmt(after))): self.hist.setItem(i, j, QTableWidgetItem(t))
-        v.addWidget(self.hist, 1)
+        self._hist_rows = list(reversed(self.work.history())); self._hist_ids = []
+        top = QHBoxLayout(); self.hist_q = QLineEdit(); self.hist_q.setPlaceholderText('항목·값 검색'); self.hist_q.textChanged.connect(self._fill_history); top.addWidget(self.hist_q, 1)
+        self.hist_days = QComboBox(); [self.hist_days.addItem(n, d) for n, d in (('전체 기간', 0), ('최근 7일', 7), ('최근 30일', 30), ('최근 1년', 365))]
+        self.hist_days.currentIndexChanged.connect(self._fill_history); top.addWidget(self.hist_days); v.addLayout(top)
+        v.addWidget(self.hist, 1); self._fill_history()
         b = QPushButton('선택한 변경 이전 값으로 되돌리기'); b.clicked.connect(self._restore); v.addWidget(b)
         v.addWidget(QLabel('되돌리기도 새 변경으로 기록됩니다. 고유 ID와 원고는 바뀌지 않습니다.'))
         return page
+
+    def _fill_history(self, *_):
+        from datetime import datetime, timedelta, timezone
+        q = self.hist_q.text().strip().lower(); days = self.hist_days.currentData() or 0
+        cut = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat(timespec='seconds') if days else ''
+        self.hist.setRowCount(0); self._hist_ids = []
+        for hid, at, k, before, after in self._hist_rows:
+            if cut and at < cut: continue
+            cells = (at[:19].replace('T', ' '), LABELS.get(k, k), _fmt(before), _fmt(after))
+            if q and q not in ' '.join(cells).lower(): continue
+            i = self.hist.rowCount(); self.hist.insertRow(i); self._hist_ids.append(hid)
+            for j, t in enumerate(cells): self.hist.setItem(i, j, QTableWidgetItem(t))
+
+    def _file_tab(self):
+        page = QWidget(); v = QVBoxLayout(page); f = QFormLayout(); v.addLayout(f)
+        i = file_info(self.work.repo, self.work.id); self.file_data = i
+        for lab, val in (('저장 경로', i['path']), ('작품 파일 크기', fmt_size(i['size'])), ('백업 수', f"{i['backups']}개"), ('백업 합계 용량', fmt_size(i['backup_size'])), ('마지막 백업', i['last_backup'] or '없음')):
+            l = QLabel(val); l.setWordWrap(True); l.setTextInteractionFlags(Qt.TextSelectableByMouse); f.addRow(lab, l)
+        row = QHBoxLayout(); b = QPushButton('저장 폴더 열기'); b.clicked.connect(self._open_folder); row.addWidget(b)
+        c = QPushButton('경로 복사'); c.clicked.connect(lambda: QApplication.clipboard().setText(i['path'])); row.addWidget(c); row.addStretch(1); v.addLayout(row)
+        v.addWidget(QLabel('원고 내용은 이 화면에 나오지 않습니다. 파일은 암호화되어 있습니다.')); v.addStretch(1); return page
+
+    def _open_folder(self):
+        from PySide6.QtGui import QDesktopServices
+        from PySide6.QtCore import QUrl
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.work.repo.root)))
 
     def _restore(self):
         r = self.hist.currentRow()
