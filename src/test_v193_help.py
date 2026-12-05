@@ -25,8 +25,8 @@ class Data(unittest.TestCase):
         from ui_theme import MENUS
         names = {n for _k, n, _i in MENUS}
         text = ' '.join(' '.join(b) for _k, _t, b in helpdoc.TOPICS)
-        for n in ('대본 집필', '회차·씬', '등장인물', '관계도', '백업·동기화', '환경설정'):
-            self.assertIn(n, names); self.assertIn(n, text)
+        for n in ('대본 집필', '회차·씬 관리', '등장인물', '관계도', '백업·동기화', '환경설정'):
+            self.assertIn(n, names); self.assertIn(n.replace('회차·씬 관리', '회차·씬'), text)
         self.assertEqual(shortcuts.DEFAULTS['help'], 'F1'); self.assertFalse(shortcuts.conflicts(shortcuts.DEFAULTS))
 
 

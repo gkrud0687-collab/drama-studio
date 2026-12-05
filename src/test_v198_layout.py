@@ -53,7 +53,7 @@ class Window(unittest.TestCase):
         d = os.path.join(tempfile.mkdtemp(), 'VirtualLongFolderName' * 6); os.makedirs(d)   # 긴 경로(Windows 임시 폴더처럼)도 화면 폭을 늘리지 않아야 함
         FolderPassword.initialise(d, 'pw-synthetic'); r = StudioCatalog(d, 'pw-synthetic')
         wid = r.create('가상 화면 작품', '웹드라마'); w = r.open(wid); e = w.add_episode('1회'); w.add_scene(e, 'S#1. 가상'); w.save(); w.close()
-        st = DeviceSettings(); st.set('data_folder', d); self.assertTrue(st.get('panel_auto_fold'))
+        st = DeviceSettings(); st.set('data_folder', d); self.assertTrue(st.get('panel_auto_fold')); self.assertTrue(st.get('panel_page_default')); st.set('panel_page_default', False)   # 이 시험은 옛 방식(모든 화면에 좌우 패널)의 접힘을 확인
         mw = app_main.MainWindow(r, st); mw.show(); mw.open_work(wid); app.processEvents()
         shot = os.environ.get('DRAMA_SHOT_DIR')
         try:

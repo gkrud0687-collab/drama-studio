@@ -72,7 +72,7 @@ def stylesheet(p, ui_font_px=14, strong=False, title_family='', ui_family=''):
     QLabel#Heading {{ font-size: 20px; font-weight: 700;{title_css} }}
     QLabel#Muted {{ color: {muted}; font-size: 12px; }}
     QLabel#Badge {{ background: {p['secondary']}; color: {d['badge_text']}; border-radius: 7px; padding: 2px 8px; font-size: 12px; }}
-    QToolButton#Menu {{ background: transparent; border: none; border-radius: 7px; padding: 8px 10px; text-align: left; }}
+    QToolButton#Menu {{ background: transparent; border: none; border-radius: 9px; padding: 10px 12px; text-align: left; font-size: {ui_font_px + 1}px; }}
     QToolButton#Menu:hover {{ background: {hover}; }}
     QToolButton#Menu:checked {{ background: {p['primary']}; color: {sel_text}; font-weight: 700; }}
     QPushButton {{ background: {p['surface']}; border: 1px solid {border}; border-radius: 9px; padding: 8px 16px; min-height: 20px; }}
@@ -100,6 +100,8 @@ def stylesheet(p, ui_font_px=14, strong=False, title_family='', ui_family=''):
     QTabBar::tab:selected {{ border-bottom: 2px solid {p['secondary']}; font-weight: 700; }}
     QStatusBar {{ background: {p['surface']}; border-top: 1px solid {border}; }}
     QStatusBar QLabel {{ padding: 0 10px; font-size: 12px; }}
+    QStatusBar QToolButton {{ padding: 2px 10px; font-size: 12px; border-radius: 7px; }}
+    QStatusBar QToolButton:checked {{ background: {p['primary']}; color: {sel_text}; border-color: {p['primary']}; }}
     QSplitter::handle {{ background: {p['bg']}; width: 6px; }}
     QScrollArea {{ border: none; }}
     QHeaderView::section {{ background: {p['bg']}; border: none; padding: 6px; font-weight: 700; }}
@@ -145,18 +147,18 @@ def icon_file(name, mode='light'):
     return p if p.is_file() else None
 
 
-MENUS = [  # 12-6: 공통 메뉴 13종 (순서 = 기본 순서)
-    ('home', '홈', 'menu_home'),
+MENUS = [  # 12-6: 공통 메뉴 13종 (순서 = 기본 순서). UI 개정: 시안 9종 먼저, 나머지 4종은 그 아래
+    ('home', '작품 관리', 'menu_home'),
     ('write', '대본 집필', 'menu_write'),
-    ('episodes', '회차·씬', 'menu_episodes'),
+    ('episodes', '회차·씬 관리', 'menu_episodes'),
     ('characters', '등장인물', 'menu_person'),
     ('relations', '관계도', 'menu_network'),
     ('names', '이름 모음집', 'menu_book'),
     ('planning', '작품 기획', 'menu_plan'),
+    ('backup', '백업·동기화', 'menu_sync'),
     ('timeline', '타임라인', 'menu_timeline'),
     ('notes', '메모·할 일', 'menu_note'),
     ('records', '집필 기록', 'menu_chart'),
     ('export', '내보내기', 'menu_export'),
-    ('backup', '백업·동기화', 'menu_sync'),
     ('settings', '환경설정', 'menu_settings'),
 ]
