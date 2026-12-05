@@ -1155,6 +1155,8 @@ class CharactersPage(QWidget):
         from ui_charviews import MagazineTab, BoardTab, HistoryTab          # 12-8 잡지형 전체 열람·요약 보드·수정 이력
         self.magazine = MagazineTab(self); self.tabs.addTab(self.magazine, '전체 보기')
         self.board = BoardTab(self); self.tabs.addTab(self.board, '요약 보드')
+        from ui_charfields import CharFieldsTab
+        self.fields_tab = CharFieldsTab(self); self.tabs.addTab(self.fields_tab, '내 항목')
         self.history_tab = HistoryTab(self); self.tabs.addTab(self.history_tab, '수정 이력')
         self.tabs.setCurrentIndex(min(app.settings.get('char_tab'), self.tabs.count() - 1)); self.tabs.currentChanged.connect(self._tab_changed)
         b = QPushButton('변경 적용'); b.setObjectName('Primary'); b.clicked.connect(self.apply); right.addWidget(b)
@@ -1448,7 +1450,7 @@ class CharactersPage(QWidget):
         if remember: self._remember(self.cid)
 
     def _fill_tabs(self):
-        self.completion.fill(); self.memo.fill(); self.scenes.fill(); self.periods_tab.fill(); self.speech.fill(); self.lines.fill()
+        self.completion.fill(); self.fields_tab.fill(); self.memo.fill(); self.scenes.fill(); self.periods_tab.fill(); self.speech.fill(); self.lines.fill()
 
     # ---------------------------------------------------------- 시기별 프로필 (3-2, 12-8 '시기별 프로필 상단 선택')
     def refresh_periods(self, select=None):
