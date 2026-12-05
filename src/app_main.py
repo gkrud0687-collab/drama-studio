@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QHBoxLayout, 
                                QLineEdit, QTabWidget, QListWidget, QListWidgetItem, QTreeWidget, QTreeWidgetItem, QPlainTextEdit, QScrollArea, QTabBar, QPushButton, QDialog)
 from app_store import StudioCatalog, FolderPassword, cloud_folder_warning
 from autosave import Autosave
+import openmark
 from draft_recovery import DraftRecovery
 from device_settings import DeviceSettings
 from ui_theme import palette, stylesheet, MENUS, icon_file, asset_path, APP_VERSION, STATUS
@@ -235,7 +236,10 @@ class MainWindow(QMainWindow):
         if state == 'full':
             self.toast(f'작품 탭 {limit}개가 모두 고정되어 더 열 수 없습니다. 고정을 풀거나 환경설정에서 탭 개수를 늘려 주세요.'); self.refresh_tabs(); return
         if self.work and not self.close_work(): self.refresh_tabs(); return
-        self.work = self.store.open(id); self.autosave = Autosave(self.work); self.characters.cid = None
+        if not self._take_open_mark(id): self.refresh_tabs(); return
+        try: self.work = self.store.open(id)
+        except Exception: self._drop_open_mark(); raise
+        self.autosave = Autosave(self.work); self.characters.cid = None
         self.draft = DraftRecovery(self.work); self.draft_paused = False
         try: self.work.note_amount()      # 12-13: 오늘 시작 분량 (문서의 현재 분량만)
         except Exception: pass
@@ -389,7 +393,7 @@ k: v for k, v in self.settings.get('recent_opened').items() if k != id}; ro[id] 
 
     def reopen_work(self):
         self.remember_pos(); self.settings.save()   # 2-8 복원 시 기존 위치 시도
-        id = self.work.id; self.work.close(); self.work = None; self.autosave = None
+        id = self.work.id; self.work.close(); self.work = None; self.autosave = None; self._drop_open_mark()
         self.open_work(id, go_editor=False); self.go(self.settings.get('last_menu'))
 
     def close_work(self):
@@ -397,8 +401,54 @@ k: v for k, v in self.settings.get('recent_opened').items() if k != id}; ro[id] 
         self.remember_pos(); self.settings.save()
         self.draft_timer.stop()
         if self.work: self.work.close()
+        self._drop_open_mark()
         self.editor.scene = None   # 닫힌 작품의 씬을 다음 작품에 반영하려다 실패하던 문제 방지
         self.work = None; self.autosave = None; self.draft = None; self.draft_paused = False; return True
+
+    # ---------------------------------------------------------------- 동시 수정 경고 (2-9, v1.90)
+    def _take_open_mark(self, id):
+        """다른 창에서 이미 연 작품이면 알리고 작가가 고르게 한다. 표시 파일을 못 만들면(폴더 문제) 경고 없이 연다."""
+        self._drop_open_mark()
+        mark = openmark.OpenMark(self.store, id)
+        try: ok = mark.acquire()
+        except Exception: return True
+        if ok: self._open_mark = mark; return True
+        if getattr(self, '_reopen_known', False): return True   # 방금 이 창에서 충돌을 처리하고 다시 여는 경우: 이미 알고 있으므로 다시 묻지 않음
+        return QMessageBox.question(self, '다른 창에서 열려 있음',
+            '이 작품은 다른 드라마 집필실 창에서 이미 열려 있습니다.\n두 곳에서 함께 고치면, 나중에 저장하는 쪽은 원래 작품에 덮어쓰지 않고 '
+            '\'충돌 사본\'(새 작품)으로만 따로 저장할 수 있습니다.\n\n그래도 여기서 열까요?',
+            QMessageBox.Yes | QMessageBox.No, QMessageBox.No) == QMessageBox.Yes
+
+    def _drop_open_mark(self):
+        m = getattr(self, '_open_mark', None); self._open_mark = None
+        if m: m.release()
+
+    def handle_stale(self, closing=False):
+        """다른 창·동기화가 먼저 저장해 이 창의 저장이 막혔을 때. 덮어쓰지 않고, 고르면 이 창 내용을 충돌 사본으로 따로 저장한다."""
+        self.set_save_state('다른 곳에서 먼저 저장됨 · 이 창 내용은 아직 저장 안 됨', error=True)
+        tail = '그 뒤 이 창을 닫습니다.' if closing else '그 뒤 원래 작품(먼저 저장된 내용)을 다시 불러옵니다.'
+        r = QMessageBox.question(self, '다른 곳에서 먼저 저장됨',
+            '이 작품이 다른 창이나 동기화로 먼저 저장되었습니다. 원래 작품에 덮어쓰지 않았습니다.\n\n'
+            f'지금 이 창의 내용을 \'충돌 사본\'(새 작품)으로 따로 저장할까요? {tail}\n'
+            '두 작품은 백업·동기화 → 작품 비교에서 글자 단위로 비교할 수 있습니다.',
+            QMessageBox.Save | QMessageBox.Cancel, QMessageBox.Save)
+        if r != QMessageBox.Save: return False
+        try: new_id = openmark.save_conflict_copy(self.work)
+        except Exception:
+            QMessageBox.warning(self, '충돌 사본', '충돌 사본을 저장하지 못했습니다. 이 창의 내용은 화면에 그대로 있습니다.'); return False
+        self._stale_copy = new_id
+        if self.draft:
+            try: self.draft.clear_own()
+            except Exception: pass
+        if closing: return True
+        id = self.work.id; self.draft_timer.stop(); self.work.close(); self.editor.scene = None
+        self.work = None; self.autosave = None; self.draft = None; self._drop_open_mark()
+        self._reopen_known = True
+        try: self.open_work(id, go_editor=False)
+        finally: self._reopen_known = False
+        self.home.refresh()
+        self.toast('이 창의 내용을 충돌 사본(새 작품)으로 저장하고, 원래 작품을 다시 불러왔습니다.')
+        return True
 
     def with_work(self, id, fn):
         if self.work and self.work.id == id: fn(self.work); return
@@ -435,7 +485,8 @@ k: v for k, v in self.settings.get('recent_opened').items() if k != id}; ro[id] 
             return False
         try:
             self.autosave.flush(); self.after_save(); self.set_save_state('저장됨'); return True
-        except Exception:
+        except Exception as e:
+            if openmark.is_stale(e): return self.handle_stale(closing=ask)
             self.set_save_state('저장 실패 · 수정 내용은 화면에 유지됨', error=True)
             if ask:
                 return QMessageBox.question(self, '저장 실패', '저장하지 못했습니다. 저장하지 않고 닫을까요?\n(마지막 정상 저장본은 보존되어 있습니다)',
@@ -510,7 +561,8 @@ k: v for k, v in self.settings.get('recent_opened').items() if k != id}; ro[id] 
         if not self.autosave: return
         try:
             if self.autosave.tick(): self.after_save(); self.set_save_state('자동 저장 완료')
-        except Exception:
+        except Exception as e:
+            if openmark.is_stale(e): self.handle_stale(); return
             self.set_save_state('자동 저장 실패 · Ctrl+S로 다시 시도하세요', error=True)
 
     # ---------------------------------------------------------------- tree / reference / status
