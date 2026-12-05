@@ -22,6 +22,7 @@ from speech import SpeechMixin
 from sceneimages import SceneImagesMixin
 from materialimages import MaterialImagesMixin
 from materialfiles import MaterialFilesMixin
+from sectionpurge import SectionPurgeMixin
 from charlife import CharLifeMixin
 from templates import TemplatesMixin
 from storage import StorageCatalogMixin, VersionsMixin
@@ -154,7 +155,7 @@ class StudioCatalog(WorkSearchMixin, StorageCatalogMixin, RecoveryCatalog):
             return {'cover': 'auto:1', 'cover_png': None}
 
 
-class StudioProject(CharLifeMixin, MaterialFilesMixin, MaterialImagesMixin, SceneImagesMixin, SpeechMixin, CharExtrasMixin, CharImagesMixin, VersionsMixin, TemplatesMixin, RecordsMixin, PlanningMixin, FindReplaceMixin, SectionsMixin, CoverMixin, RelMapMixin, ProtectedProject):
+class StudioProject(SectionPurgeMixin, CharLifeMixin, MaterialFilesMixin, MaterialImagesMixin, SceneImagesMixin, SpeechMixin, CharExtrasMixin, CharImagesMixin, VersionsMixin, TemplatesMixin, RecordsMixin, PlanningMixin, FindReplaceMixin, SectionsMixin, CoverMixin, RelMapMixin, ProtectedProject):
     # ---------- structure queries ----------
     def episodes(self):
         rows = self.db.execute("SELECT e.id,e.title,e.position,COALESCE(m.data,'{}') FROM episode e LEFT JOIN episode_meta m ON m.id=e.id WHERE COALESCE(m.deleted,0)=0 ORDER BY e.position").fetchall()
@@ -271,7 +272,7 @@ class StudioProject(CharLifeMixin, MaterialFilesMixin, MaterialImagesMixin, Scen
     def trashed_sections(self):
         eps = self.db.execute("SELECT e.id,e.title FROM episode e JOIN episode_meta m ON m.id=e.id WHERE m.deleted=1 ORDER BY e.position").fetchall()
         scs = self.db.execute("SELECT s.id,s.heading,e.title FROM scene s JOIN scene_meta m ON m.id=s.id JOIN episode e ON e.id=s.episode_id WHERE m.deleted=1 ORDER BY e.position,s.position").fetchall()
-        return [{'kind': 'episode', 'id': i, 'title': t} for i, t in eps] + [{'kind': 'scene', 'id': i, 'title': f'{h}  ({et})'} for i, h, et in scs]
+        return [{'kind': 'episode', 'id': i, 'title': t, 'name': t} for i, t in eps] + [{'kind': 'scene', 'id': i, 'title': f'{h}  ({et})', 'name': h} for i, h, et in scs]
 
     def restore_section(self, kind, id):
         table = {'scene': 'scene_meta', 'episode': 'episode_meta'}[kind]

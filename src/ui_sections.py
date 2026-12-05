@@ -552,16 +552,36 @@ class EpisodesPage(QWidget):
         d = QDialog(self); d.setWindowTitle('회차·씬 휴지통'); l = QVBoxLayout(d)
         lst = QListWidget(); l.addWidget(lst)
         for x in items:
-            it = QListWidgetItem(('회차  ' if x['kind'] == 'episode' else '씬  ') + x['title']); it.setData(Qt.UserRole, x); lst.addItem(it)
+            x = dict(x, name=x.get('name') or x['title']); it = QListWidgetItem(('회차  ' if x['kind'] == 'episode' else '씬  ') + x['title']); it.setData(Qt.UserRole, x); lst.addItem(it)
         if not items: l.addWidget(QLabel('휴지통이 비어 있습니다.'))
-        l.addWidget(QLabel('영구 삭제 기능은 없습니다. 복원한 씬이 휴지통에 있는 회차에 속해 있으면 그 회차도 복원해야 보입니다.'))
-        bb = QDialogButtonBox(); rb = bb.addButton('선택 복원', QDialogButtonBox.AcceptRole); bb.addButton('닫기', QDialogButtonBox.RejectRole); l.addWidget(bb)
+        note = QLabel('자동으로 영구 삭제되지 않습니다. 복원한 씬이 휴지통에 있는 회차에 속해 있으면 그 회차도 복원해야 보입니다. "영구 삭제…"는 작가가 제목을 직접 입력해야만 실행됩니다.')
+        note.setWordWrap(True); l.addWidget(note)
+        bb = QDialogButtonBox(); rb = bb.addButton('선택 복원', QDialogButtonBox.AcceptRole); pb = bb.addButton('영구 삭제…', QDialogButtonBox.ActionRole)
+        pb.setObjectName('Danger'); bb.addButton('닫기', QDialogButtonBox.RejectRole); l.addWidget(bb)
         bb.rejected.connect(d.reject)
         def restore():
             it = lst.currentItem()
             if not it: return
             x = it.data(Qt.UserRole); w.restore_section(x['kind'], x['id']); lst.takeItem(lst.row(it)); self.app.changed(); self.refresh()
         rb.clicked.connect(restore)
+        def purge():
+            it = lst.currentItem()
+            if not it: QMessageBox.information(d, '영구 삭제', '먼저 휴지통의 항목을 하나 고르세요.'); return
+            x = it.data(Qt.UserRole); kind = x['kind']; what = '회차' if kind == 'episode' else '씬'
+            name = x['name']; imp = w.purge_impact(kind, x['id'])
+            typed, ok = QInputDialog.getText(d, f'{what} 영구 삭제', f"되돌릴 수 없습니다.\n지워지는 내용: 씬 {imp['scenes']}개 · 원고 {imp['blocks']}블록 · {imp['chars']:,}자 (이미지·북마크·수정 표시 포함)\n"
+                f"이 {what}를 가리키던 기획 자료·할 일의 연결 {imp['links']}개는 끊기고 자료 자체는 남습니다.\n작가가 저장해 둔 '원고 버전'에는 지운 원고가 그대로 남아 있습니다.\n"
+                f"삭제 전에 작품 백업을 따로 만듭니다.\n확인하려면 {what} 제목 '{name}'을 그대로 입력하세요.")
+            if not ok: return
+            if typed != name: QMessageBox.warning(d, '영구 삭제', '제목이 맞지 않아 삭제하지 않았습니다.'); return
+            if not self.app.flush_all(ask=False): QMessageBox.warning(d, '영구 삭제', '먼저 저장하지 못해 삭제하지 않았습니다.'); return
+            try:
+                with self.app.store.write_guard(w.id): self.app.store.manual_backup(w.id)
+            except Exception: QMessageBox.warning(d, '영구 삭제', '사전 백업을 만들지 못해 삭제하지 않았습니다.'); return
+            try: n = w.purge_section(kind, x['id'], typed, confirmed=True)
+            except ValueError: QMessageBox.warning(d, '영구 삭제', '삭제하지 못했습니다. 작품은 바뀌지 않았습니다.'); return
+            lst.takeItem(lst.row(it)); self.app.changed(); self.refresh(); self.app.toast(f"{what} 영구 삭제 · 씬 {n['scenes']}개, 원고 {n['blocks']}블록")
+        pb.clicked.connect(purge); self._trash_dialog = (d, lst, purge)
         d.resize(520, 420); d.exec()
 
     def edit_colors(self):
