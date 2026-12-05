@@ -826,13 +826,15 @@ k: v for k, v in self.settings.get('recent_opened').items() if k != id}; ro[id] 
     # ---------------------------------------------------------------- 12-16 (14)(15) 좁은 창 패널 자동 접기
     def fit_panels(self):
         """지금 화면이 가운데 영역보다 넓으면 참고 패널 → 회차·씬 패널 순으로 잠시 접는다.
+        큰 창(가로 1600 이상)은 넘칠 때만, 노트북 크기 창은 단추가 한 줄에 들어가는 너비를 기준으로 판단한다.
         작가가 정한 표시 설정(show_detail·show_reference)은 바꾸지 않는다. 집필 화면은 회차·씬 패널을 접지 않는다."""
         if self.focus_mode or not hasattr(self, 'split'): return
         want = {'detail': self.settings.get('show_detail'), 'reference': self.settings.get('show_reference')}
         show = dict(want); folded = []
         page = self.stack.currentWidget(); key = next((k for k, v in self.pages.items() if v is page), '')
         if self.settings.get('panel_auto_fold') and page is not None and not getattr(self, '_fold_override', False):
-            need = page.minimumSizeHint().width() + max(30, self.center_frame.width() - self.stack.width() + 6)   # 가운데 틀의 여백까지
+            roomy = page.sizeHint().width() if self.width() < 1600 and key != 'write' else 0   # 노트북 크기 창: 단추가 한 줄에 들어갈 만큼 넉넉히(집필 화면 제외)
+            need = max(page.minimumSizeHint().width(), roomy) + max(30, self.center_frame.width() - self.stack.width() + 6)   # 가운데 틀의 여백까지
             pw = {'detail': self.detail, 'reference': self.reference}      # 보이는 패널은 지금 너비, 접힌 패널은 마지막 너비로 어림
             widths = {k: max(p.minimumWidth(), p.width() if p.isVisible() else self._panel_w.get(k, 260 if k == 'detail' else 320)) for k, p in pw.items()}
             total = self.split.width() - self.split.handleWidth() * 2
