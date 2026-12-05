@@ -78,6 +78,8 @@ def stylesheet(p, ui_font_px=14, strong=False, title_family='', ui_family=''):
     QPushButton {{ background: {p['surface']}; border: 1px solid {border}; border-radius: 9px; padding: 8px 16px; min-height: 20px; }}
     QPushButton:hover {{ background: {hover}; border-color: {p['secondary']}; }}
     QPushButton#Primary {{ background: {p['primary']}; color: {sel_text}; border: none; font-weight: 700; }}
+    QPushButton#Chip {{ border-radius: 17px; padding: 6px 16px; }}
+    QPushButton#Chip:checked, QFrame#Panel QPushButton#Chip:checked {{ background: {p['primary']}; color: {sel_text}; border: 1px solid {p['secondary']}; font-weight: 700; }}
     QPushButton#Danger {{ color: {d['danger']}; }}
     QPushButton:disabled {{ color: {muted}; }}
     QLineEdit, QPlainTextEdit, QTextEdit, QComboBox, QSpinBox, QListWidget, QTreeWidget, QTableWidget {{

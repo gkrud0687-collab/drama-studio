@@ -21,6 +21,10 @@ class Panels(unittest.TestCase):
         mw.go('characters'); app.processEvents(); self.assertFalse(mw.reference.isVisible())          # 화면마다 따로 기억
         mw.go('names'); app.processEvents(); self.assertTrue(mw.reference.isVisible())
         self.assertEqual(st.get('panel_by_page'), {'names': {'reference': True}}); self.assertTrue(st.get('show_reference'))
+        mw.go('home'); app.processEvents(); h = mw.home
+        self.assertIn('', h._chip_btns); self.assertEqual(h._chip_btns[''].text(), '전체 (1)')
+        st_name = h._rows[next(iter(h._rows))]['status']; self.assertIn(st_name, h._chip_btns)
+        h._set_chip(st_name); self.assertEqual(h.works.count(), 1); h._set_chip(st_name); self.assertEqual(h._chip, '')   # 같은 칩을 다시 누르면 전체
         mw.close()
 
 

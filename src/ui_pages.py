@@ -84,6 +84,11 @@ class HomePage(QWidget):
         # recent / works list
         w, l = panel(); grid.addWidget(w, 0, 0, 2, 1)
         l.addWidget(label('작품 목록', 'Heading'))
+        self.action_row = FlowLayout(); l.addLayout(self.action_row)      # UI 개정: 주요 동작을 위쪽에 모음 (기능은 그대로)
+        b = QPushButton('새 작품 만들기'); b.setObjectName('Primary'); b.clicked.connect(self.new_work); self.action_row.addWidget(b)
+        b = QPushButton('선택 작품 열기'); b.clicked.connect(self.open_selected); self.action_row.addWidget(b)
+        b = QPushButton('작품 백업'); b.clicked.connect(self.backup_selected); self.action_row.addWidget(b)
+        b = QPushButton('내보내기'); b.clicked.connect(lambda: self.app.go('export')); self.action_row.addWidget(b)
         from ui_worksearch import SearchBar
         self.sb = SearchBar(app, self); self.sb.changed.connect(self.fill); l.addWidget(self.sb)
         self.sb.up.clicked.connect(lambda: self.move_selected(-1)); self.sb.down.clicked.connect(lambda: self.move_selected(1))
@@ -94,13 +99,12 @@ class HomePage(QWidget):
         self.folder = QComboBox(); self.folder.setToolTip('가상 폴더로 거르기'); self.folder.activated.connect(lambda _: self.fill()); frow.addWidget(QLabel('폴더')); frow.addWidget(self.folder, 1)
         b = QPushButton('폴더 관리…'); b.clicked.connect(self.manage_folders); frow.addWidget(b)
         b = QPushButton('진행 보드…'); b.clicked.connect(self.progress_board); frow.addWidget(b)   # 2-6
+        self.chip_row = FlowLayout(); l.addLayout(self.chip_row); self._chip = ''; self._chip_sig = None; self._chip_btns = {}      # 상태 칩(전체·상태별 개수)
         self.works.setContextMenuPolicy(Qt.CustomContextMenu); self.works.customContextMenuRequested.connect(self.context_menu)
         self.works.itemSelectionChanged.connect(self._sel_info)
         l.addWidget(self.works, 1)
         self.sel_info = label('', 'Muted'); l.addWidget(self.sel_info)
         row = FlowLayout(); l.addLayout(row)          # 12-16: 좁은 창에서는 단추가 다음 줄로
-        b = QPushButton('새 작품 만들기'); b.setObjectName('Primary'); b.clicked.connect(self.new_work); row.addWidget(b)
-        b = QPushButton('선택 작품 열기'); b.clicked.connect(self.open_selected); row.addWidget(b)
         self.trash_btn = QPushButton('휴지통으로 이동'); self.trash_btn.setObjectName('Danger'); self.trash_btn.clicked.connect(self.trash_selected); row.addWidget(self.trash_btn)
         self.show_trash = QCheckBox('휴지통 보기'); self.show_trash.toggled.connect(self.refresh); row.addWidget(self.show_trash)
         tb = QPushButton('휴지통 관리…'); tb.clicked.connect(lambda: app.open_trash()); row.addWidget(tb)
@@ -499,6 +503,24 @@ class HomePage(QWidget):
         if not trash: self.refresh_recent(); self.refresh_overview()
         self.refresh_today()
 
+    def _sync_chips(self, rows):
+        """상태 칩: '전체 (N)'과 지금 작품에 있는 상태별 개수. 누르면 그 상태만 보이고 다시 누르면 전체."""
+        from collections import Counter
+        cnt = Counter(r['status'] for r in rows); sig = (len(rows), tuple(sorted(cnt.items())))
+        if sig != self._chip_sig:
+            self._chip_sig = sig
+            while self.chip_row.count():
+                it = self.chip_row.takeAt(0); w = it.widget() if it else None
+                if w is not None: w.setParent(None); w.deleteLater()
+            self._chip_btns = {}
+            if self._chip and self._chip not in cnt: self._chip = ''
+            for key, text in [('', f'전체 ({len(rows)})')] + [(s, f'{s} ({cnt[s]})') for s in STATES if cnt.get(s)]:
+                b = QPushButton(text); b.setObjectName('Chip'); b.setCheckable(True); b.clicked.connect(lambda _=False, k=key: self._set_chip(k)); self.chip_row.addWidget(b); self._chip_btns[key] = b
+        for k, b in self._chip_btns.items(): b.setChecked(k == self._chip)
+
+    def _set_chip(self, key):
+        self._chip = key if key != self._chip else ''; self.fill()
+
     def fill(self):
         """색인을 다시 열지 않고 검색·필터·정렬만 다시 적용한다 (실시간 검색)."""
         from ui_workinfo import render_cover
@@ -509,6 +531,8 @@ class HomePage(QWidget):
         fields = self.ordered_fields(self.app.settings.get('shelf_fields' if view == 'shelf' else 'home_fields')); cs = self._cover_size()
         rows, errors = self._index
         st = self.sb.state(); res = ws.apply(rows, order=self.app.settings.get('work_order'), **st)
+        self._sync_chips(rows)
+        if self._chip: res = [(r, h) for r, h in res if r['status'] == self._chip]
         fsel = self._fill_folders([r['id'] for r in rows]) if not trash else None
         if fsel == '__unfiled__': res = [(r, h) for r, h in res if not self.folders().folders_of(r['id'])]
         elif fsel: inside = self.folders().works_in(fsel); res = [(r, h) for r, h in res if r['id'] in inside]
