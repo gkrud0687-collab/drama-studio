@@ -19,7 +19,7 @@ KEYS = {  # 분류별 초기화 대상 (기기 화면 설정만)
     '대본 편집기': ('editor_font_pt', 'editor_zoom', 'autocomplete', 'editor_auto_format', 'editor_block_style', 'editor_view', 'editor_scope', 'editor_kind_tint', 'editor_line_highlight', 'editor_line_numbers', 'editor_line_spacing', 'editor_toolbar', 'editor_revmarks'), '단축키': ('shortcuts',), '인물 및 관계도': ('char_thumb_size', 'char_image_ratio', 'char_archived_autocomplete', 'char_required', 'char_view', 'char_tab', 'char_recent', 'char_last', 'char_display', 'char_group', 'char_search_scope', 'char_search_exact', 'char_sort', 'char_sort_desc', 'char_group_collapsed', 'role_colors', 'char_table_cols', 'relmap_snap', 'relmap_grid'),
     '집필 목표 및 통계': ('records_unit', 'records_stamp', 'records_range', 'records_hidden', 'records_order', 'records_view'),
     '알림': ('toast_seconds', 'sound_mute', 'sound_categories', 'focus_hide_notices'), '저장 및 백업': ('trash_days', 'trash_auto_delete', 'backup_view'),
-    '보안 및 개인정보': ('search_recent_on', 'search_remember'), '내보내기': (), '기기 및 동기화': ('sync_enabled', 'sync_port', 'sync_label_kind', 'sync_last'), '프로그램 정보': ()}
+    '보안 및 개인정보': ('search_recent_on', 'search_remember', 'hide_titles'), '내보내기': (), '기기 및 동기화': ('sync_enabled', 'sync_port', 'sync_label_kind', 'sync_last'), '프로그램 정보': ()}
 COMPONENTS = (('Python', None, 'PSF'), ('PySide6', 'PySide6', 'LGPLv3'), ('cryptography', 'cryptography', 'Apache-2.0 / BSD'),
               ('python-docx', 'python-docx', 'MIT'), ('lxml', 'lxml', 'BSD'))
 

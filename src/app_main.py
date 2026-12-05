@@ -21,7 +21,7 @@ from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QHBoxLayout, 
                                QLineEdit, QTabWidget, QListWidget, QListWidgetItem, QTreeWidget, QTreeWidgetItem, QPlainTextEdit, QScrollArea, QTabBar, QPushButton, QDialog)
 from app_store import StudioCatalog, FolderPassword, cloud_folder_warning
 from autosave import Autosave
-import openmark
+import openmark, privacy
 from draft_recovery import DraftRecovery
 from device_settings import DeviceSettings
 from ui_theme import palette, stylesheet, MENUS, icon_file, asset_path, APP_VERSION, STATUS
@@ -71,6 +71,7 @@ class MainWindow(QMainWindow):
     def __init__(self, store, settings):
         super().__init__()
         self.store, self.settings = store, settings
+        self._nav = {'list': [], 'pos': -1}
         self.work = None; self.autosave = None; self.zoom = 100; self._char_cache = {}; self._img_cache = None
         self.setWindowTitle(f'드라마 집필실 {APP_VERSION} — 가상 데이터 전용 개발 버전')
         ic = asset_path('app_icon') or (Path(__file__).resolve().parent / 'assets' / 'app_icon' / 'app_icon_main.png')
@@ -220,8 +221,12 @@ class MainWindow(QMainWindow):
         self.editor.focus_btn.setText('집중 모드 종료' if self.focus_mode else '집중 모드')
         if self.focus_mode: self.go('write')
 
-    def go(self, key):
+    def go(self, key, _nav=False):
         if key not in self.pages: return
+        if not _nav:                                    # 2-9 이전/다음 화면: 메뉴 이동 기록(메뉴 키만, 이 실행 동안만)
+            h = self._nav; cur = h['list'][h['pos']] if h['list'] else None
+            if cur != key:
+                h['list'] = h['list'][:h['pos'] + 1] + [key]; h['list'] = h['list'][-30:]; h['pos'] = len(h['list']) - 1
         if key != 'write': self.editor_flush()
         for k, b in self.menu_buttons.items(): b.setChecked(k == key)
         page = self.pages[key]; self.stack.setCurrentWidget(page)
@@ -248,7 +253,7 @@ class MainWindow(QMainWindow):
         try: self.work.note_amount()      # 12-13: 오늘 시작 분량 (문서의 현재 분량만)
         except Exception: pass
         self._char_cache = {}; self._img_cache = None
-        self.work_label.setText(self.work.info()['title']); self._tab_titles[id] = self.work.info()['title']
+        self._tab_titles[id] = self.work.info()['title']; self.refresh_work_label()
         self.tabs = tabs; self._tab_used = worktabs.touch(self._tab_used, id); self.refresh_tabs()
         if gone: self.toast(f"작품 탭이 최대 {limit}개라 가장 오래 쓰지 않은 '{self._tab_title(gone)}' 탭을 닫았습니다 (작품은 저장되어 있습니다)")
         ro = {
@@ -293,7 +298,9 @@ k: v for k, v in self.settings.get('recent_opened').items() if k != id}; ro[id] 
         try:
             while self.tabbar.count(): self.tabbar.removeTab(0)
             for i, (id, pinned) in enumerate(self.tabs):
-                title = self._tab_title(id); self.tabbar.addTab(('고정 · ' if pinned else '') + title); self.tabbar.setTabData(i, id)
+                title = self._tab_title(id)
+                if self.settings.get('hide_titles'): title = privacy.hidden_title(id)    # 2-1 숨김 모드: 탭에도 제목을 보이지 않음
+                self.tabbar.addTab(('고정 · ' if pinned else '') + title); self.tabbar.setTabData(i, id)
                 self.tabbar.setTabToolTip(i, title + (' (고정됨)' if pinned else ''))
                 if pinned: self.tabbar.setTabButton(i, QTabBar.RightSide, None)
             ids = worktabs.ids(self.tabs)
@@ -453,6 +460,54 @@ k: v for k, v in self.settings.get('recent_opened').items() if k != id}; ro[id] 
         self.home.refresh()
         self.toast('이 창의 내용을 충돌 사본(새 작품)으로 저장하고, 원래 작품을 다시 불러왔습니다.')
         return True
+
+    # ---------------------------------------------------------------- 2-1·2-9 숨김 모드·탭 단축키·이전/다음 화면 (v1.94~95)
+    def refresh_work_label(self):
+        if not self.work: self.work_label.setText('작품 없음'); return
+        self.work_label.setText(privacy.hidden_title(self.work.id) if self.settings.get('hide_titles') else self.work.info()['title'])
+
+    def tab_step(self, step):
+        """Ctrl+Tab / Ctrl+Shift+Tab: 작품 탭을 차례로 바꾼다(끝에서 처음으로 돌아감)."""
+        ids = worktabs.ids(self.tabs)
+        if len(ids) < 2: return False
+        i = ids.index(self.work.id) if self.work and self.work.id in ids else -1
+        self.switch_tab(ids[(i + step) % len(ids)]); return True
+
+    def close_current_tab(self):
+        """Ctrl+W: 지금 작품 탭 닫기(저장 확인은 탭 닫기와 같음). 고정된 탭은 닫지 않는다."""
+        if not self.work: return False
+        if dict(self.tabs).get(self.work.id): self.toast('고정된 탭은 고정을 푼 뒤 닫을 수 있습니다'); return False
+        return self.close_tab(self.work.id)
+
+    def nav_step(self, step):
+        """Alt+←/Alt+→: 이전/다음 화면(메뉴)."""
+        h = self._nav; p = h['pos'] + step
+        while 0 <= p < len(h['list']) and h['list'][p] not in self.pages: p += step
+        if not 0 <= p < len(h['list']): return False
+        h['pos'] = p; self.go(h['list'][p], _nav=True); return True
+
+    def cover_screen(self):
+        """11 '편집 화면 즉시 숨기기': 창 전체를 바로 가린다. 누르거나 키를 누르면 다시 보인다(잠금·암호화 아님)."""
+        if getattr(self, '_cover', None) is None:
+            from PySide6.QtWidgets import QLabel as _L
+            c = _L(self.centralWidget()); c.setObjectName('ScreenCover'); c.setAlignment(Qt.AlignCenter)
+            c.setText('화면을 가렸습니다\n\n누르거나 아무 키나 누르면 다시 보입니다\n(화면 가림은 잠금·암호화가 아닙니다)')
+            c.setStyleSheet(f"background: {palette(self.settings.get('theme'), self.settings.get('mode'))['bg']}; font-size: 16pt;")
+            c.setFocusPolicy(Qt.StrongFocus)
+            c.mousePressEvent = lambda e: self.uncover_screen(); c.keyPressEvent = lambda e: self.uncover_screen()
+            self._cover = c
+        self.editor_flush()
+        c = self._cover; c.setGeometry(self.centralWidget().rect()); c.show(); c.raise_(); c.setFocus(); return True
+
+    def uncover_screen(self):
+        c = getattr(self, '_cover', None)
+        if c is not None and c.isVisible(): c.hide(); return True
+        return False
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        c = getattr(self, '_cover', None)
+        if c is not None and c.isVisible(): c.setGeometry(self.centralWidget().rect())
 
     def with_work(self, id, fn):
         if self.work and self.work.id == id: fn(self.work); return
@@ -677,7 +732,9 @@ k: v for k, v in self.settings.get('recent_opened').items() if k != id}; ro[id] 
         for q in self._shortcuts: q.setEnabled(False); q.setParent(None); q.deleteLater()
         acts = {'save': self.manual_save, 'focus': self.toggle_focus, 'find': self.find_dispatch, 'replace': self.find_replace,
                 'detail': lambda: self.toggle_panel('detail'), 'reference': lambda: self.toggle_panel('reference'),
-                'memo': self.quick_memo, 'notices': self.show_notices, 'help': lambda: self.show_help()}
+                'memo': self.quick_memo, 'notices': self.show_notices, 'help': lambda: self.show_help(),
+                'tab_next': lambda: self.tab_step(1), 'tab_prev': lambda: self.tab_step(-1), 'tab_close': self.close_current_tab,
+                'nav_back': lambda: self.nav_step(-1), 'nav_fwd': lambda: self.nav_step(1), 'cover': self.cover_screen}
         eff = sc.effective(self.settings.get('shortcuts'))
         if sc.conflicts(eff): eff = dict(sc.DEFAULTS)      # 손상된 설정 파일: 기본값으로
         self._shortcuts = [QShortcut(QKeySequence(eff[k]), self, activated=fn) for k, fn in acts.items() if eff[k]]

@@ -71,7 +71,12 @@ class HomePage(QWidget):
     def __init__(self, app):
         super().__init__(); self.app = app
         lay = QVBoxLayout(self); lay.setSpacing(12)
-        lay.addWidget(label('드라마 집필실', 'Title'))
+        trow = QHBoxLayout(); lay.addLayout(trow); trow.addWidget(label('드라마 집필실', 'Title'), 1)
+        self.hide_btn = QPushButton('제목·표지 숨김'); self.hide_btn.setCheckable(True); self.hide_btn.setChecked(bool(app.settings.get('hide_titles')))
+        self.hide_btn.setToolTip('옆 사람에게 작품 제목·표지·소개가 보이지 않게 화면 표시만 가립니다. 작품은 바뀌지 않으며 암호화가 아닙니다.')
+        self.hide_btn.toggled.connect(self.set_hidden); trow.addWidget(self.hide_btn)
+        b = QPushButton('화면 가리기'); b.setToolTip('지금 화면 전체를 바로 가립니다 (Ctrl+Shift+L, 암호화 아님)'); b.clicked.connect(lambda: app.cover_screen()); trow.addWidget(b)
+        b = QPushButton('종료'); b.setToolTip('저장한 뒤 프로그램을 닫습니다'); b.clicked.connect(lambda: app.close()); trow.addWidget(b)
         lay.addWidget(label('가상 데이터 전용 개발 버전 · 실제 원고 입력 금지 (최종 보안 검증 전)', 'Muted'))
         grid = QGridLayout(); grid.setSpacing(12); lay.addLayout(grid, 1)
         # recent / works list
@@ -251,14 +256,15 @@ class HomePage(QWidget):
     def refresh_recent(self):
         from ui_workinfo import render_cover
         self.recent.clear()
-        for r in self.recent_rows():
+        for r0 in self.recent_rows():
+            r = self._show(r0)
             it = QListWidgetItem(QIcon(render_cover({'title': r['title'], 'author': '', 'cover': r.get('cover')}, r.get('cover_png'), QSize(48, 72))),
                                  f"{r['title']}\n{r['type']} · {r['status']}\n{(r.get('modified') or '')[:10]}")
-            it.setData(Qt.UserRole, r['id']); it.setToolTip(r['title']); self.recent.addItem(it)
+            it.setData(Qt.UserRole, r0['id']); it.setToolTip(r['title']); self.recent.addItem(it)
         if not self.recent.count(): it = QListWidgetItem('최근 작품 기록이 없습니다.'); it.setFlags(Qt.NoItemFlags); self.recent.addItem(it)
         # 마지막 작품: 표지·제목·유형·장르·상태·작업 위치·수정일
         last = self.app.settings.get('last_work'); r = next((x for x in self._index[0] if x['id'] == last), None)
-        self.last_btn.setEnabled(bool(r))
+        self.last_btn.setEnabled(bool(r)); r = self._show(r) if r else r
         if not r:
             self.last_text.setText('마지막으로 연 작품이 없습니다.'); self.last_cover.clear(); return
         self.last_cover.setPixmap(render_cover({'title': r['title'], 'author': '', 'cover': r.get('cover')}, r.get('cover_png'), QSize(60, 90)))
@@ -383,6 +389,19 @@ class HomePage(QWidget):
         cur = [x for x in self.app.settings.get(key) if x != k] + ([k] if on else [])
         self.app.settings.set(key, [x for x, _ in HOME_FIELDS if x in cur]); self.app.settings.save(); self._view_changed()
 
+    # ------------------------------------------------------------ 2-1 제목·표지 숨김 모드 (화면 표시만, 암호화 아님)
+    def hidden(self): return bool(self.app.settings.get('hide_titles'))
+
+    def _show(self, r):
+        import privacy
+        return privacy.mask_row(r) if self.hidden() else r
+
+    def set_hidden(self, on):
+        self.app.settings.set('hide_titles', bool(on)); self.app.settings.save()
+        if self.hide_btn.isChecked() != bool(on): self.hide_btn.setChecked(bool(on))
+        self.fill(); self.refresh_recent(); self.show_detail(); self.app.refresh_tabs(); self.app.refresh_work_label()
+        self.app.toast('제목·표지 숨김 모드를 켰습니다 (화면 표시만 가림, 암호화 아님)' if on else '제목·표지 숨김 모드를 껐습니다')
+
     def field_text(self, r, k):
         sr, num = r.get('search', {}), r.get('num', {})
         if k == 'type': return r['type']
@@ -430,8 +449,8 @@ class HomePage(QWidget):
         if fsel == '__unfiled__': res = [(r, h) for r, h in res if not self.folders().folders_of(r['id'])]
         elif fsel: inside = self.folders().works_in(fsel); res = [(r, h) for r, h in res if r['id'] in inside]
         if st['sort'] != 'free': res = [x for x in res if x[0].get('pinned')] + [x for x in res if not x[0].get('pinned')]     # 상단 고정 (즐겨찾기와 별개)
-        for r, hit in res:
-            self._rows[r['id']] = r
+        for r0, hit in res:
+            self._rows[r0['id']] = r0; r = self._show(r0)
             extra = [self.field_text(r, k) for k in fields]
             text = f"{'[고정] ' if r.get('pinned') else ''}{'★ ' if r['favorite'] else ''}{r['title']}" + (('\n' + '\n'.join(extra[:4] if view == 'gallery' else extra)) if gallery and extra else ''.join(f'   ·  {x}' for x in extra) if extra else '')
             if hit and hit != ['현재 제목']: text += ('\n' if gallery else '   ') + '[일치: ' + ', '.join(hit) + ']'
@@ -487,6 +506,7 @@ class HomePage(QWidget):
         for b in (self.info_btn, self.fav_btn, self.pin_btn, self.status, self.hist_btn): b.setEnabled(bool(r) and not self.show_trash.isChecked())
         if not r:
             self.detail_text.setText('작품을 선택하세요.'); self.cover_lbl.clear(); return
+        r = self._show(r)
         self.cover_lbl.setPixmap(render_cover({'title': r['title'], 'author': r.get('author', ''), 'cover': r.get('cover')}, r.get('cover_png'), QSize(120, 180)))
         mod = (r.get('modified') or '')[:16].replace('T', ' ')
         target = r.get('target_episodes'); eps = r.get('episodes', 0)
@@ -508,7 +528,7 @@ class HomePage(QWidget):
         id = self.selected()
         if not id: return
         if self.app.work and self.app.work.id == id:
-            fn(self.app.work); self.app.changed(); self.app.work_label.setText(self.app.work.info()['title']); self.app.refresh_tabs()
+            fn(self.app.work); self.app.changed(); self.app.refresh_work_label(); self.app.refresh_tabs()
         else:
             self.app.with_work(id, lambda w: (fn(w), w.save()))
         self.refresh()
@@ -681,7 +701,7 @@ class HomePage(QWidget):
             d = WorkInfoDialog(self, w); holder['ok'] = d.exec() == QDialog.Accepted
         if self.app.work and self.app.work.id == id:
             run(self.app.work)
-            if holder['ok']: self.app.changed(); self.app.work_label.setText(self.app.work.info()['title']); self.app.refresh_tabs()
+            if holder['ok']: self.app.changed(); self.app.refresh_work_label(); self.app.refresh_tabs()
         else:
             def other(w):
                 run(w)
