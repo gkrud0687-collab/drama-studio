@@ -75,7 +75,7 @@ def stylesheet(p, ui_font_px=14, strong=False, title_family='', ui_family=''):
     QToolButton#Menu {{ background: transparent; border: none; border-radius: 9px; padding: 8px 12px; text-align: left; }}
     QToolButton#Menu:hover {{ background: {hover}; }}
     QToolButton#Menu:checked {{ background: {p['primary']}; color: {sel_text}; font-weight: 700; }}
-    QPushButton {{ background: {p['surface']}; border: 1px solid {border}; border-radius: 9px; padding: 8px 16px; min-height: 20px; }}
+    QPushButton {{ background: {p['surface']}; border: 1px solid {border}; border-radius: 9px; padding: 8px 14px; min-height: 20px; }}
     QPushButton:hover {{ background: {hover}; border-color: {p['secondary']}; }}
     QPushButton#Primary {{ background: {p['primary']}; color: {sel_text}; border: none; font-weight: 700; }}
     QPushButton#Chip {{ border-radius: 17px; padding: 6px 16px; }}

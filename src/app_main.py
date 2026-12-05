@@ -134,6 +134,8 @@ class MainWindow(QMainWindow):
         # 도움말 단추는 작품 이름 줄 오른쪽에 둔다(메뉴 높이를 늘리지 않아 작은 화면에서도 창 최소 높이 그대로).
         brow = QHBoxLayout(); brow.setContentsMargins(0, 0, 0, 0); brow.setSpacing(4); mv.addLayout(brow)
         self.work_label = label('작품 없음', 'Muted'); brow.addWidget(self.work_label, 1)
+        self.btn_detail = QToolButton(); self.btn_detail.setObjectName('Menu'); self.btn_detail.setText('◧'); self.btn_detail.setCheckable(True); self.btn_detail.setToolTip('왼쪽 회차·씬 패널 접기/펼치기'); self.btn_detail.clicked.connect(lambda: self.toggle_panel('detail')); brow.addWidget(self.btn_detail)
+        self.btn_ref = QToolButton(); self.btn_ref.setObjectName('Menu'); self.btn_ref.setText('◨'); self.btn_ref.setCheckable(True); self.btn_ref.setToolTip('오른쪽 참고 패널 접기/펼치기'); self.btn_ref.clicked.connect(lambda: self.toggle_panel('reference')); brow.addWidget(self.btn_ref)
         self.help_btn = QToolButton(); self.help_btn.setObjectName('Menu'); self.help_btn.setText('?'); self.help_btn.setToolTip('도움말 (오프라인) · F1')
         self.help_btn.clicked.connect(lambda: self.show_help()); brow.addWidget(self.help_btn)
         h.addWidget(self.menu_panel)
@@ -191,9 +193,6 @@ class MainWindow(QMainWindow):
         self.st_save = QLabel('저장: -'); self.st_sync = QLabel(''); self.st_count = QLabel(''); self.st_scene = QLabel(''); self.st_zoom = QLabel('')
         for w in (self.st_save, self.st_sync, self.st_count, self.st_scene, self.st_zoom): sb.addWidget(w)
         self.refresh_sync_status()
-        self.btn_detail = QToolButton(); self.btn_detail.setText('회차·씬 패널'); self.btn_detail.setCheckable(True); self.btn_detail.setToolTip('왼쪽 회차·씬 패널 접기/펼치기'); self.btn_detail.clicked.connect(lambda: self.toggle_panel('detail'))
-        self.btn_ref = QToolButton(); self.btn_ref.setText('참고 패널'); self.btn_ref.setCheckable(True); self.btn_ref.setToolTip('오른쪽 참고 패널 접기/펼치기'); self.btn_ref.clicked.connect(lambda: self.toggle_panel('reference'))
-        sb.addPermanentWidget(self.btn_detail); sb.addPermanentWidget(self.btn_ref)
         self.toast_label = QLabel(''); sb.addPermanentWidget(self.toast_label)
         self.st_fold = QLabel(''); self.st_fold.setObjectName('Muted'); self.st_fold.setMinimumWidth(40)   # 상태줄 글이 창 최소 폭을 늘리지 않게(좁으면 잘림, 전체 글은 풍선 도움말)
         self.st_fold.setToolTip('창을 넓히면 다시 펼쳐집니다. 환경설정 → 화면 배치에서 자동 접기를 끌 수 있습니다.')
