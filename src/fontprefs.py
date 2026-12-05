@@ -20,14 +20,27 @@ def families():
 
 
 def korean_families():
-    """한글을 표시할 수 있는 설치 글꼴 (설정 화면 목록용)."""
-    from PySide6.QtGui import QFontDatabase
-    out = []
+    """한글을 표시할 수 있는 설치 글꼴 (설정 화면 목록용).
+
+    글꼴 정보에 '한국어 지원' 표시가 없는 환경(일부 Windows 화면 없는 실행 등)에서는 '가' 글자가 실제로 들어 있는지로 다시 고르고,
+    그래도 없으면 설치 글꼴 전체를 보여 준다 (목록이 비어 고를 수 없게 되지 않도록)."""
+    from PySide6.QtGui import QFontDatabase, QFont, QFontMetrics
+    all_ = []
     for f in QFontDatabase.families():
         try:
-            if QFontDatabase.WritingSystem.Korean in QFontDatabase.writingSystems(f) and not QFontDatabase.isPrivateFamily(f): out.append(f)
+            if not QFontDatabase.isPrivateFamily(f): all_.append(f)
         except Exception: pass
-    return sorted(set(out), key=str.casefold)
+    out = []
+    for f in all_:
+        try:
+            if QFontDatabase.WritingSystem.Korean in QFontDatabase.writingSystems(f): out.append(f)
+        except Exception: pass
+    if not out:
+        for f in all_:
+            try:
+                if QFontMetrics(QFont(f)).inFont('\uac00'): out.append(f)
+            except Exception: pass
+    return sorted(set(out or all_), key=str.casefold)
 
 
 def pick(chosen, defaults, fams=None):
