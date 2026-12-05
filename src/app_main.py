@@ -193,8 +193,8 @@ class MainWindow(QMainWindow):
         self.st_save = QLabel('저장: -'); self.st_sync = QLabel(''); self.st_count = QLabel(''); self.st_scene = QLabel(''); self.st_zoom = QLabel('')
         for w in (self.st_save, self.st_sync, self.st_count, self.st_scene, self.st_zoom): sb.addWidget(w)
         self.refresh_sync_status()
-        from PySide6.QtWidgets import QProgressBar
-        self.st_prog = QProgressBar(); self.st_prog.setObjectName('StatusProg'); self.st_prog.setFixedSize(110, 16); self.st_prog.setRange(0, 100); self.st_prog.setFormat('진행률 %p%'); self.st_prog.setToolTip('완료로 표시한 회차 ÷ 목표 회차(없으면 전체 회차)'); self.st_prog.hide()
+        from PySide6.QtWidgets import QProgressBar, QSizePolicy
+        self.st_prog = QProgressBar(); self.st_prog.setObjectName('StatusProg'); self.st_prog.setMaximumWidth(110); self.st_prog.setMinimumWidth(0); self.st_prog.setFixedHeight(16); self.st_prog.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed); self.st_prog.setRange(0, 100); self.st_prog.setFormat('진행률 %p%'); self.st_prog.setToolTip('완료로 표시한 회차 ÷ 목표 회차(없으면 전체 회차)'); self.st_prog.hide()
         sb.addPermanentWidget(self.st_prog)
         self.toast_label = QLabel(''); sb.addPermanentWidget(self.toast_label)
         self.st_fold = QLabel(''); self.st_fold.setObjectName('Muted'); self.st_fold.setMinimumWidth(40)   # 상태줄 글이 창 최소 폭을 늘리지 않게(좁으면 잘림, 전체 글은 풍선 도움말)
