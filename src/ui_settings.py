@@ -117,9 +117,9 @@ class SettingsPage(QWidget):
             b = QPushButton('기본 순서'); b.clicked.connect(self.default_menu_order); r.addWidget(b); r.addStretch()
             for key, text in (('show_detail', '왼쪽 회차·씬 패널 표시'), ('show_reference', '오른쪽 참고 패널 표시')):
                 cb = QCheckBox(text); cb.setChecked(s.get(key)); cb.toggled.connect(lambda v, k=key: self.set_panel(k, v)); l.addWidget(cb); words.append(text)
-            text = '창이 좁으면 참고·회차 패널을 잠시 접기 (집필 화면의 회차·씬 패널은 그대로)'
+            text = '창이 좁으면 참고·회차 패널 잠시 접기'
             cb = QCheckBox(text); cb.setChecked(s.get('panel_auto_fold')); cb.toggled.connect(lambda v: (self.set('panel_auto_fold', v), self.app.fit_panels())); l.addWidget(cb); words.append(text)
-            self.auto_fold_cb = cb
+            cb.setToolTip('집필 화면의 회차·씬 패널은 접지 않습니다. 작가가 정한 패널 표시 설정은 바뀌지 않습니다.'); self.auto_fold_cb = cb
             note('홈과 환경설정은 숨길 수 없습니다. 순서와 숨김은 이 기기에만 저장됩니다.')
         elif c == '대본 편집기':
             self.ed_font = row('원고 글자 크기', QSpinBox(), '편집기 글꼴'); self.ed_font.setRange(9, 28); self.ed_font.setSuffix(' pt'); self.ed_font.setValue(s.get('editor_font_pt'))

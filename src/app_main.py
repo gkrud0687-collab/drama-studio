@@ -832,7 +832,7 @@ k: v for k, v in self.settings.get('recent_opened').items() if k != id}; ro[id] 
         show = dict(want); folded = []
         page = self.stack.currentWidget(); key = next((k for k, v in self.pages.items() if v is page), '')
         if self.settings.get('panel_auto_fold') and page is not None and not getattr(self, '_fold_override', False):
-            need = page.minimumSizeHint().width() + 30
+            need = page.minimumSizeHint().width() + max(30, self.center_frame.width() - self.stack.width() + 6)   # 가운데 틀의 여백까지
             pw = {'detail': self.detail, 'reference': self.reference}      # 보이는 패널은 지금 너비, 접힌 패널은 마지막 너비로 어림
             widths = {k: max(p.minimumWidth(), p.width() if p.isVisible() else self._panel_w.get(k, 260 if k == 'detail' else 320)) for k, p in pw.items()}
             total = self.split.width() - self.split.handleWidth() * 2

@@ -151,7 +151,7 @@ class EpisodesPage(QWidget):
         for wdg in (self.ep_cards, board_scroll, self.ep_table): self.ep_stack.addWidget(wdg)
         self.ep_cards.currentItemChanged.connect(lambda cur, _p: cur and self.select('episode', cur.data(Qt.UserRole)))
         self.ep_table.currentCellChanged.connect(lambda r, *_: r >= 0 and self.ep_table.item(r, 0) and self.select('episode', self.ep_table.item(r, 0).data(Qt.UserRole)))
-        row = QHBoxLayout(); el.addLayout(row); row2 = QHBoxLayout(); el.addLayout(row2)
+        row = FlowLayout(); el.addLayout(row); row2 = FlowLayout(); el.addLayout(row2)     # 12-16: 좁으면 다음 줄로
         for text, fn in (('회차 추가', self.add_episode), ('▲', lambda: self.shift_episode(-1)), ('▼', lambda: self.shift_episode(1)), ('복제…', self.dup_episode), ('문서 가져오기…', self.import_doc), ('휴지통으로', lambda: self.trash('episode'))):
             b = QPushButton(text); b.clicked.connect(fn); (row if text in ('회차 추가', '▲', '▼') else row2).addWidget(b)
             if text == '회차 추가': b.setToolTip('선택한 회차 바로 뒤에 추가합니다. 선택이 없으면 맨 뒤에 추가합니다.')
@@ -174,7 +174,7 @@ class EpisodesPage(QWidget):
         self.sc_table.currentCellChanged.connect(lambda r, *_: r >= 0 and self.sc_table.item(r, 0) and self.select('scene', self.sc_table.item(r, 0).data(Qt.UserRole)))
         for wdg in (self.sc_cards, self.sc_list): wdg.itemDoubleClicked.connect(lambda it: self.open_in_editor(it.data(Qt.UserRole)))   # 26
         self.sc_table.cellDoubleClicked.connect(lambda r, _c: self.open_in_editor(self.sc_table.item(r, 0).data(Qt.UserRole)))
-        row = QHBoxLayout(); sl.addLayout(row); row2 = QHBoxLayout(); sl.addLayout(row2)
+        row = FlowLayout(); sl.addLayout(row); row2 = FlowLayout(); sl.addLayout(row2)
         for text, fn in (('씬 추가', self.add_scene), ('◀', lambda: self.shift_scene(-1)), ('▶', lambda: self.shift_scene(1)), ('다른 회차로…', self.move_scene_other),
                          ('복제…', self.dup_scene), ('일괄 변경…', self.bulk_scenes), ('휴지통으로', lambda: self.trash('scene')), ('대본 집필로 이동', lambda: self.open_in_editor(self.sel[1] if self.sel[0] == 'scene' else None))):
             b = QPushButton(text); b.clicked.connect(fn); (row if text in ('씬 추가', '◀', '▶', '다른 회차로…') else row2).addWidget(b)

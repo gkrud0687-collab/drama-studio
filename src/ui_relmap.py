@@ -481,7 +481,7 @@ class RelationsPage(QWidget):
         self.tools.setVisible(app.settings.get('relmap_toolbar')); self.group_items = {}
         self.scene.changed.connect(lambda *_: self.view.minimap.isVisible() and self.view.minimap.viewport().update())
         self.hint = QLabel(self.HINT)
-        self.hint.setObjectName('Muted'); lay.addWidget(self.hint)
+        self.hint.setObjectName('Muted'); self.hint.setWordWrap(True); lay.addWidget(self.hint)
 
     # ---------------------------------------------------------------- data
     def _pal(self):

@@ -196,7 +196,7 @@ class IdeaBoard(QWidget):
         bar.addStretch()
         self.scene = QGraphicsScene(self); self.view = QGraphicsView(self.scene); self.view.setRenderHint(QPainter.Antialiasing)
         self.view.setDragMode(QGraphicsView.RubberBandDrag); self.view.setAlignment(Qt.AlignLeft | Qt.AlignTop); v.addWidget(self.view, 1)
-        v.addWidget(QLabel('카드는 끌어서 자유롭게 놓을 수 있고, 위치·크기는 작품 파일에 저장됩니다. 보드는 기존 자료를 그대로 보여 주며 복사본을 만들지 않습니다.'))
+        bl = QLabel('카드는 끌어서 자유롭게 놓을 수 있고, 위치·크기는 작품 파일에 저장됩니다. 보드는 기존 자료를 그대로 보여 주며 복사본을 만들지 않습니다.'); bl.setWordWrap(True); v.addWidget(bl)   # 12-16: 긴 안내는 줄바꿈
 
     def refresh(self):
         self.scene.clear(); self.cards = {}
@@ -488,7 +488,7 @@ class TimelinePage(QWidget):
         super().__init__(); self.app = app
         lay = QVBoxLayout(self)
         t = QLabel('타임라인'); t.setObjectName('Title'); lay.addWidget(t)
-        lay.addWidget(QLabel('사건 자료를 직접 정한 순서대로 보여 줍니다. 날짜는 입력한 글자 그대로이며, 컴퓨터 날짜로 추측하지 않습니다.'))
+        tl = QLabel('사건 자료를 직접 정한 순서대로 보여 줍니다. 날짜는 입력한 글자 그대로이며, 컴퓨터 날짜로 추측하지 않습니다.'); tl.setWordWrap(True); lay.addWidget(tl)
         self.secret = QCheckBox('비밀 사건 보기'); self.secret.setChecked(True); self.secret.toggled.connect(self.refresh); lay.addWidget(self.secret)
         self.table = QTableWidget(0, 5); self.table.setHorizontalHeaderLabels(['순서', '날짜', '시각', '사건', '연결'])
         import ui_states        # 12-16 (19)

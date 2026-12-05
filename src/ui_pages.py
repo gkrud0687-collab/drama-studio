@@ -127,7 +127,7 @@ class HomePage(QWidget):
         self.cover_lbl = QLabel(); self.cover_lbl.setFixedSize(120, 180); db.addWidget(self.cover_lbl, 0, Qt.AlignTop)
         col = QVBoxLayout(); db.addLayout(col, 1)
         self.detail_text = label('작품을 선택하세요.'); self.detail_text.setTextFormat(Qt.PlainText); col.addWidget(self.detail_text)
-        brow = QHBoxLayout(); col.addLayout(brow)
+        brow = FlowLayout(); col.addLayout(brow)       # 12-16: 좁으면 다음 줄로
         self.info_btn = QPushButton('상세 정보·표지 수정'); self.info_btn.clicked.connect(self.edit_info); brow.addWidget(self.info_btn)
         self.fav_btn = QPushButton('즐겨찾기'); self.fav_btn.clicked.connect(self.toggle_favorite); brow.addWidget(self.fav_btn)
         self.pin_btn = QPushButton('상단 고정'); self.pin_btn.clicked.connect(self.toggle_pinned); brow.addWidget(self.pin_btn)
@@ -1058,7 +1058,7 @@ class CharactersPage(QWidget):
         self.photo_del = QPushButton('지우기'); self.photo_del.clicked.connect(self.delete_photo); prow.addWidget(self.photo_del)
         col = QVBoxLayout(); top.addLayout(col, 1)
         self.name = QLineEdit(); self.name.setPlaceholderText('이름 (F2)'); col.addWidget(self.name)
-        rrow = QHBoxLayout(); col.addLayout(rrow)
+        rrow = FlowLayout(); col.addLayout(rrow)       # 12-16
         self.role = QComboBox(); self.role.addItems(ROLES); rrow.addWidget(self.role)
         self.fav_cb = QCheckBox('즐겨찾기'); self.pin_cb = QCheckBox('목록 위 고정'); self.temp_cb = QCheckBox('임시')
         for k, cb in (('favorite', self.fav_cb), ('pinned', self.pin_cb), ('temporary', self.temp_cb)):
