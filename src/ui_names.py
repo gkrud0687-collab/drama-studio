@@ -400,10 +400,10 @@ class NamesPage(QWidget):
         if path is None:
             from PySide6.QtCore import QStandardPaths
             start = QStandardPaths.writableLocation(QStandardPaths.DocumentsLocation) + '/이름 모음집.xlsx'
-            path, flt = QFileDialog.getSaveFileName(self, '이름 목록 저장', start, 'Excel (*.xlsx);;CSV (*.csv);;텍스트 (*.txt)')
+            path, flt = QFileDialog.getSaveFileName(self, '이름 목록 저장', start, 'Excel (*.xlsx);;CSV (*.csv);;텍스트 (*.txt);;PDF (*.pdf);;Word (*.docx)')
             if not path: return False
         from pathlib import Path
-        p = Path(path); fmt = fmt or {'.csv': 'csv', '.txt': 'txt'}.get(p.suffix.lower(), 'xlsx')
+        p = Path(path); fmt = fmt or {'.csv': 'csv', '.txt': 'txt', '.pdf': 'pdf', '.docx': 'docx'}.get(p.suffix.lower(), 'xlsx')
         if p.suffix.lower() != '.' + fmt: p = p.with_suffix('.' + fmt)
         from ui_export import unique_path, safe_write
         if p.exists(): p = unique_path(p)                            # 09: 충돌 시 새 이름 기본

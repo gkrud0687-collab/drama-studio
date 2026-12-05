@@ -104,6 +104,10 @@ def export_bytes(rows, fields, fmt):
     if fmt == 'xlsx':
         from address_export import xlsx_bytes
         return xlsx_bytes(data, title='이름 모음집', head=head, widths=tuple(30 if f in ('memo', 'meaning') else 16 for f in fields))
+    if fmt in ('pdf', 'docx'):
+        import dataexport as dx
+        secs = [{'title': row[0], 'rows': [(h, v) for h, v in zip(head[1:], row[1:]) if v], 'image': None} for row in data]
+        return (dx.pdf_bytes if fmt == 'pdf' else dx.docx_bytes)('이름 모음집', secs)
     raise ValueError('format')
 
 
