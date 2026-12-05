@@ -1034,6 +1034,7 @@ class CharactersPage(QWidget):
         m.addAction('선택 인물을 템플릿으로 저장…', self.save_template); m.addAction('템플릿 지우기…', self.delete_template); m.addSeparator()
         m.addAction('개별 백업 파일로 저장…', self.export_backup); m.addAction('개별 백업 불러오기…', self.import_backup); m.addSeparator()
         m.addAction('역할 색…', self.edit_role_colors); self.cols_menu = m.addMenu('표형 열 고르기'); self.cols_menu.aboutToShow.connect(self._fill_cols_menu); m.addSeparator()
+        m.addAction('인물 프로필 출력…', self.export_profiles)
         m.addAction('출연 현황표…', self.appearance_table)
         m.addAction('이름 중복 검사…', self.name_scan)
         m.addAction('선택 인물 정보 수정 이력…', self.profile_history)
@@ -1560,6 +1561,15 @@ class CharactersPage(QWidget):
         if len(ids) < 2: QMessageBox.information(self, '인물 비교', '비교하려면 인물이 두 명 이상 있어야 합니다.'); return
         keys = [k for k in (self.app.settings.get('char_required') or []) if k in self.fields or k == 'A:역할'] or ['A:역할', 'A:성별', 'A:나이', 'A:한 줄 소개', 'C:직업', 'D:성격', 'G:말투', 'H:목표']
         CompareDialog(w, ids, keys, self).exec()
+
+    def export_profiles(self):
+        """09: 인물 프로필 출력 (PDF·DOCX·TXT·XLSX·CSV). 비밀·메모·이미지 기본 제외."""
+        from ui_dataexport import CharExportDialog
+        if not self.app.work: return None
+        self.app.editor_flush()
+        listed = [self.list.item(i).data(Qt.UserRole) for i in range(self.list.count()) if self.list.item(i).data(Qt.UserRole)]
+        sel = [i for i in self.selected_ids() if i] if not self.show_trash.isChecked() else []
+        d = CharExportDialog(self, self.app, sel, [] if self.show_trash.isChecked() else listed); d.exec(); return d
 
     def export_backup(self):
         from ui_charextras import BackupDialog

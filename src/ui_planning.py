@@ -243,7 +243,7 @@ class PlanningPage(QWidget):
         self.search = QLineEdit(); self.search.setPlaceholderText('자료 검색 (제목·내용·태그·별칭)'); self.search.textChanged.connect(self.fill_cards); top.addWidget(self.search, 1)
         self.card_mode = QComboBox(); self.card_mode.addItem('카드형', 'cards'); self.card_mode.addItem('목록형', 'list')
         self.card_mode.setCurrentIndex(max(0, self.card_mode.findData(app.settings.get('material_view')))); self.card_mode.currentIndexChanged.connect(self.mode_changed); top.addWidget(self.card_mode)
-        for text, fn in (('분류 관리…', self.manage_categories), ('휴지통 보기', self.show_trash)):
+        for text, fn in (('분류 관리…', self.manage_categories), ('휴지통 보기', self.show_trash), ('출력…', self.export_plan)):
             b = QPushButton(text); b.clicked.connect(fn); top.addWidget(b)
         self.fold = QPushButton('참고 패널 접기'); self.fold.clicked.connect(self.toggle_ref); top.addWidget(self.fold)
         self.stack = QStackedWidget(); lay.addWidget(self.stack, 1)
@@ -374,6 +374,12 @@ class PlanningPage(QWidget):
         w = self.app.work; ids = [self.cards.item(i).data(Qt.UserRole) for i in range(self.cards.count())]
         others = [m['id'] for m in w.materials() if m['id'] not in ids]
         w.reorder_materials(ids + others); self.app.changed()
+
+    def export_plan(self):
+        """09: 작품 기획·설정 자료 출력 (PDF·DOCX·TXT). 비밀 자료·자유 메모 기본 제외."""
+        from ui_dataexport import PlanExportDialog
+        if not self.app.work: return None
+        d = PlanExportDialog(self, self.app); d.exec(); return d
 
     def fill_editorial(self, *_):
         w = self.app.work

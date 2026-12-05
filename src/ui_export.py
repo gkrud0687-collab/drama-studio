@@ -62,6 +62,10 @@ class ExportPage(QWidget):
         b = QPushButton('미리보기'); b.clicked.connect(self.preview); r.addWidget(b)
         b = QPushButton('파일로 저장…'); b.setObjectName('Primary'); b.clicked.connect(self.export); r.addWidget(b)
         b = QPushButton('인쇄…'); b.clicked.connect(self.print_); r.addWidget(b)
+        r = QHBoxLayout(); lv.addLayout(r); r.addWidget(QLabel('다른 자료'))
+        b = QPushButton('인물 프로필…'); b.clicked.connect(self.export_profiles); r.addWidget(b)
+        b = QPushButton('작품 기획…'); b.clicked.connect(self.export_plan); r.addWidget(b)
+        lv.addWidget(muted('이름 목록·호칭표·관계도는 각 화면의 출력 단추에서 저장합니다. HWP·HWPX는 지원하지 않습니다.'))
         right = QWidget(); rv = QVBoxLayout(right); sp.addWidget(right)
         nav = QHBoxLayout(); rv.addLayout(nav)
         b = QPushButton('◀'); b.clicked.connect(lambda: self.turn(-1)); nav.addWidget(b)
@@ -185,6 +189,17 @@ class ExportPage(QWidget):
         except Exception:
             QMessageBox.warning(self, '내보내기 실패', '파일을 만들지 못했습니다. 원고는 바뀌지 않았습니다. 다른 위치나 이름으로 다시 시도해 주세요.'); return
         self.last_path = path; self.app.toast(f'내보내기 완료 · {path.name}')
+
+    def export_profiles(self):
+        if not self.app.work: return None
+        from ui_dataexport import CharExportDialog
+        ids = [c['id'] for c in self.app.work.characters()]
+        d = CharExportDialog(self, self.app, (), ids); d.exec(); return d
+
+    def export_plan(self):
+        if not self.app.work: return None
+        from ui_dataexport import PlanExportDialog
+        d = PlanExportDialog(self, self.app); d.exec(); return d
 
     def print_(self):
         w = self.app.work
