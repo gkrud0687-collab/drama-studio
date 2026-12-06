@@ -330,20 +330,3 @@ class Session:
         except Exception: pass
         try: self.tls.close()
         except Exception: pass
-
-
-def lan_addresses():
-    """이 PC의 사설 IPv4 주소 목록(화면 안내용). 호스트 이름 조회와, 패킷을 보내지 않는 UDP connect로 주소만 읽는다."""
-    out = []
-    try: cands = socket.gethostbyname_ex(socket.gethostname())[2]
-    except OSError: cands = []
-    try:
-        u = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        try: u.connect(('192.168.255.255', 9)); cands.append(u.getsockname()[0])      # UDP connect는 아무것도 보내지 않는다
-        finally: u.close()
-    except OSError: pass
-    for a in cands:
-        try: ip = ipaddress.ip_address(a)
-        except ValueError: continue
-        if ip.is_private and not ip.is_loopback and not ip.is_link_local and str(ip) not in out: out.append(str(ip))
-    return out

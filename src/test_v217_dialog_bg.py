@@ -18,9 +18,14 @@ class T(unittest.TestCase):
             d.close()
 
     def test_lan_no_qtnetwork(self):
-        import ui_sync, syncnet
-        r = ui_sync.lan_addresses(); self.assertIsInstance(r, list)
-        self.assertNotIn('PySide6.QtNetwork', sys.modules)
+        import ui_sync, builtins
+        real = builtins.__import__
+        def fake(name, *a, **k):
+            if name.startswith('PySide6.QtNetwork'): raise ImportError(name)
+            return real(name, *a, **k)
+        builtins.__import__ = fake
+        try: self.assertEqual(ui_sync.lan_addresses(), [])          # EXE에는 QtNetwork가 없다 → 예외 없이 빈 목록
+        finally: builtins.__import__ = real
 
 
 if __name__ == '__main__': unittest.main()

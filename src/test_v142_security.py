@@ -24,8 +24,9 @@ class StaticSecurity(unittest.TestCase):
         return [p for p in HERE.glob('*.py') if not p.name.startswith('test_')]
 
     # 11-추가(v1.86, 사용자 승인 '같은 공유기 안 수동부터'): 등록된 두 기기 직접 동기화만 예외.
-    # 통신 모듈은 syncnet.py(socket·ssl)뿐이다. QtNetwork는 쓰지 않는다(EXE에도 넣지 않음).
-    SYNC_ALLOWED = {('syncnet.py', 'socket'), ('syncnet.py', 'ssl')}
+    # 통신 모듈은 syncnet.py(socket·ssl)와 화면 ui_sync.py(QtNetwork: 이 PC 주소 표시용)뿐이다.
+    SYNC_ALLOWED = {('syncnet.py', 'socket'), ('syncnet.py', 'ssl'), ('ui_sync.py', 'PySide6.QtNetwork'), ('ui_sync.py', 'PySide6.QtNetwork.QNetworkInterface'),
+                    ('ui_sync.py', 'PySide6.QtNetwork.QAbstractSocket')}
 
     def test_no_network_or_ai_imports(self):
         bad = []
