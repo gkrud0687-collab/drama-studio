@@ -9,15 +9,9 @@ WARN = '시험 기능입니다. 실제 Windows 두 대에서 보안 검증을 �
 
 
 def lan_addresses():
-    """이 PC의 사설 IPv4 주소(화면 안내용). 네트워크 장치 목록만 읽고 통신하지 않는다."""
-    from PySide6.QtNetwork import QNetworkInterface, QAbstractSocket
-    import ipaddress
-    out = []
-    for a in QNetworkInterface.allAddresses():
-        if a.protocol() != QAbstractSocket.IPv4Protocol: continue
-        ip = ipaddress.ip_address(a.toString())
-        if ip.is_private and not ip.is_loopback and not ip.is_link_local: out.append(str(ip))
-    return out
+    """이 PC의 사설 IPv4 주소(화면 안내용). 통신하지 않는다(syncnet.lan_addresses: 호스트 이름 조회만)."""
+    import syncnet
+    return syncnet.lan_addresses()
 
 
 def _muted(t):
