@@ -53,7 +53,7 @@ class NamesPage(QWidget):
         self.FIELDS, self.LABELS, self.STATES = FIELDS, LABELS, STATES
         s = app.settings
         lay = QVBoxLayout(self)
-        lay.addWidget(label('이름 모음집', 'Title'))
+        from ui_header import PageTitle; lay.addWidget(PageTitle('names', '이름 모음집'))
         top = QHBoxLayout(); lay.addLayout(top)       # (17) 검색·필터 상단
         self.search = QLineEdit(); self.search.setPlaceholderText('이름·초성·별칭·뜻·한자·작품·역할·태그·메모 검색 (띄어 쓰면 모두 포함)'); self.search.textChanged.connect(self.fill); top.addWidget(self.search, 2)
         self.exact = QCheckBox('정확히'); self.exact.setToolTip('항목 전체가 검색어와 같은 것만 (공백·대소문자 무시)'); self.exact.toggled.connect(self.fill); top.addWidget(self.exact)

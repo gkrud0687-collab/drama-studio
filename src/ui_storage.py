@@ -76,7 +76,7 @@ class BackupPage(QWidget):
     def __init__(self, app):
         super().__init__(); self.app = app; self.rows = []
         lay = QVBoxLayout(self)
-        lay.addWidget(label('저장·백업', 'Title'))
+        from ui_header import PageTitle; lay.addWidget(PageTitle('backup', '백업·동기화'))
         self.sub = label('', 'Muted'); lay.addWidget(self.sub)
         self.tabs = QTabWidget(); lay.addWidget(self.tabs, 1)
         self.tabs.addTab(self._dashboard(), '안전 관리'); self.tabs.addTab(self._detail(), '상세 관리'); self.tabs.addTab(self._device(), '기기 연결')

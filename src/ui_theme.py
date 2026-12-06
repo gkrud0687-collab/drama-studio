@@ -47,35 +47,71 @@ def stylesheet(p, ui_font_px=14, strong=False, title_family='', ui_family=''):
     import contrast                                   # strong: 12-1 '글자 대비 높이기' (기본 꺼짐, 승인 기본색은 그대로)
     d = contrast.derived(p, strong)
     border, muted, hover = d['border'], d['muted'], d['hover']
+    arrow = (ASSETS / 'icons' / 'arrow_down.png').as_posix()
     sel_text = d['sel_text']  # 버터 옐로 위 글자는 어두운 색으로 고정 (다크 모드 포함)
     q = lambda f: f.replace('\\', '').replace('"', '')       # 12-3: 설치 글꼴 이름만(따옴표·역슬래시 제거)
     title_css = f' font-family: "{q(title_family)}";' if title_family else ''      # 큰 제목·화면 제목: 마루부리(설치되어 있을 때)
     ui_css = f' font-family: "{q(ui_family)}";' if ui_family else ''               # 메뉴·단추·목록: Pretendard(설치되어 있을 때)
     return f"""
     QWidget {{ background: {p['bg']}; color: {p['text']}; font-size: {ui_font_px}px;{ui_css} }}
-    QFrame#Panel, QWidget#Panel {{ background: {p['surface']}; border: 1px solid {border}; border-radius: 8px; }}
-    QLabel {{ background: transparent; }}
+    QFrame#Panel, QWidget#Panel {{ background: {p['surface']}; border: 1px solid {border}; border-radius: 12px; }}
+    QFrame#Panel QWidget {{ background: transparent; }}
+    QToolButton {{ background: {p['surface']}; border: 1px solid {border}; border-radius: 9px; padding: 3px 1px; }}
+    QToolButton:hover {{ background: {hover}; border-color: {p['secondary']}; }}
+    QToolButton#Primary {{ background: {p['primary']}; color: {sel_text}; border: none; font-weight: 700; }}
+    QFrame#Panel QPushButton, QFrame#Panel QToolButton {{ background: {p['surface']}; }}
+    QFrame#Panel QPushButton:hover, QFrame#Panel QToolButton:hover {{ background: {hover}; }}
+    QFrame#Panel QPushButton#Primary, QFrame#Panel QToolButton#Primary {{ background: {p['primary']}; }}
+    QLabel, QCheckBox, QRadioButton {{ background: transparent; }}
+    QCheckBox, QRadioButton {{ spacing: 8px; }}
+    QCheckBox::indicator {{ width: 16px; height: 16px; border: 1.5px solid {muted}; border-radius: 4px; background: {p['surface']}; }}
+    QCheckBox::indicator:checked {{ background: {p['primary']}; border-color: {p['secondary']}; }}
+    QRadioButton::indicator {{ width: 16px; height: 16px; border: 1.5px solid {muted}; border-radius: 9px; background: {p['surface']}; }}
+    QRadioButton::indicator:checked {{ background: {p['primary']}; border-color: {p['secondary']}; }}
     QLabel#Title {{ font-size: 26px; font-weight: 700;{title_css} }}
     QLabel#Heading {{ font-size: 20px; font-weight: 700;{title_css} }}
     QLabel#Muted {{ color: {muted}; font-size: 12px; }}
     QLabel#Badge {{ background: {p['secondary']}; color: {d['badge_text']}; border-radius: 7px; padding: 2px 8px; font-size: 12px; }}
-    QToolButton#Menu {{ background: transparent; border: none; border-radius: 7px; padding: 8px 10px; text-align: left; }}
+    QToolButton#Menu {{ background: transparent; border: none; border-radius: 9px; padding: 8px 10px; text-align: left; }}
+    QToolButton#Mini {{ background: transparent; border: none; border-radius: 7px; padding: 4px 5px; }}
+    QToolButton#Mini:hover {{ background: {hover}; }}
+    QToolButton#Mini:checked {{ background: {p['primary']}; color: {sel_text}; }}
     QToolButton#Menu:hover {{ background: {hover}; }}
     QToolButton#Menu:checked {{ background: {p['primary']}; color: {sel_text}; font-weight: 700; }}
-    QPushButton {{ background: {p['surface']}; border: 1px solid {border}; border-radius: 7px; padding: 7px 14px; }}
-    QPushButton:hover {{ background: {hover}; }}
+    QPushButton {{ background: {p['surface']}; border: 1px solid {border}; border-radius: 9px; padding: 8px 14px; min-height: 20px; }}
+    QPushButton:hover {{ background: {hover}; border-color: {p['secondary']}; }}
     QPushButton#Primary {{ background: {p['primary']}; color: {sel_text}; border: none; font-weight: 700; }}
+    QPushButton#Chip {{ border-radius: 17px; padding: 6px 16px; }}
+    QPushButton#Chip:checked, QFrame#Panel QPushButton#Chip:checked {{ background: {p['primary']}; color: {sel_text}; border: 1px solid {p['secondary']}; font-weight: 700; }}
     QPushButton#Danger {{ color: {d['danger']}; }}
     QPushButton:disabled {{ color: {muted}; }}
     QLineEdit, QPlainTextEdit, QTextEdit, QComboBox, QSpinBox, QListWidget, QTreeWidget, QTableWidget {{
         background: {p['surface']}; border: 1px solid {border}; border-radius: 7px; padding: 5px; selection-background-color: {p['primary']}; selection-color: {sel_text}; }}
+    QFrame#Panel QLineEdit, QFrame#Panel QPlainTextEdit, QFrame#Panel QTextEdit, QFrame#Panel QComboBox, QFrame#Panel QSpinBox, QFrame#Panel QListWidget, QFrame#Panel QTreeWidget, QFrame#Panel QTableWidget {{ background: {p['bg']}; }}
+    QComboBox {{ padding: 5px 4px 5px 6px; min-height: 20px; }}
+    QComboBox::drop-down {{ border: none; width: 20px; background: transparent; }}
+    QComboBox::down-arrow {{ image: url({arrow}); width: 14px; height: 14px; }}
+    QComboBox QAbstractItemView {{ background: {p['surface']}; border: 1px solid {border}; selection-background-color: {p['primary']}; selection-color: {sel_text}; }}
+    QScrollBar:vertical {{ background: transparent; width: 10px; margin: 2px; }}
+    QScrollBar::handle:vertical {{ background: {border}; border-radius: 4px; min-height: 28px; }}
+    QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height: 0; }}
+    QScrollBar:horizontal {{ background: transparent; height: 10px; margin: 2px; }}
+    QScrollBar::handle:horizontal {{ background: {border}; border-radius: 4px; min-width: 28px; }}
+    QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {{ width: 0; }}
+    QListWidget#CatTabs {{ background: transparent; border: none; }}
+    QListWidget#CatTabs::item {{ background: {p['surface']}; border: 1px solid {border}; border-radius: 9px; padding: 4px 10px; }}
+    QListWidget#CatTabs::item:selected {{ background: {p['primary']}; color: {sel_text}; font-weight: 700; border-color: {p['secondary']}; }}
     QListWidget::item, QTreeWidget::item {{ padding: 6px; border-radius: 6px; }}
     QListWidget::item:selected, QTreeWidget::item:selected {{ background: {hover}; color: {p['text']}; }}
     QTabWidget::pane {{ border: 1px solid {border}; border-radius: 8px; background: {p['surface']}; }}
     QTabBar::tab {{ background: transparent; padding: 7px 12px; border-bottom: 2px solid transparent; }}
     QTabBar::tab:selected {{ border-bottom: 2px solid {p['secondary']}; font-weight: 700; }}
     QStatusBar {{ background: {p['surface']}; border-top: 1px solid {border}; }}
+    QProgressBar#StatusProg {{ background: {p['bg']}; border: 1px solid {border}; border-radius: 8px; text-align: center; font-size: 11px; }}
+    QProgressBar#StatusProg::chunk {{ background: {p['primary']}; border-radius: 7px; }}
     QStatusBar QLabel {{ padding: 0 10px; font-size: 12px; }}
+    QStatusBar QToolButton {{ padding: 2px 10px; font-size: 12px; border-radius: 7px; }}
+    QStatusBar QToolButton:checked {{ background: {p['primary']}; color: {sel_text}; border-color: {p['primary']}; }}
     QSplitter::handle {{ background: {p['bg']}; width: 6px; }}
     QScrollArea {{ border: none; }}
     QHeaderView::section {{ background: {p['bg']}; border: none; padding: 6px; font-weight: 700; }}
@@ -121,18 +157,18 @@ def icon_file(name, mode='light'):
     return p if p.is_file() else None
 
 
-MENUS = [  # 12-6: 공통 메뉴 13종 (순서 = 기본 순서)
-    ('home', '홈', 'menu_home'),
+MENUS = [  # 12-6: 공통 메뉴 13종 (순서 = 기본 순서). UI 개정: 시안 9종 먼저, 나머지 4종은 그 아래
+    ('home', '작품 관리', 'menu_home'),
     ('write', '대본 집필', 'menu_write'),
-    ('episodes', '회차·씬', 'menu_episodes'),
+    ('episodes', '회차·씬 관리', 'menu_episodes'),
     ('characters', '등장인물', 'menu_person'),
     ('relations', '관계도', 'menu_network'),
     ('names', '이름 모음집', 'menu_book'),
     ('planning', '작품 기획', 'menu_plan'),
+    ('backup', '백업·동기화', 'menu_sync'),
     ('timeline', '타임라인', 'menu_timeline'),
     ('notes', '메모·할 일', 'menu_note'),
     ('records', '집필 기록', 'menu_chart'),
     ('export', '내보내기', 'menu_export'),
-    ('backup', '백업·동기화', 'menu_sync'),
     ('settings', '환경설정', 'menu_settings'),
 ]

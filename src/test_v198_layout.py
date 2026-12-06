@@ -53,7 +53,7 @@ class Window(unittest.TestCase):
         d = os.path.join(tempfile.mkdtemp(), 'VirtualLongFolderName' * 6); os.makedirs(d)   # 긴 경로(Windows 임시 폴더처럼)도 화면 폭을 늘리지 않아야 함
         FolderPassword.initialise(d, 'pw-synthetic'); r = StudioCatalog(d, 'pw-synthetic')
         wid = r.create('가상 화면 작품', '웹드라마'); w = r.open(wid); e = w.add_episode('1회'); w.add_scene(e, 'S#1. 가상'); w.save(); w.close()
-        st = DeviceSettings(); st.set('data_folder', d); self.assertTrue(st.get('panel_auto_fold'))
+        st = DeviceSettings(); st.set('data_folder', d); self.assertTrue(st.get('panel_auto_fold')); self.assertTrue(st.get('panel_page_default')); st.set('panel_page_default', False)   # 이 시험은 옛 방식(모든 화면에 좌우 패널)의 접힘을 확인
         mw = app_main.MainWindow(r, st); mw.show(); mw.open_work(wid); app.processEvents()
         shot = os.environ.get('DRAMA_SHOT_DIR')
         try:
@@ -64,7 +64,7 @@ class Window(unittest.TestCase):
                 for key in mw.pages:
                     mw.go(key); app.processEvents(); app.processEvents()
                     sa = mw.stack._wrap[mw.pages[key]]
-                    self.assertLessEqual(mw.pages[key].width(), sa.maximumViewportSize().width(), f'{key} {W}x{H}: 가로 스크롤')
+                    self.assertLessEqual(mw.pages[key].width(), sa.maximumViewportSize().width(), f'{key} {W}x{H}: 가로 스크롤 (사이드바 {mw.menu_panel.width()}, 패널 {mw.detail.isVisible()}/{mw.reference.isVisible()}, 분할 {mw.split.sizes()}, 최소 {mw.pages[key].minimumSizeHint().width()})')
                     if shot and (W, H) == (1366, 768): mw.grab().save(os.path.join(shot, f'v198_{key}_1366.png'))
             self.assertLessEqual(mw.minimumSizeHint().width(), 1000)               # 상태줄 글이 창 최소 폭을 늘리지 않음
             mw.resize(1366, 768); mw.go('home'); app.processEvents()

@@ -119,6 +119,7 @@ class MainWindow(QMainWindow):
             g = workpos.place_geom(settings.get('window_geom'), screens)
             if g: self.setGeometry(*g[:4]); self._start_max = g[4]
         except Exception: pass
+        QApplication.instance().setProperty('ui_mode', settings.get('mode'))
         root = QWidget(); self.setCentralWidget(root)
         h = QHBoxLayout(root); h.setContentsMargins(12, 12, 12, 0); h.setSpacing(10)
         # first sidebar: 13 common menus (12-6)
@@ -133,7 +134,9 @@ class MainWindow(QMainWindow):
         # 도움말 단추는 작품 이름 줄 오른쪽에 둔다(메뉴 높이를 늘리지 않아 작은 화면에서도 창 최소 높이 그대로).
         brow = QHBoxLayout(); brow.setContentsMargins(0, 0, 0, 0); brow.setSpacing(4); mv.addLayout(brow)
         self.work_label = label('작품 없음', 'Muted'); brow.addWidget(self.work_label, 1)
-        self.help_btn = QToolButton(); self.help_btn.setObjectName('Menu'); self.help_btn.setText('?'); self.help_btn.setToolTip('도움말 (오프라인) · F1')
+        self.btn_detail = QToolButton(); self.btn_detail.setObjectName('Mini'); self.btn_detail.setText('◧'); self.btn_detail.setCheckable(True); self.btn_detail.setToolTip('왼쪽 회차·씬 패널 접기/펼치기'); self.btn_detail.clicked.connect(lambda: self.toggle_panel('detail')); brow.addWidget(self.btn_detail)
+        self.btn_ref = QToolButton(); self.btn_ref.setObjectName('Mini'); self.btn_ref.setText('◨'); self.btn_ref.setCheckable(True); self.btn_ref.setToolTip('오른쪽 참고 패널 접기/펼치기'); self.btn_ref.clicked.connect(lambda: self.toggle_panel('reference')); brow.addWidget(self.btn_ref)
+        self.help_btn = QToolButton(); self.help_btn.setObjectName('Mini'); self.help_btn.setText('?'); self.help_btn.setToolTip('도움말 (오프라인) · F1')
         self.help_btn.clicked.connect(lambda: self.show_help()); brow.addWidget(self.help_btn)
         h.addWidget(self.menu_panel)
         # splitter: detail sidebar | centre | reference panel
@@ -190,6 +193,9 @@ class MainWindow(QMainWindow):
         self.st_save = QLabel('저장: -'); self.st_sync = QLabel(''); self.st_count = QLabel(''); self.st_scene = QLabel(''); self.st_zoom = QLabel('')
         for w in (self.st_save, self.st_sync, self.st_count, self.st_scene, self.st_zoom): sb.addWidget(w)
         self.refresh_sync_status()
+        from PySide6.QtWidgets import QProgressBar, QSizePolicy
+        self.st_prog = QProgressBar(); self.st_prog.setObjectName('StatusProg'); self.st_prog.setMaximumWidth(110); self.st_prog.setMinimumWidth(0); self.st_prog.setFixedHeight(16); self.st_prog.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed); self.st_prog.setRange(0, 100); self.st_prog.setFormat('진행률 %p%'); self.st_prog.setToolTip('완료로 표시한 회차 ÷ 목표 회차(없으면 전체 회차)'); self.st_prog.hide()
+        sb.addPermanentWidget(self.st_prog)
         self.toast_label = QLabel(''); sb.addPermanentWidget(self.toast_label)
         self.st_fold = QLabel(''); self.st_fold.setObjectName('Muted'); self.st_fold.setMinimumWidth(40)   # 상태줄 글이 창 최소 폭을 늘리지 않게(좁으면 잘림, 전체 글은 풍선 도움말)
         self.st_fold.setToolTip('창을 넓히면 다시 펼쳐집니다. 환경설정 → 화면 배치에서 자동 접기를 끌 수 있습니다.')
@@ -198,6 +204,7 @@ class MainWindow(QMainWindow):
         self._shortcuts = []; self.apply_shortcuts()
         self.toasts = ToastHost(self)
         self.timer = QTimer(self); self.timer.timeout.connect(self.tick); self.timer.start(250)
+        self.prog_timer = QTimer(self); self.prog_timer.timeout.connect(self.refresh_progress); self.prog_timer.start(3000)
         self.draft = None; self.draft_paused = False
         self.draft_timer = QTimer(self); self.draft_timer.setSingleShot(True); self.draft_timer.timeout.connect(self.write_draft)
         self.focus_mode = False
@@ -225,12 +232,15 @@ class MainWindow(QMainWindow):
         p = palette(self.settings.get('theme'), self.settings.get('mode'))
         import fontprefs     # 12-3: 설치된 글꼴만 (없으면 기본 후보)
         fams = fontprefs.families()
+        QApplication.instance().setProperty('ui_mode', self.settings.get('mode'))
         QApplication.instance().setStyleSheet(stylesheet(p, self.settings.get('ui_font_px'), bool(self.settings.get('theme_strong')),
                                                          fontprefs.title_family(self.settings, fams), fontprefs.ui_family(self.settings, fams)))
         for key, name, _ in MENUS:
             f = icon_file({'home': 'home', 'write': 'write', 'episodes': 'episodes', 'characters': 'person', 'relations': 'network', 'names': 'book', 'planning': 'plan',
                            'timeline': 'timeline', 'notes': 'note', 'records': 'chart', 'export': 'export', 'backup': 'sync', 'settings': 'settings'}[key], self.mode)
             if f: self.menu_buttons[key].setIcon(QIcon(str(f)))
+        from ui_header import PageTitle
+        for pt in self.findChildren(PageTitle): pt.set_mode(self.mode)
         from PySide6.QtGui import QColor
         self.editor.editor.muted = QColor(p['secondary']); self.editor.apply_icons(self.mode)
 
@@ -249,12 +259,37 @@ class MainWindow(QMainWindow):
         self.collapse_btn.setText('≡' if c else '≡  메뉴 접기'); self.work_label.setVisible(not c)
         self.settings.set('menu_collapsed', c); self.settings.save()
 
+    def refresh_progress(self):
+        """상태줄 진행률: 작가가 '완료'로 표시한 회차 ÷ (목표 회차 또는 전체 회차). 새 계산이 아니라 기존 회차 진행 값이다."""
+        try:
+            if not self.work: self.st_prog.hide(); return
+            p = self.work.episode_progress(); base = p['target'] or p['total']
+            self.st_prog.setValue(min(100, round(100 * p['done'] / base)) if base else 0); self.st_prog.show()
+        except Exception: self.st_prog.hide()
+
+    def current_key(self):
+        page = self.stack.currentWidget(); return next((k for k, v in self.pages.items() if v is page), '')
+
+    def page_panels(self, key):
+        """화면별 좌·우 보조 패널 열림 상태. 대본 집필은 기존 표시 설정, 다른 화면은 기본 접힘(시안), 작가가 연 상태는 화면마다 기억."""
+        base = {'detail': self.settings.get('show_detail'), 'reference': self.settings.get('show_reference')}
+        if not self.settings.get('panel_page_default') or key == 'write': return base
+        return {k: self.settings.get('panel_by_page').get(key, {}).get(k, False) for k in base}
+
     def toggle_panel(self, which):
         w = self.detail if which == 'detail' else self.reference
         w.setVisible(not w.isVisible())
         self._fold_override = w.isVisible()          # 작가가 직접 펼치면 이 화면에서는 자동으로 접지 않음
-        self.settings.set('show_detail' if which == 'detail' else 'show_reference', w.isVisible()); self.settings.save()
-        self.fit_panels()
+        key = self.current_key()
+        if self.settings.get('panel_page_default') and key != 'write':
+            m = {k: dict(v) for k, v in self.settings.get('panel_by_page').items()}; m.setdefault(key, {})[which] = w.isVisible(); self.settings.set('panel_by_page', m)
+        else: self.settings.set('show_detail' if which == 'detail' else 'show_reference', w.isVisible())
+        self.settings.save(); self.fit_panels()
+        self.refresh_panel_buttons()
+
+    def refresh_panel_buttons(self):
+        for b, w in ((getattr(self, 'btn_detail', None), self.detail), (getattr(self, 'btn_ref', None), self.reference)):
+            if b is not None: b.setChecked(w.isVisible())
 
     def toggle_focus(self):
         """12-7 집중 집필 모드: 좌우 패널 및 메뉴 숨김, 자동완성 유지."""
@@ -275,6 +310,7 @@ class MainWindow(QMainWindow):
         for k, b in self.menu_buttons.items(): b.setChecked(k == key)
         page = self.pages[key]; self.stack.setCurrentWidget(page)
         if hasattr(page, 'refresh'): page.refresh()
+        self.refresh_progress()
         self._fold_override = False; self.fit_panels(); QTimer.singleShot(0, self, self.fit_panels)   # 화면 배치가 끝난 뒤 한 번 더
         if key not in ('home', 'settings', 'backup'): self._work_menu = key
         self.settings.set('last_menu', key); self.remember_pos(); self.settings.save()
@@ -837,9 +873,9 @@ k: v for k, v in self.settings.get('recent_opened').items() if k != id}; ro[id] 
         큰 창(가로 1600 이상)은 넘칠 때만, 노트북 크기 창은 단추가 한 줄에 들어가는 너비를 기준으로 판단한다.
         작가가 정한 표시 설정(show_detail·show_reference)은 바꾸지 않는다. 집필 화면은 회차·씬 패널을 접지 않는다."""
         if self.focus_mode or not hasattr(self, 'split'): return
-        want = {'detail': self.settings.get('show_detail'), 'reference': self.settings.get('show_reference')}
-        show = dict(want); folded = []
         page = self.stack.currentWidget(); key = next((k for k, v in self.pages.items() if v is page), '')
+        want = self.page_panels(key)
+        show = dict(want); folded = []
         if self.settings.get('panel_auto_fold') and page is not None and not getattr(self, '_fold_override', False):
             roomy = page.sizeHint().width() if self.width() < 1600 and key != 'write' else 0   # 노트북 크기 창: 단추가 한 줄에 들어갈 만큼 넉넉히(집필 화면 제외)
             need = max(page.minimumSizeHint().width(), roomy) + max(30, self.center_frame.width() - self.stack.width() + 6)   # 가운데 틀의 여백까지
@@ -853,7 +889,7 @@ k: v for k, v in self.settings.get('recent_opened').items() if k != id}; ro[id] 
         for k, w in (('detail', self.detail), ('reference', self.reference)):
             if w.isVisible() and w.width() > 50: self._panel_w[k] = w.width()
             if w.isVisible() != show[k]: w.setVisible(show[k])
-        self.folded = folded
+        self.folded = folded; self.refresh_panel_buttons()
         names = {'detail': '회차·씬', 'reference': '참고'}
         self.st_fold.setText(('좁은 창이라 ' + '·'.join(names[k] for k in folded) + ' 패널을 잠시 접었습니다') if folded else '')
         self.st_fold.setToolTip(self.st_fold.text() + '\n창을 넓히면 다시 펼쳐집니다. 환경설정 → 화면 배치에서 자동 접기를 끌 수 있습니다.')

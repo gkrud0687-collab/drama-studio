@@ -408,7 +408,7 @@ class PlanningPage(QWidget):
         super().__init__(); self.app = app; self.current = (None, None)
         lay = QVBoxLayout(self)
         top = FlowLayout(); lay.addLayout(top)        # 12-16: 좁은 창에서는 다음 줄로
-        t = QLabel('작품 기획'); t.setObjectName('Title'); top.addWidget(t)
+        from ui_header import PageTitle; top.addWidget(PageTitle('planning', '작품 기획'))
         self.view = QComboBox(); [self.view.addItem(n, k) for k, n in (('mixed', '문서·자료 혼합 (기본)'), ('editorial', '전체 기획서'), ('board', '아이디어 보드'))]
         self.view.setCurrentIndex(max(0, self.view.findData(app.settings.get('planning_view')))); self.view.currentIndexChanged.connect(self.view_changed); top.addWidget(self.view)
         self.search = QLineEdit(); self.search.setPlaceholderText('자료 검색 (제목·내용·태그·별칭·내 항목)'); self.search.textChanged.connect(self.fill_cards); top.addWidget(self.search, 1)
