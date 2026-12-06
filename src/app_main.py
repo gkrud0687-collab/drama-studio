@@ -1001,7 +1001,8 @@ def make_app(argv=None):
         if tr.load('qtbase_ko', QLibraryInfo.path(QLibraryInfo.TranslationsPath)): app.installTranslator(tr); app._ko_tr = tr
     fams = set(QFontDatabase.families())
     for f in UI_FONTS:
-        if f in fams: app.setFont(QFont(f, 10)); break
+        if f in fams:
+            ft = QFont(f, 10); ft.setHintingPreference(QFont.PreferNoHinting); app.setFont(ft); break   # 작은 글자 힌팅 깨짐 완화
     return app
 
 

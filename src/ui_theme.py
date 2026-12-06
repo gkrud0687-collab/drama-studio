@@ -73,7 +73,7 @@ def stylesheet(p, ui_font_px=14, strong=False, title_family='', ui_family=''):
     QRadioButton::indicator:checked {{ background: {p['primary']}; border-color: {p['secondary']}; }}
     QLabel#Title {{ font-size: 26px; font-weight: 700;{title_css} }}
     QLabel#Heading {{ font-size: 20px; font-weight: 700;{title_css} }}
-    QLabel#Muted {{ color: {muted}; font-size: 12px; }}
+    QLabel#Muted {{ color: {muted}; font-size: 13px; }}
     QLabel#Badge {{ background: {p['secondary']}; color: {d['badge_text']}; border-radius: 7px; padding: 2px 8px; font-size: 12px; }}
     QToolButton#Menu {{ background: transparent; border: none; border-radius: 9px; padding: 8px 10px; text-align: left; }}
     QToolButton#Mini {{ background: transparent; border: none; border-radius: 7px; padding: 4px 5px; }}
