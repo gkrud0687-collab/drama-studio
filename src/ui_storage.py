@@ -170,12 +170,17 @@ class BackupPage(QWidget):
         import ui_sync
         if not ui_sync.need_closed(self.app, self): return False
         try: dlg = ui_sync.WaitDialog(self.app, mode, self)
-        except OSError: QMessageBox.warning(self, '연결 대기', '이 포트를 열 수 없습니다. 환경설정에서 포트를 바꿔 보세요.'); return False
+        except OSError as e: QMessageBox.warning(self, '연결 대기', f'이 포트를 열 수 없습니다. 환경설정에서 포트를 바꿔 보세요.\n(원인: {e})'); return False
+        except Exception as e:     # 화면이 아무 말 없이 안 뜨는 일이 없게 원인을 보여 준다(원고 내용 없음)
+            QMessageBox.warning(self, '연결 대기', f'연결 대기를 시작하지 못했습니다.\n원인: {type(e).__name__}: {e}'); return False
+        dlg.setWindowModality(Qt.ApplicationModal); dlg.show(); dlg.raise_(); dlg.activateWindow()
         dlg.exec(); self.refresh(); return True
 
     def sync_pair(self):
         import ui_sync
-        ui_sync.PairDialog(self.app, self).exec(); self.refresh()
+        try: dlg = ui_sync.PairDialog(self.app, self)
+        except Exception as e: QMessageBox.warning(self, '기기 등록', f'등록 창을 열지 못했습니다.\n원인: {type(e).__name__}: {e}'); return
+        dlg.exec(); self.refresh()
 
     def sync_now(self):
         import ui_sync
