@@ -10,7 +10,8 @@ WARN = '시험 기능입니다. 실제 Windows 두 대에서 보안 검증을 �
 
 def lan_addresses():
     """이 PC의 사설 IPv4 주소(화면 안내용). 네트워크 장치 목록만 읽고 통신하지 않는다."""
-    from PySide6.QtNetwork import QNetworkInterface, QAbstractSocket
+    try: from PySide6.QtNetwork import QNetworkInterface, QAbstractSocket
+    except ImportError: return []      # 보안상 EXE에는 네트워크 부품(QtNetwork)을 넣지 않는다 → 주소는 작가가 ipconfig로 확인
     import ipaddress
     out = []
     for a in QNetworkInterface.allAddresses():
@@ -64,7 +65,7 @@ class WaitDialog(QDialog):
         self.listener = syncnet.Listener(app.store, syncnet.load_identity(app.store), mode, port=port, bind=bind, confirm=self.ask,
                                          on_event=self.bridge.event.emit, allow_loopback=allow_loopback, label=app.settings.get('sync_label_kind') == 'laptop' and '노트북' or '데스크톱')
         info = QLabel(); info.setObjectName('Heading'); info.setWordWrap(True); v.addWidget(info)
-        txt = f"이 PC 주소: {', '.join(addrs) or '(찾지 못함 — 공유기 연결 확인)'}   포트: {port}"
+        txt = f"이 PC 주소: {', '.join(addrs) or '(자동 표시 없음 — Windows 명령 프롬프트에서 ipconfig 를 쳐 ‘IPv4 주소’를 확인하세요)'}   포트: {port}"
         if mode == 'pair': txt += f'\n등록 코드: {self.listener.code}'
         info.setText(txt); self.info = info
         v.addWidget(_muted('다른 PC에서 위 주소·포트' + ('·등록 코드를 입력하세요. 두 화면에 뜨는 확인 숫자가 같을 때만 "같음"을 누르세요.' if mode == 'pair'

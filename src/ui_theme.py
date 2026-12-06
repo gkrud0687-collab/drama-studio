@@ -56,6 +56,7 @@ def stylesheet(p, ui_font_px=14, strong=False, title_family='', ui_family=''):
     QWidget {{ background: {p['bg']}; color: {p['text']}; font-size: {ui_font_px}px;{ui_css} }}
     QFrame#Panel, QWidget#Panel {{ background: {p['surface']}; border: 1px solid {border}; border-radius: 12px; }}
     QFrame#Panel QWidget {{ background: transparent; }}
+    QFrame#Panel QDialog, QFrame#Panel QMessageBox, QFrame#Panel QMenu, QFrame#Panel QInputDialog {{ background: {p['bg']}; }}
     QToolButton {{ background: {p['surface']}; border: 1px solid {border}; border-radius: 9px; padding: 3px 1px; }}
     QToolButton:hover {{ background: {hover}; border-color: {p['secondary']}; }}
     QToolButton#Primary {{ background: {p['primary']}; color: {sel_text}; border: none; font-weight: 700; }}
