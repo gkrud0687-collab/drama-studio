@@ -118,6 +118,13 @@ class CardList(QListWidget):
         cw = min(w, max(150, avail - 16)) if avail > 0 else w
         gs = QSize(cw + 12, h + 12)
         if gs != self.gridSize(): self.setGridSize(gs)
+        # 카드 묶음을 목록 가운데로: 남는 가로 폭의 절반을 왼쪽 여백으로
+        lm = getattr(self, '_lm', 0)
+        total = self.viewport().width() + lm
+        n = max(1, total // gs.width())
+        want = max(0, (total - n * gs.width()) // 2)
+        if want != lm:
+            self._lm = want; self.setViewportMargins(want, 0, 0, 0)
 
     def resizeEvent(self, e):
         super().resizeEvent(e); self.fit_grid()

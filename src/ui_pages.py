@@ -67,6 +67,25 @@ HOME_FIELDS = (('type', '대본 유형'), ('genre', '메인 장르'), ('status',
 RECENT_COUNTS = (3, 6, 9, 12)
 
 
+class CenterList(QListWidget):
+    """카드·책장 모양일 때 표지 묶음이 목록 가운데에 오도록 왼쪽 여백을 자동으로 둔다(목록형은 여백 0)."""
+    def _center(self):
+        gs = self.gridSize(); lm = getattr(self, '_lm', 0)
+        want = 0
+        if self.viewMode() == QListView.IconMode and gs.width() > 0:
+            total = self.viewport().width() + lm; n = max(1, total // gs.width()); want = max(0, (total - n * gs.width()) // 2)
+        if want != lm: self._lm = want; self.setViewportMargins(want, 0, 0, 0)
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e); self._center()
+
+    def setGridSize(self, s):
+        super().setGridSize(s); self._center()
+
+    def setViewMode(self, m):
+        super().setViewMode(m); self._center()
+
+
 class HomePage(QWidget):
     openWork = Signal(str)
 
@@ -93,7 +112,7 @@ class HomePage(QWidget):
         self.sb = SearchBar(app, self); self.sb.changed.connect(self.fill); l.addWidget(self.sb)
         self.sb.up.clicked.connect(lambda: self.move_selected(-1)); self.sb.down.clicked.connect(lambda: self.move_selected(1))
         self._index = ([], [])
-        self.works = QListWidget(); self.works.model().rowsMoved.connect(lambda *_: self._save_drag_order()); self.works.itemDoubleClicked.connect(lambda it: it.data(Qt.UserRole) and self.openWork.emit(it.data(Qt.UserRole)))
+        self.works = CenterList(); self.works.model().rowsMoved.connect(lambda *_: self._save_drag_order()); self.works.itemDoubleClicked.connect(lambda it: it.data(Qt.UserRole) and self.openWork.emit(it.data(Qt.UserRole)))
         self.works.currentItemChanged.connect(lambda *_: self.show_detail())
         frow = QHBoxLayout(); l.addLayout(frow)      # 2-9 가상 폴더 (실제 저장 위치는 그대로)
         self.folder = QComboBox(); self.folder.setToolTip('가상 폴더로 거르기'); self.folder.activated.connect(lambda _: self.fill()); frow.addWidget(QLabel('폴더')); frow.addWidget(self.folder, 1)
