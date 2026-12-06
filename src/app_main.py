@@ -964,24 +964,32 @@ def choose_folder(settings, parent=None):
                                    QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
                 folder = ''; continue
         if FolderPassword.exists(folder):
-            pw, ok = QInputDialog.getText(parent, '비밀번호', '데이터 폴더 비밀번호', QLineEdit.Password)
-            if not ok: return None
-            if FolderPassword.verify(folder, pw):
-                settings.set('data_folder', folder); settings.save(); return folder, pw
-            QMessageBox.warning(parent, '비밀번호 불일치', '비밀번호가 맞지 않습니다.'); continue
+            import pwremember
+            saved = pwremember.load(folder)       # 이 PC에서 기억한 비밀번호(선택 기능, Windows 로그인 계정에 묶임)
+            if saved is not None and FolderPassword.verify(folder, saved):
+                settings.set('data_folder', folder); settings.save(); return folder, saved
+            if saved is not None: pwremember.forget()      # 맞지 않으면 기억 삭제
+            from ui_dialogs import PasswordDialog
+            err = ''
+            while True:
+                dlg = PasswordDialog('enter', parent, remember_ok=pwremember.available() and not os.environ.get('DRAMA_STUDIO_SETTINGS_DIR'), error=err)
+                if not dlg.exec(): return None
+                pw, rem = dlg.values()
+                if FolderPassword.verify(folder, pw):
+                    settings.set('data_folder', folder); settings.save()
+                    if rem: pwremember.save(folder, pw)
+                    return folder, pw
+                err = '비밀번호가 맞지 않습니다.'
         try:
             empty = not any(Path(folder).iterdir())
         except OSError:
             empty = False
         if not empty:
             QMessageBox.warning(parent, '폴더 선택', '이 폴더는 비어 있지 않습니다. 기존 파일 보호를 위해 비어 있는 새 폴더를 선택해 주세요.'); folder = ''; continue
-        QMessageBox.information(parent, '저장 암호화 (검증 전 후보 기능)', '새 데이터 폴더의 비밀번호를 정합니다.\n비밀번호를 잃어버리면 원고를 복구할 수 없습니다 (복구 기능 없음).\n이 암호화는 아직 최종 보안 검증을 받지 않은 후보 기능입니다.')
-        pw, ok = QInputDialog.getText(parent, '비밀번호 설정', '새 비밀번호 (8자 이상)', QLineEdit.Password)
-        if not ok: return None
-        pw2, ok = QInputDialog.getText(parent, '비밀번호 확인', '비밀번호 다시 입력', QLineEdit.Password)
-        if not ok: return None
-        if pw != pw2 or len(pw) < 8:
-            QMessageBox.warning(parent, '비밀번호', '두 입력이 다르거나 8자 미만입니다.'); continue
+        from ui_dialogs import PasswordDialog
+        dlg = PasswordDialog('set', parent)
+        if not dlg.exec(): return None
+        pw, _rem = dlg.values()
         FolderPassword.initialise(folder, pw); settings.set('data_folder', folder); settings.save(); return folder, pw
 
 
@@ -1013,6 +1021,12 @@ def main():
         return selfcheck.run(sys.argv[i + 1] if len(sys.argv) > i + 1 else None)
     app = make_app()
     settings = DeviceSettings()
+    try:       # 시작 비밀번호 창부터 앱과 같은 디자인(테마·글꼴)을 쓴다
+        import fontprefs
+        fams = fontprefs.families(); pal = palette(settings.get('theme'), settings.get('mode'))
+        app.setProperty('ui_mode', settings.get('mode'))
+        app.setStyleSheet(stylesheet(pal, settings.get('ui_font_px'), bool(settings.get('theme_strong')), fontprefs.title_family(settings, fams), fontprefs.ui_family(settings, fams)))
+    except Exception: pass
     picked = choose_folder(settings)
     if not picked: return 0
     folder, pw = picked

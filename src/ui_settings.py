@@ -49,6 +49,10 @@ class SettingsPage(QWidget):
         if i < 0: return
         self.stack.setCurrentIndex(i); self.s.set('settings_last', i); self.save()
 
+    def forget_pw(self):
+        import pwremember
+        pwremember.forget(); self.pwr.setEnabled(False); self.app.notify('info', '이 PC의 비밀번호 기억을 삭제했습니다. 다음 시작부터 비밀번호를 묻습니다.', 'toast')
+
     def save(self):
         """(30) 저장 실패 시 정상 설정 보호: 기존 파일은 그대로 두고 이번 실행에만 적용됨을 알린다."""
         if not self.s.save():
@@ -222,6 +226,10 @@ class SettingsPage(QWidget):
             l.addWidget(label('이 프로그램에는 AI 기능, 외부 서버, 자동 업데이트, 원격·외부 오류 보고, 텔레메트리, 광고, 로그인이 없습니다.\n저장 암호화는 검증 전 후보 기능입니다. 비밀번호를 잃으면 복구할 수 없습니다.')); words += ['오류 보고', '개인정보', '암호화']
             self.recent = row('최근 검색어', QCheckBox('작품 검색어를 데이터 폴더에 암호화해 저장')); self.recent.setChecked(s.get('search_recent_on')); self.recent.toggled.connect(lambda v: self.set('search_recent_on', v))
             b = QPushButton('최근 검색어 모두 지우기'); b.clicked.connect(self.clear_recent); l.addWidget(b)
+            import pwremember
+            if pwremember.available():
+                l.addWidget(label('비밀번호 기억: 켜면 이 PC의 이 Windows 계정에서는 시작 때 비밀번호를 묻지 않습니다(다른 PC·다른 계정에서는 열리지 않음). 시작할 때 비밀번호를 입력한 뒤 묻는 창에서 켤 수 있고, 아래 단추로 끌 수 있습니다.'))
+                self.pwr = QPushButton('이 PC의 비밀번호 기억 끄기(삭제)'); self.pwr.setEnabled(pwremember.exists()); self.pwr.clicked.connect(self.forget_pw); l.addWidget(self.pwr, 0, Qt.AlignLeft); words += ['비밀번호 기억']
             t = QPlainTextEdit(); t.setReadOnly(True); t.setMinimumHeight(260); words.append('보안 정책')
             try: t.setPlainText((ASSETS / 'security_policy.md').read_text(encoding='utf-8'))
             except OSError: t.setPlainText('정책 파일을 찾을 수 없습니다.')
