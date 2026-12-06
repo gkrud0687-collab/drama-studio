@@ -2,7 +2,19 @@
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import QWidget, QHBoxLayout, QVBoxLayout, QLabel
-from ui_theme import icon_file
+from PySide6.QtWidgets import QSizePolicy
+from ui_theme import icon_file, ASSETS
+
+DECO = {'home': ('deco_home_corner', 72), 'settings': ('deco_settings_corner', 72), 'backup': ('hero_backup', 84)}
+
+
+def deco_file(name, mode):
+    """다크용 이미지(name_dark.png)가 있으면 쓰고, 없으면 밝은 이미지를 쓴다."""
+    d = ASSETS / 'deco'
+    for n in ((f'{name}_dark.png',) if mode == 'dark' else ()) + (f'{name}.png',):
+        if (d / n).exists(): return d / n
+    return None
+
 
 ICONS = {'home': 'home', 'write': 'write', 'episodes': 'episodes', 'characters': 'person', 'relations': 'network', 'names': 'book', 'planning': 'plan',
          'timeline': 'timeline', 'notes': 'note', 'records': 'chart', 'export': 'export', 'backup': 'sync', 'settings': 'settings'}
@@ -29,7 +41,18 @@ class PageTitle(QWidget):
         self.title = QLabel(title); self.title.setObjectName('Title'); col.addWidget(self.title)
         self.sub = QLabel(sub if sub is not None else SUBTITLES.get(key, '')); self.sub.setObjectName('Muted'); self.sub.setWordWrap(True); col.addWidget(self.sub)
         self.sub.setVisible(bool(self.sub.text()))
+        self.deco = None
+        if key in DECO:     # 장식 그림: 폭 정책 Ignored라 창 최소 폭을 늘리지 않는다
+            self.deco = QLabel(); self.deco.setObjectName('Deco'); self.deco.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+            self.deco.setFixedHeight(DECO[key][1]); self.deco.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed); self.deco.setMinimumWidth(0)
+            h.addWidget(self.deco, 1); self._deco_mode(mode)
+
+    def _deco_mode(self, mode):
+        if not self.deco: return
+        f = deco_file(DECO[self.key][0], mode)
+        if f: self.deco.setPixmap(QPixmap(str(f)).scaledToHeight(DECO[self.key][1], Qt.SmoothTransformation))
 
     def set_mode(self, mode):
+        self._deco_mode(mode) if getattr(self, 'deco', None) else None
         f = icon_file(ICONS.get(self.key, 'home'), mode)
         if f: self.icon.setPixmap(QPixmap(str(f)).scaled(34, 34, Qt.KeepAspectRatio, Qt.SmoothTransformation))
