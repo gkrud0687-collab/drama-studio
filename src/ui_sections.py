@@ -39,7 +39,7 @@ class CardDelegate(QStyledItemDelegate):
 
     def paint(self, p, opt, index):
         d = index.data(DATA)
-        if not d: return super().paint(p, opt, index)
+        if not d: return          # 안내 문구 항목은 CardList.paintEvent가 목록 가운데에 그린다
         pal = self.page.pal
         p.save(); p.setRenderHint(QPainter.Antialiasing)
         r = QRectF(opt.rect).adjusted(6, 6, -6, -6)
@@ -121,6 +121,13 @@ class CardList(QListWidget):
 
     def resizeEvent(self, e):
         super().resizeEvent(e); self.fit_grid()
+
+    def paintEvent(self, e):
+        super().paintEvent(e)
+        if self.count() == 1 and not self.item(0).data(DATA):      # '씬이 없습니다' 같은 안내는 목록 가운데에
+            from PySide6.QtGui import QPainter, QColor
+            p = QPainter(self.viewport()); p.setPen(QColor(self.page.pal['text']))
+            p.drawText(self.viewport().rect().adjusted(16, 16, -16, -16), Qt.AlignCenter | Qt.TextWordWrap, self.item(0).text()); p.end()
 
 
 class EpisodesPage(QWidget):
