@@ -38,9 +38,12 @@ class Ui(unittest.TestCase):
         # 카드 위쪽 정렬(끝에 늘어나는 빈칸)
         for k in ('last', 'today', 'memo'):
             lay = hp.home_cards[k].layout(); self.assertTrue(lay.itemAt(lay.count() - 1).spacerItem() is not None, k)
+        # 대본 집필 이전 화면 단추 + 사이드바 그림
+        mw.go('write'); app.processEvents(); self.assertTrue(mw.editor.back_btn.isVisibleTo(mw.editor)); self.assertFalse(mw.editor.back_btn.icon().isNull())
+        self.assertTrue(hasattr(mw, 'side_deco'))
         # 스타일 규칙
         css = stylesheet(palette(next(iter(THEME_NAMES)), 'light'), 14, False, '', '')
-        for needle in ('QToolButton[popupMode="2"]', 'QTabBar QToolButton', 'QToolButton::menu-indicator', 'combobox-popup: 0', 'QSplitter::handle'):
+        for needle in ('QToolButton[popupMode="2"]', 'QTabBar QToolButton', 'QToolButton::menu-indicator', 'combobox-popup: 0', 'QSplitter::handle', 'QSpinBox::up-button'):
             self.assertIn(needle, css)
 
 

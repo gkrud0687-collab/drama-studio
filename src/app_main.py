@@ -158,7 +158,8 @@ class MainWindow(QMainWindow):
             b = QToolButton(); b.setObjectName('Menu'); b.setCheckable(True); b.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
             b.setIconSize(QSize(22, 22)); b.setText('  ' + name); b.setToolTip(name); b.setSizePolicy(b.sizePolicy().horizontalPolicy().Expanding, b.sizePolicy().verticalPolicy())
             b.clicked.connect(lambda _=False, k=key: self.go(k)); mv.addWidget(b); self.menu_buttons[key] = b
-        mv.addStretch()
+        from ui_header import SideDeco
+        self.side_deco = SideDeco(settings.get('mode')); mv.addWidget(self.side_deco, 1)     # 빈 공간을 채우는 그림(공간이 작으면 숨김)
         # 도움말 단추는 작품 이름 줄 오른쪽에 둔다(메뉴 높이를 늘리지 않아 작은 화면에서도 창 최소 높이 그대로).
         brow = QHBoxLayout(); brow.setContentsMargins(0, 0, 0, 0); brow.setSpacing(4); mv.addLayout(brow)
         self.work_label = label('작품 없음', 'Muted'); brow.addWidget(self.work_label, 1)
@@ -269,10 +270,13 @@ class MainWindow(QMainWindow):
             if f: self.menu_buttons[key].setIcon(QIcon(str(f)))
         from ui_header import PageTitle
         for pt in self.findChildren(PageTitle): pt.set_mode(self.mode)
+        if hasattr(self, 'side_deco'): self.side_deco.set_mode(self.mode)
         tc = p['text']
         for b, k in ((self.btn_back, 'back'), (self.btn_fwd, 'fwd'), (self.btn_detail, 'panel_l'), (self.btn_ref, 'panel_r'), (self.help_btn, 'help')):
             b.setIcon(glyph_icon(k, tc)); b.setIconSize(QSize(18, 18))
         self.refresh_nav_buttons()
+        eb = getattr(getattr(self, 'editor', None), 'back_btn', None)
+        if eb is not None: eb.setIcon(glyph_icon('back', tc))
         from PySide6.QtGui import QColor
         self.editor.editor.muted = QColor(p['secondary']); self.editor.apply_icons(self.mode)
 
@@ -318,6 +322,9 @@ class MainWindow(QMainWindow):
         else: self.settings.set('show_detail' if which == 'detail' else 'show_reference', w.isVisible())
         self.settings.save(); self.fit_panels()
         self.refresh_panel_buttons()
+
+    def pal_text(self):
+        return palette(self.settings.get('theme'), self.settings.get('mode'))['text']
 
     def refresh_nav_buttons(self):
         h = self._nav; p = h['pos']

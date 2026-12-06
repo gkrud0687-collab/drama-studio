@@ -48,6 +48,7 @@ def stylesheet(p, ui_font_px=14, strong=False, title_family='', ui_family=''):
     d = contrast.derived(p, strong)
     border, muted, hover = d['border'], d['muted'], d['hover']
     arrow = (ASSETS / 'icons' / 'arrow_down.png').as_posix()
+    arrow_u = (ASSETS / 'icons' / 'arrow_up.png').as_posix()
     arrow_l = (ASSETS / 'icons' / 'arrow_left.png').as_posix(); arrow_r = (ASSETS / 'icons' / 'arrow_right.png').as_posix()
     sel_text = d['sel_text']  # 버터 옐로 위 글자는 어두운 색으로 고정 (다크 모드 포함)
     q = lambda f: f.replace('\\', '').replace('"', '')       # 12-3: 설치 글꼴 이름만(따옴표·역슬래시 제거)
@@ -120,9 +121,15 @@ def stylesheet(p, ui_font_px=14, strong=False, title_family='', ui_family=''):
     QListWidget#CatTabs::item:selected {{ background: {p['primary']}; color: {sel_text}; font-weight: 700; border-color: {p['secondary']}; }}
     QListWidget::item, QTreeWidget::item {{ padding: 6px; border-radius: 6px; }}
     QListWidget::item:selected, QTreeWidget::item:selected {{ background: {hover}; color: {p['text']}; }}
-    QTabWidget::pane {{ border: 1px solid {border}; border-radius: 8px; background: {p['surface']}; }}
+    QTabWidget::pane {{ border: 1px solid {border}; border-radius: 8px; background: {p['surface']}; top: -2px; }}
     QTabBar::tab {{ background: transparent; padding: 7px 12px; border-bottom: 2px solid transparent; }}
     QTabBar::tab:selected {{ border-bottom: 2px solid {p['secondary']}; font-weight: 700; }}
+    QSpinBox, QDoubleSpinBox, QDateEdit, QDateTimeEdit, QTimeEdit {{ padding: 4px 6px; min-height: 20px; }}
+    QSpinBox::up-button, QDoubleSpinBox::up-button, QDateEdit::up-button {{ subcontrol-origin: border; subcontrol-position: top right; width: 22px; border: none; border-left: 1px solid {border}; border-top-right-radius: 7px; background: transparent; }}
+    QSpinBox::down-button, QDoubleSpinBox::down-button, QDateEdit::down-button {{ subcontrol-origin: border; subcontrol-position: bottom right; width: 22px; border: none; border-left: 1px solid {border}; border-bottom-right-radius: 7px; background: transparent; }}
+    QSpinBox::up-button:hover, QDoubleSpinBox::up-button:hover, QSpinBox::down-button:hover, QDoubleSpinBox::down-button:hover, QDateEdit::up-button:hover, QDateEdit::down-button:hover {{ background: {hover}; }}
+    QSpinBox::up-arrow, QDoubleSpinBox::up-arrow, QDateEdit::up-arrow {{ image: url({arrow_u}); width: 8px; height: 8px; }}
+    QSpinBox::down-arrow, QDoubleSpinBox::down-arrow, QDateEdit::down-arrow {{ image: url({arrow}); width: 8px; height: 8px; }}
     QStatusBar {{ background: {p['surface']}; border-top: 1px solid {border}; }}
     QProgressBar#StatusProg {{ background: {p['bg']}; border: 1px solid {border}; border-radius: 8px; text-align: center; font-size: 11px; }}
     QProgressBar#StatusProg::chunk {{ background: {p['primary']}; border-radius: 7px; }}

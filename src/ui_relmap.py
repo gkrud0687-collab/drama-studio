@@ -10,7 +10,7 @@ from pathlib import Path
 from PySide6.QtCore import Qt, QRectF, QPointF, Signal, QObject
 from PySide6.QtGui import (QPainter, QPen, QBrush, QColor, QPainterPath, QPixmap, QFont, QFontMetrics, QImage,
                            QPolygonF, QIcon, QPainterPathStroker)
-from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QGraphicsScene, QGraphicsView, QGraphicsItem,
+from PySide6.QtWidgets import (QFrame, QWidget, QVBoxLayout, QHBoxLayout, QGraphicsScene, QGraphicsView, QGraphicsItem,
                                QGraphicsObject, QComboBox, QPushButton, QDialog, QFormLayout, QLineEdit, QCheckBox,
                                QDialogButtonBox, QDoubleSpinBox, QMessageBox, QFileDialog, QInputDialog, QColorDialog, QLabel,
                                QTabWidget, QSpinBox, QPlainTextEdit, QListWidget, QListWidgetItem)
@@ -243,7 +243,7 @@ class MiniMap(QGraphicsView):
     def __init__(self, main):
         super().__init__(main.scene(), main); self.main = main
         self.setFixedSize(220, 150); self.setInteractive(False); self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff); self.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        self.setRenderHint(QPainter.Antialiasing); self.setStyleSheet('border: 1px solid rgba(0,0,0,60); border-radius: 6px;')
+        self.setRenderHint(QPainter.Antialiasing); self.setFrameShape(QFrame.NoFrame); self.setStyleSheet('QGraphicsView { border: none; background: transparent; }')
 
     def refit(self):
         r = self.scene().itemsBoundingRect()
@@ -259,7 +259,9 @@ class MiniMap(QGraphicsView):
 
     def paintEvent(self, e):
         super().paintEvent(e)
-        p = QPainter(self.viewport()); f = p.font(); f.setPixelSize(11); p.setFont(f); p.setPen(QColor(self.main.pal['text']))
+        p = QPainter(self.viewport()); f = p.font(); f.setPixelSize(11); p.setFont(f)
+        bc = QColor(self.main.pal['text']); bc.setAlpha(90); p.setPen(QPen(bc, 1)); p.setBrush(Qt.NoBrush); p.drawRect(self.viewport().rect().adjusted(0, 0, -1, -1))     # 직각 1px 테두리(기본 프레임·둥근 테두리 겹침 제거)
+        p.setPen(QColor(self.main.pal['text']))
         empty = not self.scene().items()
         p.drawText(self.viewport().rect().adjusted(8, 5, -8, -5), Qt.AlignTop | Qt.AlignLeft, '미니맵 (전체 보기)')
         if empty: p.drawText(self.viewport().rect().adjusted(8, 8, -8, -8), Qt.AlignCenter | Qt.TextWordWrap, '관계도에 인물을 배치하면\n여기에 작게 보입니다')
