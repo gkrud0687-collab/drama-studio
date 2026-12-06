@@ -33,6 +33,8 @@ class CardDelegate(QStyledItemDelegate):
         super().__init__(page); self.page = page
 
     def sizeHint(self, opt, index):
+        gs = opt.widget.gridSize() if getattr(opt, 'widget', None) is not None else QSize()
+        if gs.isValid() and not gs.isEmpty(): return gs
         w, h = SIZES[self.page.card_size]; return QSize(w + 12, h + 12)
 
     def paint(self, p, opt, index):
@@ -45,7 +47,7 @@ class CardDelegate(QStyledItemDelegate):
         border = QColor(pal['primary']) if sel else QColor(pal['text']).lighter(250) if pal['mode'] == 'light' else QColor(pal['text']).darker(250)
         p.setPen(QPen(border, 3 if sel or d.get('current') else 1)); p.setBrush(QColor(pal['surface'])); p.drawRoundedRect(r, 8, 8)
         if d.get('current'):   # 25: 현재 집필 위치 강조
-            p.setPen(QPen(QColor(pal['secondary']), 3, Qt.DashLine)); p.setBrush(Qt.NoBrush); p.drawRoundedRect(r.adjusted(3, 3, -3, -3), 6, 6)
+            p.setPen(QPen(QColor(pal['secondary']), 2, Qt.DotLine)); p.setBrush(Qt.NoBrush); p.drawRoundedRect(r.adjusted(3, 3, -3, -3), 6, 6)
         # status colour bar + tag (16)
         p.fillRect(QRectF(r.left(), r.top() + 8, 5, r.height() - 16), QColor(d['color']))
         f = QFont(opt.font); f.setPixelSize(12); f.setBold(True); p.setFont(f); fm = QFontMetrics(f)
@@ -108,6 +110,17 @@ class CardList(QListWidget):
 
     def ids(self):
         return [self.item(i).data(Qt.UserRole) for i in range(self.count())]
+
+    def fit_grid(self):
+        """카드 폭을 목록 폭에 맞춘다(좁은 칸에서 카드가 잘리거나 가로 스크롤이 생기지 않게)."""
+        w, h = SIZES[self.page.card_size]
+        avail = self.viewport().width() - 16
+        cw = min(w, max(150, avail - 16)) if avail > 0 else w
+        gs = QSize(cw + 12, h + 12)
+        if gs != self.gridSize(): self.setGridSize(gs)
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e); self.fit_grid()
 
 
 class EpisodesPage(QWidget):
@@ -263,7 +276,7 @@ class EpisodesPage(QWidget):
             for c, v in enumerate((num[e['id']], e['title'], st, str(es['scenes']), f"{es['chars']:,}", f"{tc:,} ({pr['chars_pct']}%)" if tc else '미정',
                                    (f"{tm} ({pr['minutes_pct']}%)" if pr['minutes_pct'] is not None else f"{tm} (예상 미산정)") if tm else '미정')):
                 ti = QTableWidgetItem(v); ti.setData(Qt.UserRole, e['id']); self.ep_table.setItem(row, c, ti)
-        self.ep_cards.setGridSize(QSize(SIZES[self.card_size][0] + 12, SIZES[self.card_size][1] + 12)); self.sc_cards.setGridSize(self.ep_cards.gridSize())
+        self.ep_cards.fit_grid(); self.sc_cards.fit_grid()
         self.ep_cards.setDragDropMode(QAbstractItemView.NoDragDrop if ep_filtering else QAbstractItemView.InternalMove)   # 검색 중에는 순서 이동 제한
         if not eps:
             it = QListWidgetItem('회차가 없습니다. "회차 추가"를 눌러 시작하세요.'); it.setFlags(Qt.NoItemFlags); self.ep_cards.addItem(it)

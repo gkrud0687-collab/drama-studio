@@ -41,6 +41,31 @@ import shortcuts as sc
 UI_FONTS = ['Pretendard', 'Malgun Gothic', '맑은 고딕', 'Noto Sans CJK KR', 'Noto Sans KR', 'Apple SD Gothic Neo']
 
 
+def glyph_icon(kind, color, size=20):
+    """선 아이콘(그림 파일 없이 그린다): back/fwd(화살표), panel_l/panel_r(좌우 패널 접기), help(물음표 원)."""
+    from PySide6.QtGui import QPixmap, QPainter, QPen, QColor, QPainterPath
+    from PySide6.QtCore import QRectF, QPointF
+    pm = QPixmap(size * 2, size * 2); pm.fill(Qt.transparent)
+    p = QPainter(pm); p.setRenderHint(QPainter.Antialiasing); s = size * 2
+    pen = QPen(QColor(color)); pen.setWidthF(s * 0.09); pen.setCapStyle(Qt.RoundCap); pen.setJoinStyle(Qt.RoundJoin); p.setPen(pen); p.setBrush(Qt.NoBrush)
+    if kind in ('back', 'fwd'):
+        d = -1 if kind == 'back' else 1; cx = s / 2
+        p.drawLine(QPointF(cx - d * s * 0.28, s / 2), QPointF(cx + d * s * 0.28, s / 2))
+        tip = QPointF(cx + d * s * 0.30, s / 2)
+        p.drawLine(tip, QPointF(tip.x() - d * s * 0.2, s / 2 - s * 0.2)); p.drawLine(tip, QPointF(tip.x() - d * s * 0.2, s / 2 + s * 0.2))
+    elif kind in ('panel_l', 'panel_r'):
+        r = QRectF(s * 0.14, s * 0.22, s * 0.72, s * 0.56); p.drawRoundedRect(r, s * 0.08, s * 0.08)
+        x = r.left() + r.width() * 0.36 if kind == 'panel_l' else r.right() - r.width() * 0.36
+        p.drawLine(QPointF(x, r.top()), QPointF(x, r.bottom()))
+    elif kind == 'help':
+        p.drawEllipse(QRectF(s * 0.14, s * 0.14, s * 0.72, s * 0.72))
+        path = QPainterPath(); path.moveTo(s * 0.40, s * 0.40); path.cubicTo(s * 0.40, s * 0.22, s * 0.62, s * 0.22, s * 0.62, s * 0.40)
+        path.cubicTo(s * 0.62, s * 0.50, s * 0.50, s * 0.50, s * 0.50, s * 0.60); p.drawPath(path)
+        p.setBrush(QColor(color)); p.drawEllipse(QPointF(s * 0.50, s * 0.72), s * 0.035, s * 0.035)
+    p.end(); pm.setDevicePixelRatio(2.0)
+    return QIcon(pm)
+
+
 class FitScroll(QScrollArea):
     """12-16 (15)(17): 화면을 '최소 크기'까지는 줄여서 창에 맞추고, 그보다 작을 때만 스크롤한다.
     (QScrollArea 기본 동작은 줄바꿈 글이 있으면 '알맞은 높이'로 늘려 작은 창에서 필요 없는 세로 스크롤이 생겼다.)"""
@@ -124,7 +149,10 @@ class MainWindow(QMainWindow):
         h = QHBoxLayout(root); h.setContentsMargins(12, 12, 12, 0); h.setSpacing(10)
         # first sidebar: 13 common menus (12-6)
         self.menu_panel = QFrame(); self.menu_panel.setObjectName('Panel'); mv = QVBoxLayout(self.menu_panel); mv.setContentsMargins(8, 10, 8, 10); mv.setSpacing(2)
-        self.collapse_btn = QToolButton(); self.collapse_btn.setObjectName('Menu'); self.collapse_btn.setText('≡  메뉴 접기'); self.collapse_btn.clicked.connect(self.toggle_collapse); mv.addWidget(self.collapse_btn)
+        self.collapse_btn = QToolButton(); self.collapse_btn.setObjectName('Menu'); self.collapse_btn.setText('≡  메뉴 접기'); self.collapse_btn.clicked.connect(self.toggle_collapse)
+        toprow = QHBoxLayout(); toprow.setContentsMargins(0, 0, 0, 0); toprow.setSpacing(4); toprow.addWidget(self.collapse_btn, 1); mv.addLayout(toprow)
+        self.btn_back = QToolButton(); self.btn_back.setObjectName('Mini'); self.btn_back.setToolTip('이전 화면 (Alt+←)'); self.btn_back.clicked.connect(lambda: self.nav_step(-1)); toprow.addWidget(self.btn_back)
+        self.btn_fwd = QToolButton(); self.btn_fwd.setObjectName('Mini'); self.btn_fwd.setToolTip('다음 화면 (Alt+→)'); self.btn_fwd.clicked.connect(lambda: self.nav_step(1)); toprow.addWidget(self.btn_fwd)
         self.menu_buttons = {}
         for key, name, _ in MENUS:
             b = QToolButton(); b.setObjectName('Menu'); b.setCheckable(True); b.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
@@ -134,9 +162,9 @@ class MainWindow(QMainWindow):
         # 도움말 단추는 작품 이름 줄 오른쪽에 둔다(메뉴 높이를 늘리지 않아 작은 화면에서도 창 최소 높이 그대로).
         brow = QHBoxLayout(); brow.setContentsMargins(0, 0, 0, 0); brow.setSpacing(4); mv.addLayout(brow)
         self.work_label = label('작품 없음', 'Muted'); brow.addWidget(self.work_label, 1)
-        self.btn_detail = QToolButton(); self.btn_detail.setObjectName('Mini'); self.btn_detail.setText('◧'); self.btn_detail.setCheckable(True); self.btn_detail.setToolTip('왼쪽 회차·씬 패널 접기/펼치기'); self.btn_detail.clicked.connect(lambda: self.toggle_panel('detail')); brow.addWidget(self.btn_detail)
-        self.btn_ref = QToolButton(); self.btn_ref.setObjectName('Mini'); self.btn_ref.setText('◨'); self.btn_ref.setCheckable(True); self.btn_ref.setToolTip('오른쪽 참고 패널 접기/펼치기'); self.btn_ref.clicked.connect(lambda: self.toggle_panel('reference')); brow.addWidget(self.btn_ref)
-        self.help_btn = QToolButton(); self.help_btn.setObjectName('Mini'); self.help_btn.setText('?'); self.help_btn.setToolTip('도움말 (오프라인) · F1')
+        self.btn_detail = QToolButton(); self.btn_detail.setObjectName('Mini'); self.btn_detail.setCheckable(True); self.btn_detail.setToolTip('왼쪽 회차·씬 패널 접기/펼치기'); self.btn_detail.clicked.connect(lambda: self.toggle_panel('detail')); brow.addWidget(self.btn_detail)
+        self.btn_ref = QToolButton(); self.btn_ref.setObjectName('Mini'); self.btn_ref.setCheckable(True); self.btn_ref.setToolTip('오른쪽 참고 패널 접기/펼치기'); self.btn_ref.clicked.connect(lambda: self.toggle_panel('reference')); brow.addWidget(self.btn_ref)
+        self.help_btn = QToolButton(); self.help_btn.setObjectName('Mini'); self.help_btn.setToolTip('도움말 (오프라인) · F1')
         self.help_btn.clicked.connect(lambda: self.show_help()); brow.addWidget(self.help_btn)
         h.addWidget(self.menu_panel)
         # splitter: detail sidebar | centre | reference panel
@@ -241,6 +269,10 @@ class MainWindow(QMainWindow):
             if f: self.menu_buttons[key].setIcon(QIcon(str(f)))
         from ui_header import PageTitle
         for pt in self.findChildren(PageTitle): pt.set_mode(self.mode)
+        tc = p['text']
+        for b, k in ((self.btn_back, 'back'), (self.btn_fwd, 'fwd'), (self.btn_detail, 'panel_l'), (self.btn_ref, 'panel_r'), (self.help_btn, 'help')):
+            b.setIcon(glyph_icon(k, tc)); b.setIconSize(QSize(18, 18))
+        self.refresh_nav_buttons()
         from PySide6.QtGui import QColor
         self.editor.editor.muted = QColor(p['secondary']); self.editor.apply_icons(self.mode)
 
@@ -256,7 +288,7 @@ class MainWindow(QMainWindow):
         for key, name, _ in MENUS:
             b = self.menu_buttons[key]; b.setText('' if c else '  ' + name)
             b.setToolButtonStyle(Qt.ToolButtonIconOnly if c else Qt.ToolButtonTextBesideIcon)
-        self.collapse_btn.setText('≡' if c else '≡  메뉴 접기'); self.work_label.setVisible(not c)
+        self.collapse_btn.setText('≡' if c else '≡  메뉴 접기'); self.work_label.setVisible(not c); self.btn_back.setVisible(not c); self.btn_fwd.setVisible(not c)
         self.settings.set('menu_collapsed', c); self.settings.save()
 
     def refresh_progress(self):
@@ -287,6 +319,14 @@ class MainWindow(QMainWindow):
         self.settings.save(); self.fit_panels()
         self.refresh_panel_buttons()
 
+    def refresh_nav_buttons(self):
+        h = self._nav; p = h['pos']
+        def has(step):
+            q = p + step
+            while 0 <= q < len(h['list']) and h['list'][q] not in self.pages: q += step
+            return 0 <= q < len(h['list'])
+        self.btn_back.setEnabled(has(-1)); self.btn_fwd.setEnabled(has(1))
+
     def refresh_panel_buttons(self):
         for b, w in ((getattr(self, 'btn_detail', None), self.detail), (getattr(self, 'btn_ref', None), self.reference)):
             if b is not None: b.setChecked(w.isVisible())
@@ -310,7 +350,7 @@ class MainWindow(QMainWindow):
         for k, b in self.menu_buttons.items(): b.setChecked(k == key)
         page = self.pages[key]; self.stack.setCurrentWidget(page)
         if hasattr(page, 'refresh'): page.refresh()
-        self.refresh_progress()
+        self.refresh_progress(); self.refresh_nav_buttons()
         self._fold_override = False; self.fit_panels(); QTimer.singleShot(0, self, self.fit_panels)   # 화면 배치가 끝난 뒤 한 번 더
         if key not in ('home', 'settings', 'backup'): self._work_menu = key
         self.settings.set('last_menu', key); self.remember_pos(); self.settings.save()

@@ -2,7 +2,7 @@
 import csv, json, os, sys
 from pathlib import Path
 
-APP_VERSION = '1.66-dev'
+APP_VERSION = '2.16-dev'
 
 
 def resource_dir():
@@ -48,6 +48,7 @@ def stylesheet(p, ui_font_px=14, strong=False, title_family='', ui_family=''):
     d = contrast.derived(p, strong)
     border, muted, hover = d['border'], d['muted'], d['hover']
     arrow = (ASSETS / 'icons' / 'arrow_down.png').as_posix()
+    arrow_l = (ASSETS / 'icons' / 'arrow_left.png').as_posix(); arrow_r = (ASSETS / 'icons' / 'arrow_right.png').as_posix()
     sel_text = d['sel_text']  # 버터 옐로 위 글자는 어두운 색으로 고정 (다크 모드 포함)
     q = lambda f: f.replace('\\', '').replace('"', '')       # 12-3: 설치 글꼴 이름만(따옴표·역슬래시 제거)
     title_css = f' font-family: "{q(title_family)}";' if title_family else ''      # 큰 제목·화면 제목: 마루부리(설치되어 있을 때)
@@ -92,7 +93,22 @@ def stylesheet(p, ui_font_px=14, strong=False, title_family='', ui_family=''):
     QComboBox {{ padding: 5px 4px 5px 6px; min-height: 20px; }}
     QComboBox::drop-down {{ border: none; width: 20px; background: transparent; }}
     QComboBox::down-arrow {{ image: url({arrow}); width: 14px; height: 14px; }}
-    QComboBox QAbstractItemView {{ background: {p['surface']}; border: 1px solid {border}; selection-background-color: {p['primary']}; selection-color: {sel_text}; }}
+    QComboBox {{ combobox-popup: 0; }}
+    QComboBox QAbstractItemView, QFrame#Panel QComboBox QAbstractItemView {{ background: {p['surface']}; border: 1px solid {border}; outline: 0; selection-background-color: {p['primary']}; selection-color: {sel_text}; }}
+    QComboBox QAbstractItemView::item, QFrame#Panel QComboBox QAbstractItemView::item {{ min-height: 24px; padding: 3px 8px; background: {p['surface']}; }}
+    QComboBox QAbstractItemView::item:selected, QFrame#Panel QComboBox QAbstractItemView::item:selected {{ background: {p['primary']}; color: {sel_text}; }}
+    QToolButton[popupMode="2"] {{ padding: 3px 16px 3px 4px; }}
+    QToolButton[popupMode="1"] {{ padding: 3px 18px 3px 4px; }}
+    QToolButton::menu-indicator {{ image: url({arrow}); width: 9px; height: 9px; subcontrol-origin: padding; subcontrol-position: right center; right: 5px; }}
+    QToolButton::menu-button {{ border: none; width: 16px; background: transparent; }}
+    QToolButton::menu-arrow {{ image: url({arrow}); width: 9px; height: 9px; }}
+    QSplitter::handle:horizontal {{ width: 10px; background: transparent; }}
+    QSplitter::handle:vertical {{ height: 10px; background: transparent; }}
+    QTabBar::scroller {{ width: 44px; }}
+    QTabBar QToolButton, QFrame#Panel QTabBar QToolButton {{ background: transparent; border: none; border-radius: 6px; padding: 0; margin: 4px 1px; min-width: 18px; }}
+    QTabBar QToolButton:hover, QFrame#Panel QTabBar QToolButton:hover {{ background: {hover}; }}
+    QTabBar QToolButton::left-arrow {{ image: url({arrow_l}); width: 10px; height: 10px; }}
+    QTabBar QToolButton::right-arrow {{ image: url({arrow_r}); width: 10px; height: 10px; }}
     QScrollBar:vertical {{ background: transparent; width: 10px; margin: 2px; }}
     QScrollBar::handle:vertical {{ background: {border}; border-radius: 4px; min-height: 28px; }}
     QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height: 0; }}

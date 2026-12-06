@@ -257,6 +257,14 @@ class MiniMap(QGraphicsView):
         vr = self.main.mapToScene(self.main.viewport().rect()).boundingRect()
         p.setPen(QPen(QColor(self.main.pal['primary']), 0)); p.setBrush(Qt.NoBrush); p.drawRect(vr)
 
+    def paintEvent(self, e):
+        super().paintEvent(e)
+        p = QPainter(self.viewport()); f = p.font(); f.setPixelSize(11); p.setFont(f); p.setPen(QColor(self.main.pal['text']))
+        empty = not self.scene().items()
+        p.drawText(self.viewport().rect().adjusted(8, 5, -8, -5), Qt.AlignTop | Qt.AlignLeft, '미니맵 (전체 보기)')
+        if empty: p.drawText(self.viewport().rect().adjusted(8, 8, -8, -8), Qt.AlignCenter | Qt.TextWordWrap, '관계도에 인물을 배치하면\n여기에 작게 보입니다')
+        p.end()
+
     def mousePressEvent(self, e):
         self.main.centerOn(self.mapToScene(e.position().toPoint())); self.viewport().update()
 

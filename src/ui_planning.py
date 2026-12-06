@@ -453,7 +453,7 @@ class PlanningPage(QWidget):
         h = QLabel('참고 · 이 자료를 연결한 자료'); h.setObjectName('Heading'); rv.addWidget(h)
         self.back = QListWidget(); self.back.itemDoubleClicked.connect(lambda it: self.select_material(it.data(Qt.UserRole))); rv.addWidget(self.back, 1)
         self.fs = QLabel(''); self.fs.setObjectName('Muted'); self.fs.setWordWrap(True); rv.addWidget(self.fs)
-        mixed.setSizes([220, 760, 260])
+        mixed.setSizes([220, 760, 260]); mixed.setChildrenCollapsible(False); self.toc.setMinimumWidth(150)
         # A editorial
         edw = QWidget(); ev = QVBoxLayout(edw); self.stack.addWidget(edw)
         self.ed_secret = QCheckBox('비밀 자료 포함 (화면에서만, 기본 제외)'); self.ed_secret.toggled.connect(self.fill_editorial); ev.addWidget(self.ed_secret)
