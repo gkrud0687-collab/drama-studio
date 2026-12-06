@@ -11,6 +11,12 @@ class DecoTest(unittest.TestCase):
         for n in ('app_logo', 'deco_sidebar_top', 'deco_sidebar_bottom', 'deco_home_corner', 'deco_settings_corner', 'hero_backup'):
             self.assertTrue((ASSETS / 'deco' / f'{n}.png').exists(), n)
 
+    def test_dark_files(self):
+        for n in ('app_logo', 'deco_sidebar_top', 'deco_sidebar_bottom', 'deco_home_corner', 'deco_settings_corner', 'hero_backup'):
+            self.assertTrue((ASSETS / 'deco' / f'{n}_dark.png').exists(), n)
+        self.assertTrue(str(ui_header.deco_file('hero_backup', 'dark')).endswith('hero_backup_dark.png'))
+        self.assertTrue(str(ui_header.deco_file('hero_backup', 'light')).endswith('hero_backup.png'))
+
     def test_title_deco(self):
         for k in ('home', 'settings', 'backup'):
             for mode in ('light', 'dark'):
