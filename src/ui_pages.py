@@ -185,6 +185,7 @@ class HomePage(QWidget):
         w, l = panel(); self.home_cards['todo'] = w
         l.addWidget(label('할 일 목록', 'Heading')); self.todo_list = QListWidget(); self.todo_list.setMaximumHeight(120); self.todo_list.itemChanged.connect(self._todo_toggled); l.addWidget(self.todo_list)
         self.home_cards['status'] = self.status_panel; self.home_cards['detail'] = self.detail_panel
+        for k in ('last', 'recent', 'overview', 'today', 'memo', 'todo'): self.home_cards[k].layout().addStretch(1)     # 옆 카드와 높이를 맞출 때 제목이 가운데로 뜨지 않게 위쪽 정렬
         b = QPushButton('시작 화면 카드 표시…'); b.clicked.connect(self.card_settings); lay.addWidget(b, 0, Qt.AlignRight)
         grid.setColumnStretch(0, 3); grid.setColumnStretch(1, 2)
         self._rows = {}; self._folders = None; self.apply_hidden(); self._view_changed()
@@ -595,9 +596,9 @@ class HomePage(QWidget):
         r = self._rows.get(self.selected())
         for b in (self.info_btn, self.fav_btn, self.pin_btn, self.status, self.hist_btn): b.setEnabled(bool(r) and not self.show_trash.isChecked())
         if not r:
-            self.detail_text.setText('작품을 선택하세요.'); self.cover_lbl.clear(); return
+            self.detail_text.setText('작품을 선택하세요.'); self.cover_lbl.clear(); self.cover_lbl.setVisible(False); return
         r = self._show(r)
-        self.cover_lbl.setPixmap(render_cover({'title': r['title'], 'author': r.get('author', ''), 'cover': r.get('cover')}, r.get('cover_png'), QSize(120, 180)))
+        self.cover_lbl.setVisible(True); self.cover_lbl.setPixmap(render_cover({'title': r['title'], 'author': r.get('author', ''), 'cover': r.get('cover')}, r.get('cover_png'), QSize(120, 180)))
         mod = (r.get('modified') or '')[:16].replace('T', ' ')
         target = r.get('target_episodes'); eps = r.get('episodes', 0)
         self.detail_text.setText('\n'.join([
@@ -1143,7 +1144,7 @@ class CharactersPage(QWidget):
         top = QHBoxLayout(); right.addLayout(top)
         from ui_charimages import ClickLabel, RefImagesPanel
         pcol = QVBoxLayout(); top.addLayout(pcol)
-        self.photo = ClickLabel(self.view_photo); self.photo.setFixedSize(120, 160); self.photo.setAlignment(Qt.AlignCenter); pcol.addWidget(self.photo)
+        self.photo = ClickLabel(self.view_photo); self.photo.setFixedSize(120, 160); self.photo.setAlignment(Qt.AlignCenter); pcol.addWidget(self.photo, 0, Qt.AlignHCenter)
         prow = QHBoxLayout(); pcol.addLayout(prow)
         self.photo_btn = QPushButton('대표 이미지…'); self.photo_btn.clicked.connect(self.pick_photo); prow.addWidget(self.photo_btn)
         self.photo_del = QPushButton('지우기'); self.photo_del.clicked.connect(self.delete_photo); prow.addWidget(self.photo_del)
