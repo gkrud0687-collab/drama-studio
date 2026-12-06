@@ -9,7 +9,7 @@ from PySide6.QtWidgets import (
     QWidget, QLabel, QVBoxLayout, QHBoxLayout, QGridLayout, QPushButton, QListWidget, QListWidgetItem,
     QTreeWidget, QTreeWidgetItem, QLineEdit, QComboBox, QTabWidget, QFormLayout, QScrollArea, QFrame,
     QMessageBox, QInputDialog, QFileDialog, QPlainTextEdit, QTableWidget, QTableWidgetItem, QHeaderView,
-    QCheckBox, QSpinBox, QDialog, QDialogButtonBox, QAbstractItemView, QListView)
+    QCheckBox, QSpinBox, QDialog, QDialogButtonBox, QAbstractItemView, QListView, QToolButton)
 from core import TYPES
 from characters import GROUPS, ROLES, Duplicate
 from works import STATES
@@ -841,6 +841,9 @@ class EditorPage(QWidget):
         super().__init__(); self.app = app; self.scene = None
         lay = QVBoxLayout(self); lay.setContentsMargins(0, 0, 0, 0)
         head = QHBoxLayout(); lay.addLayout(head)
+        self.back_btn = QToolButton(); self.back_btn.setObjectName('Mini'); self.back_btn.setToolTip('이전 화면으로 (Alt+←) — 씬을 더 추가하려면 회차·씬 화면으로 돌아가세요')
+        self.back_btn.clicked.connect(lambda: app.nav_step(-1) or app.go('episodes')); head.addWidget(self.back_btn, 0, Qt.AlignTop)
+        from app_main import glyph_icon; self.back_btn.setIcon(glyph_icon('back', app.pal_text() if hasattr(app, 'pal_text') else '#444')); self.back_btn.setIconSize(QSize(18, 18))
         col = QVBoxLayout(); head.addLayout(col, 1)
         self.title = label('씬을 선택하세요', 'Title'); col.addWidget(self.title)
         col.addWidget(label('전문 편집기 · 모든 보기는 같은 원고를 참조합니다', 'Muted'))
@@ -853,7 +856,7 @@ class EditorPage(QWidget):
         vrow = FlowLayout(); vrow.setContentsMargins(0, 0, 0, 0); self._view_row = vrow     # 12-16: 좁으면 다음 줄로
         vrow.addWidget(label('보기', 'Muted')); vrow.addWidget(self.view_mode); vrow.addWidget(self.scope_mode)
         pv = QPushButton('출력 미리보기'); pv.clicked.connect(self.output_preview); vrow.addWidget(pv)
-        from PySide6.QtWidgets import QMenu, QToolButton
+        from PySide6.QtWidgets import QMenu
         ds = QToolButton(); ds.setText('보기 설정'); ds.setPopupMode(QToolButton.InstantPopup); dm = QMenu(ds); self.disp_actions = {}
         for key, name in (('editor_kind_tint', '대사·지문 구분 표시'), ('editor_line_highlight', '현재 줄 강조'), ('editor_line_numbers', '줄 번호'), ('editor_revmarks', '수정 표시 보이기'), ('editor_toolbar', '도구 모음 펼치기')):
             a = dm.addAction(name); a.setCheckable(True); a.setChecked(app.settings.get(key)); a.toggled.connect(lambda on, k=key: self.set_display(k, on)); self.disp_actions[key] = a

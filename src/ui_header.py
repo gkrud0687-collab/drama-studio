@@ -56,3 +56,29 @@ class PageTitle(QWidget):
         self._deco_mode(mode) if getattr(self, 'deco', None) else None
         f = icon_file(ICONS.get(self.key, 'home'), mode)
         if f: self.icon.setPixmap(QPixmap(str(f)).scaled(34, 34, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+
+
+class SideDeco(QLabel):
+    """사이드바 메뉴 아래 빈 공간의 그림. 공간이 작으면 알아서 줄이거나 숨긴다(창 최소 크기에 영향 없음)."""
+    MIN_H = 70
+
+    def __init__(self, mode='light', name='deco_sidebar_bottom'):
+        super().__init__(); self.name = name; self._src = None; self._mode = None
+        self.setAlignment(Qt.AlignHCenter | Qt.AlignBottom); self.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Expanding)
+        self.setMinimumSize(0, 0); self.set_mode(mode)
+
+    def minimumSizeHint(self):
+        from PySide6.QtCore import QSize
+        return QSize(0, 0)
+
+    def set_mode(self, mode):
+        f = deco_file(self.name, mode); self._src = QPixmap(str(f)) if f else None; self._refit()
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e); self._refit()
+
+    def _refit(self):
+        if not self._src or self._src.isNull(): return
+        w, h = max(0, self.width() - 12), max(0, self.height() - 8)
+        if h < self.MIN_H or w < self.MIN_H: self.clear(); return
+        self.setPixmap(self._src.scaled(w, h, Qt.KeepAspectRatio, Qt.SmoothTransformation))
