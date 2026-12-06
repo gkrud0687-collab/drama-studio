@@ -32,7 +32,8 @@ class SearchBar(QWidget):
         self.filter_btn = QPushButton('필터…'); self.filter_btn.clicked.connect(self.edit_filters); r1.addWidget(self.filter_btn)
         self.saved_btn = QToolButton(); self.saved_btn.setText('검색 조건'); self.saved_btn.setPopupMode(QToolButton.InstantPopup)
         self.saved_menu = QMenu(self); self.saved_menu.aboutToShow.connect(self.fill_saved); self.saved_btn.setMenu(self.saved_menu); r1.addWidget(self.saved_btn)
-        r2 = QHBoxLayout(); v.addLayout(r2)
+        self.more = QWidget(); mv_ = QVBoxLayout(self.more); mv_.setContentsMargins(0, 0, 0, 0); mv_.setSpacing(6); v.addWidget(self.more); self.more.setVisible(False)      # 정렬·적용 상태 줄은 '정렬·필터·폴더' 단추로 펼침
+        r2 = QHBoxLayout(); mv_.addLayout(r2)
         r2.addWidget(QLabel('정렬'))
         self.sort = QComboBox()
         for k, n in ws.SORTS: self.sort.addItem(n, k)
@@ -43,7 +44,7 @@ class SearchBar(QWidget):
         self.reset_order = QToolButton(); self.reset_order.setText('자유 순서 초기화'); self.reset_order.clicked.connect(self.clear_order)
         for b in (self.up, self.down, self.reset_order): r2.addWidget(b)
         r2.addStretch()
-        r3 = QHBoxLayout(); v.addLayout(r3)
+        r3 = QHBoxLayout(); mv_.addLayout(r3)
         self.applied = label('', 'Muted'); r3.addWidget(self.applied, 1)
         self.clear_q = QPushButton('검색어 지우기'); self.clear_q.clicked.connect(lambda: self.q.clear()); r3.addWidget(self.clear_q)
         self.clear_f = QPushButton('필터 초기화'); self.clear_f.clicked.connect(self.reset_filters); r3.addWidget(self.clear_f)
