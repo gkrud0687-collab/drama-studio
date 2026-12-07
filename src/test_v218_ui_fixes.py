@@ -34,7 +34,7 @@ class Ui(unittest.TestCase):
         # 표지 칸: 작품을 고르기 전에는 숨김
         mw.go('home'); hp = mw.pages['home']; hp.works.clearSelection(); hp.show_detail(); app.processEvents()
         self.assertFalse(hp.cover_lbl.isVisibleTo(hp))
-        hp.set_detail_open(True); hp.works.setCurrentRow(0); hp.works.item(0).setSelected(True); hp.show_detail(); self.assertTrue(hp.cover_lbl.isVisibleTo(hp))
+        hp.works.setCurrentRow(0); hp.works.item(0).setSelected(True); hp.show_detail(); self.assertTrue(hp.cover_lbl.isVisibleTo(hp))
         # 카드 위쪽 정렬(끝에 늘어나는 빈칸)
         for k in ('last', 'today', 'memo'):
             lay = hp.home_cards[k].layout(); self.assertTrue(lay.itemAt(lay.count() - 1).spacerItem() is not None, k)

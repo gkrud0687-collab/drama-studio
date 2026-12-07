@@ -79,25 +79,6 @@ class CenterList(QListWidget):
     def resizeEvent(self, e):
         super().resizeEvent(e); self._center()
 
-    shelf = False; shelf_colors = None
-
-    def paintEvent(self, e):
-        """책장형: 표지 줄마다 아래에 선반(얇은 판)을 그린다. 그림자·그라데이션 없이 단색 판+선."""
-        if self.shelf and self.viewMode() == QListView.IconMode and self.shelf_colors and self.count():
-            from PySide6.QtGui import QPainter, QColor
-            try: pal = self.shelf_colors(); board = QColor(pal['secondary']); line = QColor(pal['secondary']).darker(115)
-            except Exception: pal = None
-            if pal:
-                p = QPainter(self.viewport()); seen = set(); ih = self.iconSize().height(); vw = self.viewport().width()
-                for i in range(self.count()):
-                    r = self.visualItemRect(self.item(i))
-                    if r.top() in seen or r.bottom() < 0 or r.top() > self.viewport().height(): continue
-                    seen.add(r.top()); y = r.top() + ih + 12 + 2 * self.fontMetrics().lineSpacing()
-                    p.setPen(Qt.NoPen); p.setBrush(board); p.drawRoundedRect(10, y, vw - 20, 8, 3, 3)
-                    p.setBrush(line); p.drawRect(10, y + 8, vw - 20, 2)
-                p.end()
-        super().paintEvent(e)
-
     def setGridSize(self, s):
         super().setGridSize(s); self._center()
 
@@ -127,17 +108,13 @@ class HomePage(QWidget):
         b = QPushButton('선택 작품 열기'); b.clicked.connect(self.open_selected); self.action_row.addWidget(b)
         b = QPushButton('작품 백업'); b.clicked.connect(self.backup_selected); self.action_row.addWidget(b)
         b = QPushButton('내보내기'); b.clicked.connect(lambda: self.app.go('export')); self.action_row.addWidget(b)
-        self.tools_btn = QPushButton('정렬·필터·폴더 ▾'); self.tools_btn.setCheckable(True); self.tools_btn.setToolTip('정렬, 적용된 필터, 폴더, 보기 방식, 휴지통 도구를 펼치거나 접습니다'); self.action_row.addWidget(self.tools_btn)
         from ui_worksearch import SearchBar
         self.sb = SearchBar(app, self); self.sb.changed.connect(self.fill); l.addWidget(self.sb)
         self.sb.up.clicked.connect(lambda: self.move_selected(-1)); self.sb.down.clicked.connect(lambda: self.move_selected(1))
         self._index = ([], [])
         self.works = CenterList(); self.works.model().rowsMoved.connect(lambda *_: self._save_drag_order()); self.works.itemDoubleClicked.connect(lambda it: it.data(Qt.UserRole) and self.openWork.emit(it.data(Qt.UserRole)))
         self.works.currentItemChanged.connect(lambda *_: self.show_detail())
-        from ui_theme import palette as _pal
-        self.works.shelf_colors = lambda: _pal(self.app.settings.get('theme'), self.app.settings.get('mode'))
-        self.tools_w = QWidget(); tl_ = QVBoxLayout(self.tools_w); tl_.setContentsMargins(0, 0, 0, 0); tl_.setSpacing(8); l.addWidget(self.tools_w)      # 책장형: 폴더·보기 도구는 접어 둠
-        frow = QHBoxLayout(); tl_.addLayout(frow)      # 2-9 가상 폴더 (실제 저장 위치는 그대로)
+        frow = QHBoxLayout(); l.addLayout(frow)      # 2-9 가상 폴더 (실제 저장 위치는 그대로)
         self.folder = QComboBox(); self.folder.setToolTip('가상 폴더로 거르기'); self.folder.activated.connect(lambda _: self.fill()); frow.addWidget(QLabel('폴더')); frow.addWidget(self.folder, 1)
         b = QPushButton('폴더 관리…'); b.clicked.connect(self.manage_folders); frow.addWidget(b)
         b = QPushButton('진행 보드…'); b.clicked.connect(self.progress_board); frow.addWidget(b)   # 2-6
@@ -146,7 +123,7 @@ class HomePage(QWidget):
         self.works.itemSelectionChanged.connect(self._sel_info)
         l.addWidget(self.works, 1)
         self.sel_info = label('', 'Muted'); l.addWidget(self.sel_info)
-        row = FlowLayout(); tl_.addLayout(row)          # 12-16: 좁은 창에서는 단추가 다음 줄로
+        row = FlowLayout(); l.addLayout(row)          # 12-16: 좁은 창에서는 단추가 다음 줄로
         self.trash_btn = QPushButton('휴지통으로 이동'); self.trash_btn.setObjectName('Danger'); self.trash_btn.clicked.connect(self.trash_selected); row.addWidget(self.trash_btn)
         self.show_trash = QCheckBox('휴지통 보기'); self.show_trash.toggled.connect(self.refresh); row.addWidget(self.show_trash)
         tb = QPushButton('휴지통 관리…'); tb.clicked.connect(lambda: app.open_trash()); row.addWidget(tb)
@@ -161,22 +138,19 @@ class HomePage(QWidget):
         self.fields_btn = QPushButton('표시 항목…'); self.fields_btn.clicked.connect(self.choose_fields); row.addWidget(self.fields_btn)
         # status cards
         w, l = panel(); grid.addWidget(w, 0, 1)
-        l.addWidget(label('저장 상태', 'Muted'))
+        l.addWidget(label('저장 상태', 'Heading'))
         self.save_info = label(''); l.addWidget(self.save_info)
-        l.addWidget(label('기기 동기화', 'Muted'))
+        l.addWidget(label('기기 동기화', 'Heading'))
         self.sync_info = label(''); l.addWidget(self.sync_info)
         # 12-5 D안 상세 패널 (접기·펼치기)
         w, l = panel(); grid.addWidget(w, 1, 1); self.detail_panel = w
         head = QHBoxLayout(); l.addLayout(head)
         head.addWidget(label('선택 작품 상세', 'Heading'), 1)
         self.fold = QPushButton('접기'); self.fold.clicked.connect(self._toggle_fold); head.addWidget(self.fold)
-        self.close_detail = QPushButton('닫기'); self.close_detail.setToolTip('선택 작품 상세 패널을 닫습니다(작품 카드를 누르면 다시 열림)'); self.close_detail.clicked.connect(lambda: self.set_detail_open(False)); head.addWidget(self.close_detail)
         self.detail_body = QWidget(); db = QHBoxLayout(self.detail_body); db.setContentsMargins(0, 0, 0, 0); l.addWidget(self.detail_body, 1)
         self.cover_lbl = QLabel(); self.cover_lbl.setFixedSize(120, 180); db.addWidget(self.cover_lbl, 0, Qt.AlignTop)
         col = QVBoxLayout(); db.addLayout(col, 1)
-        self.detail_text = label('작품을 선택하세요.'); self.detail_text.setTextFormat(Qt.PlainText); self.detail_text.setAlignment(Qt.AlignTop | Qt.AlignLeft); col.addWidget(self.detail_text)
-        self.detail_more = QPushButton('자세히 ▾'); self.detail_more.setCheckable(True); self.detail_more.setObjectName('Mini') if False else None
-        self.detail_more.toggled.connect(self._detail_expand); col.addWidget(self.detail_more, 0, Qt.AlignLeft)
+        self.detail_text = label('작품을 선택하세요.'); self.detail_text.setTextFormat(Qt.PlainText); col.addWidget(self.detail_text)
         brow = FlowLayout(); col.addLayout(brow)       # 12-16: 좁으면 다음 줄로
         self.info_btn = QPushButton('상세 정보·표지 수정'); self.info_btn.clicked.connect(self.edit_info); brow.addWidget(self.info_btn)
         self.fav_btn = QPushButton('즐겨찾기'); self.fav_btn.clicked.connect(self.toggle_favorite); brow.addWidget(self.fav_btn)
@@ -233,15 +207,7 @@ class HomePage(QWidget):
         for k in ('last', 'recent', 'overview', 'today', 'memo', 'todo'): self.home_cards[k].layout().addStretch(1)     # 옆 카드와 높이를 맞출 때 제목이 가운데로 뜨지 않게 위쪽 정렬
         b = QPushButton('시작 화면 카드 표시…'); b.clicked.connect(self.card_settings); lay.addWidget(b, 0, Qt.AlignRight)
         grid.setColumnStretch(0, 3); grid.setColumnStretch(1, 2)
-        self._grid = grid; self._list_panel = grid.itemAtPosition(0, 0).widget(); self._detail_open = False
-        self.tools_w.setVisible(False)
-        def _tools(on): self.sb.more.setVisible(on); self.tools_w.setVisible(on); self.tools_btn.setText('정렬·필터·폴더 ▴' if on else '정렬·필터·폴더 ▾')
-        self.tools_btn.toggled.connect(_tools)
-        self.works.itemClicked.connect(lambda it: it.data(Qt.UserRole) and self.set_detail_open(True))      # 작품 카드를 눌렀을 때만 상세 패널이 열린다
-        st_ = app.settings
-        if not st_.get('home_library_applied'):      # 책장형 기본: 아래쪽 요약 카드는 처음 한 번만 숨김(다시 켜려면 '시작 화면 카드 표시…')
-            st_.set('home_hidden', sorted(set(st_.get('home_hidden')) | {'last', 'recent', 'overview', 'today', 'memo', 'todo'})); st_.set('home_library_applied', True); st_.save()
-        self._rows = {}; self._folders = None; self.apply_hidden(); self._view_changed(); self.set_detail_open(False)
+        self._rows = {}; self._folders = None; self.apply_hidden(); self._view_changed()
         # 2-9 단축키 후보: 이 화면 안에서만
         for key, fn in (('Ctrl+N', self.new_work), ('F2', self.edit_info), ('F5', self.refresh), ('Ctrl+D', self.duplicate_selected), ('Ctrl+Shift+B', self.backup_selected)):
             QShortcut(QKeySequence(key), self, activated=fn, context=Qt.WidgetWithChildrenShortcut)
@@ -260,7 +226,6 @@ class HomePage(QWidget):
         shown = [k for k in dashboard.clean_order(self.app.settings.get('home_card_order')) if k not in hidden]
         for i, k in enumerate(shown): self.card_grid.addWidget(self.home_cards[k], i // 3, i % 3)
         for c in range(3): self.card_grid.setColumnStretch(c, 1)
-        if hasattr(self, '_grid'): self.set_detail_open(self._detail_open)
 
     def card_order(self):
         import dashboard
@@ -441,18 +406,17 @@ class HomePage(QWidget):
     def _cover_size(self):
         view, size = self.view_mode.currentData(), self.size_mode.currentData()
         f = {'small': .75, 'medium': 1.0, 'large': 1.25}.get(size, 1.0)
-        base = {'shelf': (110, 165), 'gallery': (130, 195), 'list': (32, 48)}[view]
+        base = {'shelf': (80, 120), 'gallery': (120, 180), 'list': (32, 48)}[view]
         return QSize(int(base[0] * f), int(base[1] * f))
 
     def _view_changed(self, *_):
         view = self.view_mode.currentData(); icon = view != 'list'
         self.works.setViewMode(QListView.IconMode if icon else QListView.ListMode)
-        self.works.shelf = (view == 'shelf'); self.works.update()
         cs = self._cover_size(); self.works.setIconSize(cs)
         self.works.setResizeMode(QListView.Adjust); self.works.setMovement(QListView.Static); self.works.setWordWrap(True)
         n = len(self.app.settings.get('shelf_fields' if view == 'shelf' else 'home_fields'))
         extra = 20 * (n if view == 'shelf' else min(n, 4))
-        self.works.setGridSize(QSize(cs.width() + 30, cs.height() + 60 + extra + (24 if view == 'shelf' else 0)) if icon else QSize())
+        self.works.setGridSize(QSize(cs.width() + 30, cs.height() + 60 + extra) if icon else QSize())
         s = self.app.settings
         if s.get('home_view') != view or s.get('home_size') != self.size_mode.currentData():
             s.set('home_view', view); s.set('home_size', self.size_mode.currentData()); s.save()
@@ -541,32 +505,8 @@ class HomePage(QWidget):
             t = ' '.join((r.get('introduction') or '').split()); return (t[:40] + '…' if len(t) > 40 else t) or '작품 소개 없음'
         return ''
 
-    def _detail_expand(self, on=None):
-        """우측 패널은 기본으로 간단한 정보(작품명·형식·장르·상태·회차·최근 수정·즐겨찾기)만 보이고, '자세히'로 나머지를 펼친다."""
-        on = self.detail_more.isChecked() if on is None else on
-        self.detail_text.setMaximumHeight(16777215 if on else self.detail_text.fontMetrics().lineSpacing() * 7 + 8)
-        self.detail_more.setText('간단히 ▴' if on else '자세히 ▾')
-
     def _toggle_fold(self):
         v = not self.detail_body.isVisible(); self.detail_body.setVisible(v); self.fold.setText('접기' if v else '펼치기')
-        self.app.settings.set('home_detail_folded', not v); self.app.settings.save()
-
-    def set_detail_open(self, on):
-        """기본은 닫힘(작품 목록이 화면 전체 폭). 작품 카드를 누르면 오른쪽 상세 패널이 열리고, '닫기'로 다시 닫는다. 접힘 상태(접기/펼치기)는 기기에 기억."""
-        on = bool(on) and 'detail' not in set(self.app.settings.get('home_hidden'))
-        self._detail_open = on
-        g = self._grid
-        for wdg in (self._list_panel, self.status_panel, self.detail_panel): g.removeWidget(wdg)
-        if on:
-            g.addWidget(self._list_panel, 0, 0, 2, 1); g.addWidget(self.status_panel, 0, 1); g.addWidget(self.detail_panel, 1, 1)
-            g.setColumnStretch(0, 3); g.setColumnStretch(1, 2); g.setRowStretch(0, 0); g.setRowStretch(1, 1)
-        else:
-            g.addWidget(self._list_panel, 0, 0); g.addWidget(self.status_panel, 1, 0)
-            g.setColumnStretch(0, 1); g.setColumnStretch(1, 0); g.setRowStretch(0, 1); g.setRowStretch(1, 0)
-        self.detail_panel.setVisible(on)
-        folded = bool(self.app.settings.get('home_detail_folded'))
-        self.detail_body.setVisible(not folded); self.fold.setText('펼치기' if folded else '접기')
-        if hasattr(self, 'home_cards'): self.status_panel.setVisible('status' not in set(self.app.settings.get('home_hidden')))
 
     def refresh(self):
         trash = self.show_trash.isChecked()
@@ -692,7 +632,7 @@ class HomePage(QWidget):
         fs = {f['id']: f['name'] for f, _ in self.folders().folders()}
         names = [fs[x] for x in self.folders().folders_of(r['id']) if x in fs]
         self.detail_text.setText(self.detail_text.text() + '\n\n폴더: ' + (', '.join(names) if names else '미분류'))
-        self.status.setCurrentText(r['status']); self._detail_expand()
+        self.status.setCurrentText(r['status'])
 
     def _apply(self, fn):
         id = self.selected()
