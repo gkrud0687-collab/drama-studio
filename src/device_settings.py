@@ -8,7 +8,7 @@ from pathlib import Path
 DEFAULTS = {
     'theme': 'butter_olive', 'mode': 'light', 'data_folder': '',
     'menu_order': [], 'menu_hidden': [], 'menu_collapsed': False,
-    'show_detail': True, 'show_reference': True, 'panel_page_default': True, 'panel_by_page': {}, 'panel_auto_fold': True, 'last_menu': 'home',
+    'show_detail': True, 'show_reference': True, 'panel_page_default': True, 'panel_by_page': {}, 'panel_widths': {}, 'panel_auto_fold': True, 'last_menu': 'home',
     'last_work': '', 'editor_font_pt': 13, 'ui_font_family': '', 'title_font_family': '', 'editor_font_family': '', 'editor_letter_spacing': 100, 'editor_zoom': 100, 'ui_font_px': 14, 'home_view': 'shelf',
     'episode_view': 'cards', 'scene_view': 'story', 'card_size': 'medium', 'sections_detail': True,
     'planning_view': 'mixed', 'material_view': 'cards', 'material_sort': 'manual', 'material_sort_desc': False, 'planning_ref': True, 'planning_last': '',
@@ -81,6 +81,9 @@ class DeviceSettings:
                             v = {a: b.upper() for a, b in v.items() if a in _WS and isinstance(b, str) and len(b) == 7 and b[0] == '#' and all(c in '0123456789abcdefABCDEF' for c in b[1:])}
                         if k == 'panel_by_page':
                             v = {a: {x: bool(y) for x, y in b.items() if x in ('detail', 'reference') and isinstance(y, bool)} for a, b in v.items() if isinstance(a, str) and len(a) < 20 and isinstance(b, dict)}
+                        if k == 'panel_widths':
+                            v = {a: {x: y for x, y in b.items() if x in ('detail', 'reference') and isinstance(y, int) and not isinstance(y, bool) and 120 <= y <= 1200} for a, b in v.items() if isinstance(a, str) and len(a) < 20 and isinstance(b, dict)}
+                            v = {a: b for a, b in v.items() if b}
                         if k == 'work_pos': v = workpos.clean_positions(v)
                         if k == 'work_open_target': v = workpos.clean_targets(v)
                         if k == 'window_geom': v = workpos.clean_geom(v)

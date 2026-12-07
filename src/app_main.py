@@ -205,6 +205,10 @@ class MainWindow(QMainWindow):
         self.ref_tabs.addTab(self.ref_lines, '대사 기록')
         self.split.addWidget(self.reference)
         self.split.setSizes([260, 1000, 320]); self.split.setCollapsible(1, False)
+        # 패널 너비 기억: 가운데만 늘고 줄게(양쪽 패널은 작가가 끈 너비 그대로), 끌어 바꾸면 화면마다 기억
+        self.split.setStretchFactor(0, 0); self.split.setStretchFactor(1, 1); self.split.setStretchFactor(2, 0)
+        self._pw_apply = False; self._pw_timer = QTimer(self); self._pw_timer.setSingleShot(True); self._pw_timer.timeout.connect(self._panel_save)
+        self.split.splitterMoved.connect(self._panel_moved)
         # pages
         self.home = HomePage(self); self.home.openWork.connect(self.open_work)
         self.editor = EditorPage(self); self.episodes = EpisodesPage(self); self.characters = CharactersPage(self)
@@ -914,6 +918,38 @@ k: v for k, v in self.settings.get('recent_opened').items() if k != id}; ro[id] 
         if c is not None and c.isVisible(): c.setGeometry(self.rect())
         if getattr(self, 'stack', None) is not None: QTimer.singleShot(0, self, self.fit_panels)
 
+    # ---------------------------------------------------------------- 패널 너비 기억(화면마다)
+    def _panel_moved(self, _pos=0, _idx=0):
+        if not self._pw_apply and not self.focus_mode: self._pw_timer.start(300)
+
+    def _panel_save(self):
+        """작가가 끌어 바꾼 너비를 지금 화면에 기억한다(보이는 패널만, 숫자만 저장)."""
+        key = self.current_key()
+        if not key or self.focus_mode: return
+        cur = {k: v for k, v in self.settings.get('panel_widths').items()}; row = dict(cur.get(key, {}))
+        for k, w in (('detail', self.detail), ('reference', self.reference)):
+            if w.isVisible() and w.width() >= max(120, w.minimumWidth()): row[k] = int(w.width())
+        cur[key] = row; self.settings.set('panel_widths', cur); self.settings.save()
+
+    def _apply_panel_widths(self, key):
+        saved = self.settings.get('panel_widths').get(key, {})
+        if self.focus_mode or not saved or not hasattr(self, 'split'): return
+        total = self.split.width() - self.split.handleWidth() * 2
+        d, r = self.detail.isVisible(), self.reference.isVisible()
+        dw = max(self.detail.minimumWidth(), saved.get('detail', self.detail.width())) if d else 0
+        rw = max(self.reference.minimumWidth(), saved.get('reference', self.reference.width())) if r else 0
+        room = 360                                            # 가운데 영역이 이보다 좁아지지 않게 양쪽을 줄인다
+        over = dw + rw + room - total
+        if over > 0:
+            cut = min(over, max(0, rw - self.reference.minimumWidth())) if r else 0; rw -= cut; over -= cut
+            if over > 0 and d: dw = max(self.detail.minimumWidth(), dw - over)
+        if total < 400: return                                  # 아직 창이 자리 잡기 전이면 건드리지 않는다
+        self._pw_apply = True
+        try: self.split.setSizes([dw, max(0, total - dw - rw), rw])
+        finally: self._pw_apply = False
+        for k, w in (('detail', dw), ('reference', rw)):
+            if w: self._panel_w[k] = w
+
     # ---------------------------------------------------------------- 12-16 (14)(15) 좁은 창 패널 자동 접기
     def fit_panels(self):
         """지금 화면이 가운데 영역보다 넓으면 참고 패널 → 회차·씬 패널 순으로 잠시 접는다.
@@ -927,7 +963,8 @@ k: v for k, v in self.settings.get('recent_opened').items() if k != id}; ro[id] 
             roomy = page.sizeHint().width() if self.width() < 1600 and key != 'write' else 0   # 노트북 크기 창: 단추가 한 줄에 들어갈 만큼 넉넉히(집필 화면 제외)
             need = max(page.minimumSizeHint().width(), roomy) + max(30, self.center_frame.width() - self.stack.width() + 6)   # 가운데 틀의 여백까지
             pw = {'detail': self.detail, 'reference': self.reference}      # 보이는 패널은 지금 너비, 접힌 패널은 마지막 너비로 어림
-            widths = {k: max(p.minimumWidth(), p.width() if p.isVisible() else self._panel_w.get(k, 260 if k == 'detail' else 320)) for k, p in pw.items()}
+            mem = self.settings.get('panel_widths').get(key, {})
+            widths = {k: max(p.minimumWidth(), p.width() if p.isVisible() else mem.get(k) or self._panel_w.get(k, 260 if k == 'detail' else 320)) for k, p in pw.items()}
             total = self.split.width() - self.split.handleWidth() * 2
             def center(): return total - sum(widths[k] for k in show if show[k])
             for k in ('reference', 'detail'):
@@ -936,6 +973,7 @@ k: v for k, v in self.settings.get('recent_opened').items() if k != id}; ro[id] 
         for k, w in (('detail', self.detail), ('reference', self.reference)):
             if w.isVisible() and w.width() > 50: self._panel_w[k] = w.width()
             if w.isVisible() != show[k]: w.setVisible(show[k])
+        self._apply_panel_widths(key)
         self.folded = folded; self.refresh_panel_buttons()
         names = {'detail': '회차·씬', 'reference': '참고'}
         self.st_fold.setText(('좁은 창이라 ' + '·'.join(names[k] for k in folded) + ' 패널을 잠시 접었습니다') if folded else '')
