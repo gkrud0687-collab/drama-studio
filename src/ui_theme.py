@@ -71,6 +71,11 @@ def stylesheet(p, ui_font_px=14, strong=False, title_family='', ui_family=''):
     QCheckBox::indicator:checked {{ background: {p['primary']}; border-color: {p['secondary']}; }}
     QRadioButton::indicator {{ width: 16px; height: 16px; border: 1.5px solid {muted}; border-radius: 9px; background: {p['surface']}; }}
     QRadioButton::indicator:checked {{ background: {p['primary']}; border-color: {p['secondary']}; }}
+    QMessageBox, QInputDialog {{ background: {p['bg']}; }}
+    QMessageBox QLabel#qt_msgbox_label {{ font-size: {ui_font_px}px; min-width: 240px; padding-left: 6px; }}
+    QMessageBox QPushButton, QInputDialog QPushButton, QDialogButtonBox QPushButton {{ min-width: 84px; min-height: 30px; }}
+    QMessageBox QPushButton:default, QInputDialog QPushButton:default, QDialogButtonBox QPushButton:default {{ background: {p['primary']}; color: {sel_text}; border: none; font-weight: 700; }}
+    QLabel#LogoTile {{ background: {p['primary']}; border-radius: 16px; }}
     QLabel#Title {{ font-size: 26px; font-weight: 700;{title_css} }}
     QLabel#Heading {{ font-size: 20px; font-weight: 700;{title_css} }}
     QLabel#Muted {{ color: {muted}; font-size: 13px; }}

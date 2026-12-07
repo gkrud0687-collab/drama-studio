@@ -15,7 +15,7 @@ CATS = ('일반 설정', '화면 및 테마', '화면 배치', '대본 편집기
         '기기 및 동기화', '보안 및 개인정보', '내보내기', '프로그램 정보')
 KEYS = {  # 분류별 초기화 대상 (기기 화면 설정만)
     '일반 설정': ('open_last_work', 'last_menu', 'open_target', 'work_open_target', 'window_geom', 'work_tabs_limit', 'work_tabs_restore'), '화면 및 테마': ('theme', 'mode', 'ui_font_px', 'theme_strong', 'ui_font_family', 'title_font_family'),
-    '화면 배치': ('menu_hidden', 'menu_order', 'menu_collapsed', 'show_detail', 'show_reference', 'panel_auto_fold', 'home_hidden', 'board_hide_empty', 'board_show_progress', 'board_sort', 'board_hidden_states', 'home_view', 'home_size', 'home_fields', 'home_field_order', 'shelf_fields', 'home_recent_count', 'deadline_alert_days', 'home_recent_hidden', 'recent_opened'),
+    '화면 배치': ('menu_hidden', 'menu_order', 'menu_collapsed', 'show_detail', 'show_reference', 'panel_widths', 'panel_by_page', 'panel_auto_fold', 'home_hidden', 'board_hide_empty', 'board_show_progress', 'board_sort', 'board_hidden_states', 'home_view', 'home_size', 'home_fields', 'home_field_order', 'shelf_fields', 'home_recent_count', 'deadline_alert_days', 'home_recent_hidden', 'recent_opened'),
     '대본 편집기': ('editor_font_pt', 'editor_font_family', 'editor_letter_spacing', 'editor_zoom', 'autocomplete', 'editor_auto_format', 'editor_block_style', 'editor_view', 'editor_scope', 'editor_kind_tint', 'editor_line_highlight', 'editor_line_numbers', 'editor_line_spacing', 'editor_toolbar', 'editor_revmarks'), '단축키': ('shortcuts',), '인물 및 관계도': ('char_thumb_size', 'char_image_ratio', 'char_archived_autocomplete', 'char_required', 'char_view', 'char_tab', 'char_recent', 'char_last', 'char_display', 'char_group', 'char_search_scope', 'char_search_exact', 'char_sort', 'char_sort_desc', 'char_group_collapsed', 'role_colors', 'char_table_cols', 'relmap_snap', 'relmap_grid', 'names_view', 'names_cols', 'names_sort', 'names_sort_desc', 'names_colors', 'names_hide_empty', 'names_panel', 'work_state_colors'),
     '집필 목표 및 통계': ('records_unit', 'records_stamp', 'records_range', 'records_hidden', 'records_order', 'records_view'),
     '알림': ('toast_seconds', 'sound_mute', 'sound_categories', 'focus_hide_notices'), '저장 및 백업': ('trash_days', 'trash_auto_delete', 'backup_view'),
@@ -48,6 +48,10 @@ class SettingsPage(QWidget):
     def _cat_changed(self, i):
         if i < 0: return
         self.stack.setCurrentIndex(i); self.s.set('settings_last', i); self.save()
+
+    def forget_pw(self):
+        import pwremember
+        pwremember.forget(); self.pwr.setEnabled(False); self.app.notify('info', '이 PC의 비밀번호 기억을 삭제했습니다. 다음 시작부터 비밀번호를 묻습니다.', 'toast')
 
     def save(self):
         """(30) 저장 실패 시 정상 설정 보호: 기존 파일은 그대로 두고 이번 실행에만 적용됨을 알린다."""
@@ -222,6 +226,10 @@ class SettingsPage(QWidget):
             l.addWidget(label('이 프로그램에는 AI 기능, 외부 서버, 자동 업데이트, 원격·외부 오류 보고, 텔레메트리, 광고, 로그인이 없습니다.\n저장 암호화는 검증 전 후보 기능입니다. 비밀번호를 잃으면 복구할 수 없습니다.')); words += ['오류 보고', '개인정보', '암호화']
             self.recent = row('최근 검색어', QCheckBox('작품 검색어를 데이터 폴더에 암호화해 저장')); self.recent.setChecked(s.get('search_recent_on')); self.recent.toggled.connect(lambda v: self.set('search_recent_on', v))
             b = QPushButton('최근 검색어 모두 지우기'); b.clicked.connect(self.clear_recent); l.addWidget(b)
+            import pwremember
+            if pwremember.available():
+                l.addWidget(label('비밀번호 기억: 켜면 이 PC의 이 Windows 계정에서는 시작 때 비밀번호를 묻지 않습니다(다른 PC·다른 계정에서는 열리지 않음). 시작할 때 비밀번호를 입력한 뒤 묻는 창에서 켤 수 있고, 아래 단추로 끌 수 있습니다.'))
+                self.pwr = QPushButton('이 PC의 비밀번호 기억 끄기(삭제)'); self.pwr.setEnabled(pwremember.exists()); self.pwr.clicked.connect(self.forget_pw); l.addWidget(self.pwr, 0, Qt.AlignLeft); words += ['비밀번호 기억']
             t = QPlainTextEdit(); t.setReadOnly(True); t.setMinimumHeight(260); words.append('보안 정책')
             try: t.setPlainText((ASSETS / 'security_policy.md').read_text(encoding='utf-8'))
             except OSError: t.setPlainText('정책 파일을 찾을 수 없습니다.')
