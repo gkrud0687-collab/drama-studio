@@ -113,6 +113,7 @@ class HomePage(QWidget):
         self.sb.up.clicked.connect(lambda: self.move_selected(-1)); self.sb.down.clicked.connect(lambda: self.move_selected(1))
         self._index = ([], [])
         self.works = CenterList(); self.works.model().rowsMoved.connect(lambda *_: self._save_drag_order()); self.works.itemDoubleClicked.connect(lambda it: it.data(Qt.UserRole) and self.openWork.emit(it.data(Qt.UserRole)))
+        import ui_states; self._empty_msg = ''; ui_states.attach(self.works, lambda: self._empty_msg)          # 빈 목록 안내는 목록 가운데에 줄바꿈해서(칸 크기에 잘리지 않게)
         self.works.currentItemChanged.connect(lambda *_: self.show_detail())
         frow = QHBoxLayout(); l.addLayout(frow)      # 2-9 가상 폴더 (실제 저장 위치는 그대로)
         self.folder = QComboBox(); self.folder.setToolTip('가상 폴더로 거르기'); self.folder.activated.connect(lambda _: self.fill()); frow.addWidget(QLabel('폴더')); frow.addWidget(self.folder, 1)
@@ -546,7 +547,7 @@ class HomePage(QWidget):
         from ui_workinfo import render_cover
         import worksearch as ws
         cur = self.selected()
-        self.works.blockSignals(True); self.works.clear(); self._rows = {}
+        self.works.blockSignals(True); self.works.clear(); self._rows = {}; self._empty_msg = ''
         trash = self.show_trash.isChecked(); view = self.view_mode.currentData(); gallery = view != 'list'
         fields = self.ordered_fields(self.app.settings.get('shelf_fields' if view == 'shelf' else 'home_fields')); cs = self._cover_size()
         rows, errors = self._index
@@ -570,11 +571,11 @@ class HomePage(QWidget):
             if sc: it.setBackground(QColor(sc).lighter(150) if not gallery else QColor(sc).lighter(160))
             if r['id'] == cur: self.works.setCurrentItem(it)
         if not rows and trash:
-            it = QListWidgetItem('휴지통이 비어 있습니다.'); it.setFlags(Qt.NoItemFlags); self.works.addItem(it)
+            self._empty_msg = '휴지통이 비어 있습니다.'
         elif not rows:
-            it = QListWidgetItem('작품이 없습니다. "새 작품 만들기"를 눌러 가상 작품을 만들어 보세요.'); it.setFlags(Qt.NoItemFlags); self.works.addItem(it)
+            self._empty_msg = '작품이 없습니다.\n"새 작품 만들기"를 눌러 가상 작품을 만들어 보세요.'
         elif not res:
-            it = QListWidgetItem('검색 결과가 없습니다. 검색어를 지우거나 필터를 초기화해 보세요.'); it.setFlags(Qt.NoItemFlags); self.works.addItem(it)
+            self._empty_msg = '검색 결과가 없습니다.\n검색어를 지우거나 필터를 초기화해 보세요.'
         self.sb.show_result(len(res), len([r for r in rows if not r['archived']]) if not trash else len(rows))
         free = st['sort'] == 'free' and not self.sb.filtering() and not trash and not gallery and bool(res)
         self.works.setDragDropMode(QAbstractItemView.InternalMove if free else QAbstractItemView.NoDragDrop)

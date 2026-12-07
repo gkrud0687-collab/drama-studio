@@ -1041,6 +1041,7 @@ def make_app(argv=None):
         for w in app.topLevelWidgets():
             w.hide(); w.deleteLater()
         QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
+    from ui_dialogs import install_popups; install_popups()      # 알림·확인 창을 공통 팝업 모양으로
     if not getattr(app, '_ko_tr', None):   # 표준 단추(OK/Cancel/Yes/No)를 한국어로. 프로그램에 들어 있는 Qt 번역 파일만 읽는다.
         from PySide6.QtCore import QTranslator, QLibraryInfo
         tr = QTranslator(app)
