@@ -171,10 +171,12 @@ def _show(kind, default_buttons):
 
 
 def install_popups():
-    """앱 시작 때 한 번: 정보·경고·오류·확인 창을 공통 팝업으로 바꾼다(호출하는 코드는 그대로)."""
+    """앱 시작 때: 정보·경고·오류·확인 창을 공통 팝업으로 바꾼다(호출하는 코드는 그대로).
+    이미 다른 함수로 바뀌어 있으면(자동 시험이 일부러 대체한 경우) 건드리지 않는다."""
+    import types
     from PySide6.QtWidgets import QMessageBox as M
-    if getattr(M, '_drama_popup', False): return
     S = M.StandardButton
     for name, kind, db in (('information', 'info', S.Ok), ('warning', 'warn', S.Ok), ('critical', 'error', S.Ok), ('question', 'question', S.Yes | S.No)):
-        setattr(M, name, staticmethod(_show(kind, db)))
-    M._drama_popup = True
+        cur = getattr(M, name)
+        if isinstance(cur, types.FunctionType): continue           # 우리 함수이거나 시험이 대체한 함수
+        fn = _show(kind, db); fn._drama = True; setattr(M, name, staticmethod(fn))

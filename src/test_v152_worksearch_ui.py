@@ -51,9 +51,9 @@ class WorkSearchUi(unittest.TestCase):
             self.assertEqual(len(titles()), 4); self.assertEqual(sb.sort.currentData(), 'worked', '작업일 최신순 기본')
             # 실시간 검색 (초성, 인물 별명) + 일치 정보
             sb.q.setText('ㄱㅅㅅㅈ'); sb.timer.timeout.emit(); self.assertEqual(titles(), ['가상 산장'])
-            sb.q.setText('윤재'); sb.timer.timeout.emit(); self.assertEqual(titles(), ['가상 산장']); self.assertIn('일치: 인물', hp.works._empty_hint.text())
+            sb.q.setText('윤재'); sb.timer.timeout.emit(); self.assertEqual(titles(), ['가상 산장']); self.assertIn('일치: 인물', hp.works.item(0).text())
             self.assertIn('결과 1개', sb.applied.text())
-            sb.q.setText('없는 낱말'); sb.timer.timeout.emit(); self.assertIn('검색 결과가 없습니다', hp.works.item(0).text())
+            sb.q.setText('없는 낱말'); sb.timer.timeout.emit(); self.assertIn('검색 결과가 없습니다', hp.works._empty_hint.text())
             sb.q.clear(); sb.timer.timeout.emit(); self.assertEqual(len(titles()), 4)
             # 필터: 같은 항목 OR, 다른 항목 AND
             picks.append({'types': ['웹드라마'], 'authors': ['가상작가 하나', '가상작가 둘']}); sb.edit_filters(); self.assertEqual(sorted(titles()), ['가상 겨울 편지', '가상 밤의 기록'])
