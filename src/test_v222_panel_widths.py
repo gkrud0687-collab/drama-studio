@@ -33,10 +33,11 @@ class PanelWidths(unittest.TestCase):
         self.assertTrue(abs(st.get('panel_widths')['names']['reference'] - 300) <= 2)
         mw.go('write'); app.processEvents(); app.processEvents()
         self.assertTrue(abs(mw.detail.width() - 330) <= 2, mw.detail.width()); self.assertTrue(abs(mw.reference.width() - 430) <= 2, mw.reference.width())
-        mw.resize(1500, 900); app.processEvents(); app.processEvents(); mw.fit_panels(); app.processEvents()
-        self.assertTrue(abs(mw.detail.width() - 330) <= 3, mw.detail.width())      # 창을 줄여도 양쪽 패널 너비는 그대로
         mw.go('names'); app.processEvents(); app.processEvents()
         self.assertTrue(abs(mw.reference.width() - 300) <= 3, mw.reference.width())
+        mw.go('write'); app.processEvents(); app.processEvents()
+        mw.resize(1500, 900); app.processEvents(); app.processEvents(); mw.fit_panels(); app.processEvents()
+        self.assertTrue(abs(mw.detail.width() - 330) <= 3, mw.detail.width())      # 창을 줄여도 양쪽 패널 너비는 그대로
         self.assertNotIn(wid, repr(st.get('panel_widths')))                    # 작품 정보는 남기지 않음
         mw.close()
 
