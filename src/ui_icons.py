@@ -40,7 +40,13 @@ def pixmap(name, color, size=24, dpr=1.0):
     return pm
 
 
-def icon(name, color, size=24, on_color=None):
+def mirrored(pm):
+    """좌우로 뒤집은 그림(되돌아가기 화살표를 '앞으로'로 쓸 때). 원본 SVG는 그대로."""
+    from PySide6.QtGui import QPixmap
+    out = pm.transformed(__import__('PySide6.QtGui', fromlist=['QTransform']).QTransform().scale(-1, 1)); out.setDevicePixelRatio(pm.devicePixelRatio()); return out
+
+
+def icon(name, color, size=24, on_color=None, mirror=False):
     """QIcon. on_color를 주면 단추가 눌린(checked) 상태에서 그 색을 쓴다. 그릴 수 없으면 None."""
     from PySide6.QtGui import QIcon
     try:
@@ -50,9 +56,9 @@ def icon(name, color, size=24, on_color=None):
         dpr = 1.0
     a = pixmap(name, color, size, dpr)
     if a is None: return None
-    ic = QIcon(); ic.addPixmap(a, QIcon.Normal, QIcon.Off)
-    b = pixmap(name, on_color or color, size, dpr)
-    ic.addPixmap(b if b is not None else a, QIcon.Normal, QIcon.On)
+    b = pixmap(name, on_color or color, size, dpr) or a
+    if mirror: a, b = mirrored(a), mirrored(b)
+    ic = QIcon(); ic.addPixmap(a, QIcon.Normal, QIcon.Off); ic.addPixmap(b, QIcon.Normal, QIcon.On)
     return ic
 
 

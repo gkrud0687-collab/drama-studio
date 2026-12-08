@@ -115,7 +115,7 @@ class HomePage(QWidget):
         self.sb.up.clicked.connect(lambda: self.move_selected(-1)); self.sb.down.clicked.connect(lambda: self.move_selected(1))
         self._index = ([], [])
         self.works = CenterList(); self.works.model().rowsMoved.connect(lambda *_: self._save_drag_order()); self.works.itemDoubleClicked.connect(lambda it: it.data(Qt.UserRole) and self.openWork.emit(it.data(Qt.UserRole)))
-        import ui_states; self._empty_msg = ''; ui_states.attach(self.works, lambda: self._empty_msg)          # 빈 목록 안내는 목록 가운데에 줄바꿈해서(칸 크기에 잘리지 않게)
+        import ui_states; self._empty_msg = ''; ui_states.attach(self.works, lambda: self._empty_msg, lambda: 'search' if self._empty_msg.startswith('검색') else 'works' if self._empty_msg.startswith('작품이') else None)          # 빈 목록 안내는 목록 가운데에 줄바꿈해서(칸 크기에 잘리지 않게)
         self.works.currentItemChanged.connect(lambda *_: self.show_detail())
         self.more_btn = QPushButton('폴더·진행 보드 더 보기'); self.more_btn.setCheckable(True); self.more_btn.setToolTip('가상 폴더와 진행 보드를 펼치거나 접습니다 (기능은 그대로)'); l.addWidget(self.more_btn)
         self.more_box = QWidget(); frow = QHBoxLayout(self.more_box); frow.setContentsMargins(0, 0, 0, 0); l.addWidget(self.more_box)      # 2-9 가상 폴더 (실제 저장 위치는 그대로) — 화면 정리: 기본은 접어 둠
@@ -1025,7 +1025,13 @@ class EditorPage(QWidget):
         self.set_enabled(False)
 
     def apply_icons(self, mode):
+        import ui_icons
+        from ui_theme import palette
+        col = palette(self.app.settings.get('theme'), mode)['text']
+        svg = {'undo': 'action_undo', 'redo': 'action_redo', 'zoom_in': 'tool_plus', 'zoom_out': 'tool_minus'}
         for b in self.tool_buttons:
+            si = ui_icons.icon(svg.get(b.property('icon_name'), ''), col, 20)             # v2.0: 도구 단추 32×32, 선 아이콘 20px
+            if si is not None: b.setIcon(si); b.setIconSize(QSize(20, 20)); b.setFixedSize(32, 32); continue
             f = icon_file(b.property('icon_name'), mode)
             if f: b.setIcon(QIcon(str(f)))
             else: b.setText(b.toolTip())
@@ -1225,7 +1231,7 @@ class CharactersPage(QWidget):
         import ui_states        # 12-16 (19)(20) 빈 목록·검색 결과 없음 안내
         ui_states.attach(self.list, lambda: '' if not self.app.work else ('휴지통이 비어 있습니다.' if self.show_trash.isChecked() else
                          '검색 결과가 없습니다. 검색어를 지우거나 필터·보기를 바꿔 보세요.' if (self.search.text().strip() or any(self.filters.values()) or self.view.currentData() != 'all') else
-                         '아직 등록한 인물이 없습니다. 아래 "인물 추가"를 눌러 주세요.'))
+                         '아직 등록한 인물이 없습니다. 아래 "인물 추가"를 눌러 주세요.'), lambda: 'search' if self.app.work and (self.search.text().strip() or any(self.filters.values()) or self.view.currentData() != 'all') else 'characters' if self.app.work and not self.show_trash.isChecked() else None)
         self.table = CharTable(self); self.table.itemSelectionChanged.connect(self._table_sel); self.table.doubleClicked.connect(lambda _: self.open_detail())
         self.table.customContextMenuRequested.connect(self.context_menu)
         from PySide6.QtWidgets import QStackedWidget
