@@ -169,11 +169,11 @@ class _Canvas(QWidget):
             return
         self.sel = self.items[i]['id']; self.update()
         if e.button() == Qt.RightButton: self.v.contextRequested.emit(self.items[i]['id'], e.globalPosition().toPoint())
-        else: self.v.selected.emit(self.sel)
+        elif e.button() == Qt.LeftButton: self.v.opened.emit(self.sel)      # 한 번 누르면 그 작품으로(작가 요청)
 
     def mouseDoubleClickEvent(self, e):
         i = self.slot_at(e.position().toPoint())
-        if i is not None and i < len(self.items) and e.button() == Qt.LeftButton: self.v.opened.emit(self.items[i]['id'])
+        pass                                                        # 한 번 누를 때 이미 열림(두 번 열지 않음)
 
     def keyPressEvent(self, e):
         ids = [x['id'] for x in self.items]; n = columns(self.width())

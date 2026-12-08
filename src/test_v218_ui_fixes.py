@@ -32,7 +32,8 @@ class Ui(unittest.TestCase):
         for lst in (pg.ep_cards, pg.sc_cards):
             lst.fit_grid(); self.assertLessEqual(lst.gridSize().width(), max(lst.viewport().width(), 162) + 1, lst.gridSize())
         # 표지 칸: 작품을 고르기 전에는 숨김
-        mw.go('home'); hp = mw.pages['home']; hp.works.clearSelection(); hp.show_detail(); app.processEvents()
+        mw.go('home'); hp = mw.pages['home']; hp.clear_selection();   # 작품을 연 상태의 '작품 관리'는 작품 정보 화면이 먼저 → 목록 쪽 확인
+        hp.show_detail(); app.processEvents()
         self.assertFalse(hp.cover_lbl.isVisibleTo(hp))
         hp.works.setCurrentRow(0); hp.works.item(0).setSelected(True); hp.show_detail(); self.assertTrue(hp.cover_lbl.isVisibleTo(hp))
         # 카드 위쪽 정렬(끝에 늘어나는 빈칸)

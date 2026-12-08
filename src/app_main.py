@@ -162,6 +162,10 @@ class MainWindow(QMainWindow):
         toprow = QHBoxLayout(); toprow.setContentsMargins(0, 0, 0, 0); toprow.setSpacing(4); toprow.addWidget(self.collapse_btn, 1); mv.addLayout(toprow)
         self.btn_back = QToolButton(); self.btn_back.setObjectName('Mini'); self.btn_back.setToolTip('이전 화면 (Alt+←)'); self.btn_back.clicked.connect(lambda: self.nav_step(-1)); toprow.addWidget(self.btn_back)
         self.btn_fwd = QToolButton(); self.btn_fwd.setObjectName('Mini'); self.btn_fwd.setToolTip('다음 화면 (Alt+→)'); self.btn_fwd.clicked.connect(lambda: self.nav_step(1)); toprow.addWidget(self.btn_fwd)
+        self.start_btn = _MenuBtn(); self.start_btn.setObjectName('Menu'); self.start_btn.setToolButtonStyle(Qt.ToolButtonTextBesideIcon); self.start_btn.setIconSize(QSize(24, 24))
+        self.start_btn.setText('  시작 화면'); self.start_btn.setToolTip('시작 화면: 작품 고르기(책장)'); self.start_btn.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
+        self.start_btn.clicked.connect(lambda: self.show_start()); mv.addWidget(self.start_btn)
+        self._start_mode = False
         self.menu_buttons = {}
         for key, name, _ in MENUS:
             b = _MenuBtn(); b.setObjectName('Menu'); b.setCheckable(True); b.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
@@ -197,7 +201,7 @@ class MainWindow(QMainWindow):
         saved = [t for t in worktabs.clean(settings.get('work_tabs'), settings.get('work_tabs_limit')) if self._exists(t[0])]
         if settings.get('work_tabs_restore') == 'always': self.tabs = saved
         elif settings.get('work_tabs_restore') == 'ask' and saved: self._saved_tabs = saved; self.restore_tabs_btn.show()
-        settings.set('work_tabs', self.tabs); self.tabbar.setVisible(bool(self.tabs))
+        settings.set('work_tabs', self.tabs); self.tabbar.setVisible(bool(self.tabs) and not self._start_mode)
         cl.addWidget(self.banner); self.stack = PageStack(); cl.addWidget(self.stack, 1)
         self.split.addWidget(self.center_frame)
         self.reference, rl = panel(); self.reference.setMinimumWidth(240)
@@ -264,7 +268,7 @@ class MainWindow(QMainWindow):
         if last and self._exists(last):
             try: self.open_work(last, go_editor=False)
             except Exception: pass
-        self.go(settings.get('last_menu') if settings.get('last_menu') in self.pages else 'home')
+        self.show_start()          # 프로그램을 열면 시작 화면(책장)만 창 가득. 작품을 고르면 작품 정보·집필 공간으로
 
     # ---------------------------------------------------------------- theme / menu
     @property
@@ -297,6 +301,8 @@ class MainWindow(QMainWindow):
         for b, k in ((self.btn_back, 'back'), (self.btn_fwd, 'fwd'), (self.btn_detail, 'panel_l'), (self.btn_ref, 'panel_r'), (self.help_btn, 'help')):
             nm, mir = _svg_small[k]; si = ui_icons.icon(nm, tc, 20, mirror=mir)            # v2.0 선 아이콘 20px (그릴 수 없으면 기존 그림)
             b.setIcon(si if si is not None else glyph_icon(k, tc)); b.setIconSize(QSize(20, 20) if si is not None else QSize(18, 18))
+        si = ui_icons.icon('chevron_left', tc, 24, on_color=_msel_t)
+        if si is not None: self.start_btn.setIcon(si)
         self.refresh_nav_buttons()
         eb = getattr(getattr(self, 'editor', None), 'back_btn', None)
         if eb is not None:
@@ -314,14 +320,39 @@ class MainWindow(QMainWindow):
         from app_menu import menu_order
         hidden = set(self.settings.get('menu_hidden')) - {'home', 'settings'}
         mv = self.menu_panel.layout()
-        for i, k in enumerate(menu_order(self.settings.get('menu_order'))): mv.insertWidget(1 + i, self.menu_buttons[k])   # 12-6 순서 변경
+        for i, k in enumerate(menu_order(self.settings.get('menu_order'))): mv.insertWidget(2 + i, self.menu_buttons[k])   # 0: 접기 줄, 1: 시작 화면   # 12-6 순서 변경
         for k, b in self.menu_buttons.items(): b.setVisible(k not in hidden)
+
+    # ---------------------------------------------------------------- 시작 화면 (작가 요청 2026-12-08)
+    def _enter_start(self):
+        self._start_mode = True
+        for w in (self.menu_panel, self.detail, self.reference, self.tabbar): w.hide()       # '이전 탭 복원' 단추는 시작 화면에서도 보임
+        self.setProperty('start_mode', True)
+
+    def _leave_start(self):
+        if not self._start_mode: return
+        self._start_mode = False; self.setProperty('start_mode', False)
+        if not self.focus_mode: self.menu_panel.show()
+        self.tabbar.setVisible(bool(self.tabs))
+
+    def show_start(self):
+        """시작 화면: 왼쪽 메뉴·패널·탭 없이 책장만. 열린 작품은 닫지 않는다(다시 고르면 바로 정보 화면)."""
+        if self.focus_mode: self.toggle_focus()
+        self._enter_start(); self.go('home')
+
+    def pick_work(self, id):
+        """시작 화면에서 작품을 고르면: 작품을 열고 메뉴를 보이며 작품 정보(작품 관리) 화면으로."""
+        if not (self.work and self.work.id == id):
+            self.open_work(id, go_editor=False)
+            if not (self.work and self.work.id == id): return       # 열기 취소·실패: 시작 화면 그대로
+        self._leave_start(); self.go('home')
 
     def toggle_collapse(self):
         c = not getattr(self, '_collapsed', False); self._collapsed = c
         for key, name, _ in MENUS:
             b = self.menu_buttons[key]; b.setText('' if c else '  ' + name)
             b.setToolButtonStyle(Qt.ToolButtonIconOnly if c else Qt.ToolButtonTextBesideIcon)
+        self.start_btn.setText('' if c else '  시작 화면'); self.start_btn.setToolButtonStyle(Qt.ToolButtonIconOnly if c else Qt.ToolButtonTextBesideIcon)
         self.menu_panel.setFixedWidth(64 if c else 184)
         self.collapse_btn.setText('≡' if c else '≡  접기'); self.work_label.setVisible(not c); self.btn_back.setVisible(not c); self.btn_fwd.setVisible(not c)
         self.settings.set('menu_collapsed', c); self.settings.save()
@@ -386,8 +417,13 @@ class MainWindow(QMainWindow):
                 h['list'] = h['list'][:h['pos'] + 1] + [key]; h['list'] = h['list'][-30:]; h['pos'] = len(h['list']) - 1
         if key != 'write': self.editor_flush()
         for k, b in self.menu_buttons.items(): b.setChecked(k == key)
+        if key != 'home': self._leave_start()
+        elif not self.work and not self._start_mode: self._enter_start()
         page = self.pages[key]; self.stack.setCurrentWidget(page)
         if hasattr(page, 'refresh'): page.refresh()
+        if key == 'home':
+            if self._start_mode: self.home.close_detail_view(); self.home.clear_selection()
+            elif self.work: self.home.open_detail_view(self.work.id)      # 작품 관리 = 지금 연 작품의 정보
         self.refresh_progress(); self.refresh_nav_buttons()
         self._fold_override = False; self.fit_panels(); QTimer.singleShot(0, self, self.fit_panels)   # 화면 배치가 끝난 뒤 한 번 더
         if key not in ('home', 'settings', 'backup'): self._work_menu = key
@@ -436,7 +472,7 @@ k: v for k, v in self.settings.get('recent_opened').items() if k != id}; ro[id] 
             menu = entry.get('menu') if target == 'last' else target
             if menu not in self.pages or menu == 'home' and target == 'last': menu = 'write'
             if menu == 'write' and not sid: menu = 'episodes'
-            self.go(menu)
+            self._leave_start(); self.go(menu)
             if target == 'last' and menu == 'write' and entry.get('focus') and not self.focus_mode: self.toggle_focus()
         self.check_recovery()
 
@@ -465,7 +501,7 @@ k: v for k, v in self.settings.get('recent_opened').items() if k != id}; ro[id] 
             ids = worktabs.ids(self.tabs)
             self.tabbar.setCurrentIndex(ids.index(self.work.id) if self.work and self.work.id in ids else -1)
         finally: self._tab_sync = False
-        self.tabbar.setVisible(bool(self.tabs))
+        self.tabbar.setVisible(bool(self.tabs) and not self._start_mode)
         self.settings.set('work_tabs', self.tabs)
 
     def _tab_changed(self, i):
@@ -985,6 +1021,7 @@ k: v for k, v in self.settings.get('recent_opened').items() if k != id}; ro[id] 
         if self.focus_mode or not hasattr(self, 'split'): return
         page = self.stack.currentWidget(); key = next((k for k, v in self.pages.items() if v is page), '')
         want = self.page_panels(key)
+        if self._start_mode: want = {'detail': False, 'reference': False}
         show = dict(want); folded = []
         if self.settings.get('panel_auto_fold') and page is not None and not getattr(self, '_fold_override', False):
             roomy = page.sizeHint().width() if self.width() < 1600 and key != 'write' else 0   # 노트북 크기 창: 단추가 한 줄에 들어갈 만큼 넉넉히(집필 화면 제외)
