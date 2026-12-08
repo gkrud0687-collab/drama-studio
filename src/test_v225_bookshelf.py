@@ -1,4 +1,4 @@
-"""v2.0 3차: 첫 화면 책장(My Works) — 표지·제목만, 한 번 누르면 정보 패널, 두 번 누르면 열기, 새 작품 칸, 도구 접기."""
+"""v2.0 3차: 첫 화면 책장(My Works) — 표지·제목만, 시작 화면(책장만), 한 번 누르면 작품 열고 정보 화면, 새 작품 칸, 도구 접기."""
 import os, tempfile, unittest
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 
@@ -27,15 +27,27 @@ class Ui(unittest.TestCase):
         self.assertEqual(len(hp.shelf.item_ids()), 5)                                        # 작품 5권 + 새 작품 칸
         self.assertTrue(hp.sb.isHidden()); self.assertTrue(hp.detail_panel.isHidden())  # 검색 도구·정보 패널은 접혀 있음
         cv = hp.shelf.canvas; n, left, bw, rows, h = cv.metrics(); self.assertEqual((n, rows), (4, 2))
-        # 한 번 누르면 선택 → 정보 패널
-        rect = cv.slot_rect(1, n, left); QTest.mouseClick(cv, Qt.LeftButton, Qt.NoModifier, rect.center()); app.processEvents()
-        self.assertEqual(hp.selected(), hp.shelf.item_ids()[1]); self.assertFalse(hp.detail_panel.isHidden())
-        # 두 번 누르면 작품 상세 화면, '집필 열기'는 기존 열기, 돌아가기는 책장
-        n, left, bw, rows, h = cv.metrics(); rect = cv.slot_rect(1, n, left); QTest.mouseDClick(cv, Qt.LeftButton, Qt.NoModifier, rect.center()); app.processEvents()
-        self.assertEqual(hp.view_stack.currentIndex(), 1); dv = hp.detail_view; self.assertEqual(dv.wid, hp.shelf.item_ids()[1])
+        # 시작 화면: 메뉴·패널·탭 없이 책장만
+        self.assertTrue(mw._start_mode); self.assertTrue(mw.menu_panel.isHidden()); self.assertTrue(mw.detail.isHidden()); self.assertTrue(mw.reference.isHidden())
+        # 한 번 누르면 그 작품을 열고 메뉴가 보이며 작품 정보(상세) 화면
+        rect = cv.slot_rect(1, n, left); wid = hp.shelf.item_ids()[1]; QTest.mouseClick(cv, Qt.LeftButton, Qt.NoModifier, rect.center()); app.processEvents()
+        self.assertEqual(mw.work.id, wid); self.assertFalse(mw._start_mode); self.assertFalse(mw.menu_panel.isHidden())
+        self.assertIs(mw.stack.currentWidget(), hp); self.assertEqual(hp.view_stack.currentIndex(), 1); dv = hp.detail_view; self.assertEqual(dv.wid, wid)
         self.assertIn('가상 작품', dv.title.text()); self.assertEqual((dv.cover.width(), dv.cover.height()), (208, 312)); self.assertEqual(dv.tabs.count(), 3)
-        opened = []; hp.openWork.connect(opened.append); dv.open_btn.click(); self.assertEqual(opened, [dv.wid])
-        dv.back_btn.click(); self.assertEqual(hp.view_stack.currentIndex(), 0)
+        # '집필 열기': 이미 연 작품이라 다시 열지 않고 집필 화면으로
+        dv.open_btn.click(); app.processEvents(); self.assertIs(mw.stack.currentWidget(), mw.editor); self.assertEqual(mw.work.id, wid)
+        # 메뉴 '작품 관리' = 지금 연 작품 정보
+        mw.go('home'); app.processEvents(); self.assertEqual(hp.view_stack.currentIndex(), 1); self.assertFalse(mw._start_mode)
+        # 시작 화면 단추 → 다시 책장만(열린 작품은 그대로)
+        mw.start_btn.click(); app.processEvents(); self.assertTrue(mw._start_mode); self.assertTrue(mw.menu_panel.isHidden()); self.assertEqual(hp.view_stack.currentIndex(), 0); self.assertEqual(mw.work.id, wid)
+        # 상세의 '← 나의 작품'도 시작 화면으로
+        n, left, bw, rows, h = cv.metrics(); QTest.mouseClick(cv, Qt.LeftButton, Qt.NoModifier, cv.slot_rect(1, n, left).center()); app.processEvents()
+        self.assertFalse(mw._start_mode); dv.back_btn.click(); app.processEvents(); self.assertTrue(mw._start_mode); self.assertEqual(hp.view_stack.currentIndex(), 0)
+        # 다른 작품을 고르면 그 작품으로 바뀜
+        n, left, bw, rows, h = cv.metrics(); QTest.mouseClick(cv, Qt.LeftButton, Qt.NoModifier, cv.slot_rect(0, n, left).center()); app.processEvents()
+        self.assertEqual(mw.work.id, hp.shelf.item_ids()[0]); mw.show_start(); app.processEvents()
+        # 키보드로 고르면 정보 패널(기존 선택 기능)
+        cv.setFocus(); QTest.keyClick(cv, Qt.Key_Right); app.processEvents(); self.assertIsNotNone(hp.selected()); self.assertFalse(hp.detail_panel.isHidden())
         # 새 작품 칸
         called = []; hp.new_work = lambda: called.append(1); hp.shelf.newRequested.disconnect(); hp.shelf.newRequested.connect(hp.new_work)
         n, left, bw, rows, h = cv.metrics(); QTest.mouseClick(cv, Qt.LeftButton, Qt.NoModifier, cv.slot_rect(5, n, left).center()); self.assertTrue(called)

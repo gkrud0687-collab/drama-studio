@@ -131,7 +131,7 @@ class HomePage(QWidget):
         from ui_shelf import ShelfView
         self.shelf_alert = label('', 'Muted'); self.shelf_alert.setWordWrap(True); self.shelf_alert.hide(); l.addWidget(self.shelf_alert)   # 책장 보기에서도 목표일 임박 알림(기존 기능) 표시
         self.works_stack = QStackedWidget(); self.works_stack.addWidget(self.works); self.shelf = ShelfView(); self.works_stack.addWidget(self.shelf); l.addWidget(self.works_stack, 1)
-        self.shelf.selected.connect(self._shelf_select); self.shelf.opened.connect(self.open_detail_view); self.shelf.newRequested.connect(self.new_work)
+        self.shelf.selected.connect(self._shelf_select); self.shelf.opened.connect(self._shelf_pick); self.shelf.newRequested.connect(self.new_work)
         self.shelf.contextRequested.connect(self._shelf_context); self.shelf.deleteRequested.connect(lambda i: self.trash_selected()); self.shelf.cleared.connect(self.clear_selection)
         self.sel_info = label('', 'Muted'); l.addWidget(self.sel_info)
         row = FlowLayout(); l.addLayout(row)          # 12-16: 좁은 창에서는 단추가 다음 줄로
@@ -224,7 +224,7 @@ class HomePage(QWidget):
         from ui_workdetail import WorkDetailView
         self.detail_view = WorkDetailView(); self.view_stack = QStackedWidget(); self.view_stack.addWidget(self.body); self.view_stack.addWidget(self.detail_view)
         outer = QVBoxLayout(self); outer.setContentsMargins(0, 0, 0, 0); outer.addWidget(self.view_stack)
-        self.detail_view.back.connect(self.close_detail_view); self.detail_view.openWork.connect(lambda i: self.openWork.emit(i)); self.detail_view.editInfo.connect(self._detail_edit)
+        self.detail_view.back.connect(self._detail_back); self.detail_view.openWork.connect(self._detail_open); self.detail_view.editInfo.connect(self._detail_edit)
         self._rows = {}; self._folders = None; self.apply_hidden(); self._view_changed()
         # 2-9 단축키 후보: 이 화면 안에서만
         for key, fn in (('Ctrl+N', self.new_work), ('F2', self.edit_info), ('F5', self.refresh), ('Ctrl+D', self.duplicate_selected), ('Ctrl+Shift+B', self.backup_selected)):
@@ -575,6 +575,20 @@ class HomePage(QWidget):
         lines = f"진행률: {progress.fmt_percent(pr.get('percent'))} ({pr.get('basis', '-')})\n일정: {progress.schedule_lines(r.get('search', {}), pr)}"
         self.detail_view.show_work(r, s.get('mode'), fam, info_rows(r, s.get('work_pos').get(wid)), lines)
         self.view_stack.setCurrentIndex(1)
+
+    def _shelf_pick(self, wid):
+        """시작 화면에서 책을 누르면 그 작품을 열고 작품 정보 화면으로(메뉴가 다시 보임)."""
+        if hasattr(self.app, 'pick_work'): self.app.pick_work(wid)
+        else: self.open_detail_view(wid)
+
+    def _detail_back(self):
+        if hasattr(self.app, 'show_start'): self.app.show_start()
+        else: self.close_detail_view()
+
+    def _detail_open(self, wid):
+        w = getattr(self.app, 'work', None)
+        if w is not None and w.id == wid: self.app.go('write')     # 이미 연 작품: 다시 열지 않고 집필로
+        else: self.openWork.emit(wid)
 
     def close_detail_view(self):
         self.view_stack.setCurrentIndex(0)
