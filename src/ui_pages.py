@@ -115,7 +115,11 @@ class HomePage(QWidget):
         self.works = CenterList(); self.works.model().rowsMoved.connect(lambda *_: self._save_drag_order()); self.works.itemDoubleClicked.connect(lambda it: it.data(Qt.UserRole) and self.openWork.emit(it.data(Qt.UserRole)))
         import ui_states; self._empty_msg = ''; ui_states.attach(self.works, lambda: self._empty_msg)          # 빈 목록 안내는 목록 가운데에 줄바꿈해서(칸 크기에 잘리지 않게)
         self.works.currentItemChanged.connect(lambda *_: self.show_detail())
-        frow = QHBoxLayout(); l.addLayout(frow)      # 2-9 가상 폴더 (실제 저장 위치는 그대로)
+        self.more_btn = QPushButton('폴더·진행 보드 더 보기'); self.more_btn.setCheckable(True); self.more_btn.setToolTip('가상 폴더와 진행 보드를 펼치거나 접습니다 (기능은 그대로)'); l.addWidget(self.more_btn)
+        self.more_box = QWidget(); frow = QHBoxLayout(self.more_box); frow.setContentsMargins(0, 0, 0, 0); l.addWidget(self.more_box)      # 2-9 가상 폴더 (실제 저장 위치는 그대로) — 화면 정리: 기본은 접어 둠
+        self.more_box.setVisible(False)
+        def _more(on): self.more_box.setVisible(bool(on)); self.more_btn.setText('폴더·진행 보드 접기' if on else '폴더·진행 보드 더 보기')
+        self.more_btn.toggled.connect(_more)
         self.folder = QComboBox(); self.folder.setToolTip('가상 폴더로 거르기'); self.folder.activated.connect(lambda _: self.fill()); frow.addWidget(QLabel('폴더')); frow.addWidget(self.folder, 1)
         b = QPushButton('폴더 관리…'); b.clicked.connect(self.manage_folders); frow.addWidget(b)
         b = QPushButton('진행 보드…'); b.clicked.connect(self.progress_board); frow.addWidget(b)   # 2-6
