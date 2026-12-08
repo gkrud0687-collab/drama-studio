@@ -5,7 +5,7 @@ from datetime import datetime
 from pathlib import Path
 from PySide6.QtCore import Qt, Signal, QTimer, QSize
 from PySide6.QtGui import QIcon, QPixmap, QKeySequence, QShortcut, QColor
-from PySide6.QtWidgets import (
+from PySide6.QtWidgets import (QStackedWidget, 
     QWidget, QLabel, QVBoxLayout, QHBoxLayout, QGridLayout, QPushButton, QListWidget, QListWidgetItem,
     QTreeWidget, QTreeWidgetItem, QLineEdit, QComboBox, QTabWidget, QFormLayout, QScrollArea, QFrame,
     QMessageBox, QInputDialog, QFileDialog, QPlainTextEdit, QTableWidget, QTableWidgetItem, QHeaderView,
@@ -91,7 +91,7 @@ class HomePage(QWidget):
 
     def __init__(self, app):
         super().__init__(); self.app = app
-        lay = QVBoxLayout(self); lay.setSpacing(12)
+        self.body = QWidget(); lay = QVBoxLayout(self.body); lay.setContentsMargins(0, 0, 0, 0); lay.setSpacing(12)      # v2.0: 책장 화면과 작품 상세 화면이 한 쪽에서 번갈아 나옴
         trow = QHBoxLayout(); lay.addLayout(trow); from ui_header import PageTitle; self.page_title = PageTitle('home', '작품 관리'); trow.addWidget(self.page_title, 1); trow.addStretch(0)
         self.hide_btn = QPushButton('제목·표지 숨김'); self.hide_btn.setCheckable(True); self.hide_btn.setChecked(bool(app.settings.get('hide_titles')))
         self.hide_btn.setToolTip('옆 사람에게 작품 제목·표지·소개가 보이지 않게 화면 표시만 가립니다. 작품은 바뀌지 않으며 암호화가 아닙니다.')
@@ -128,10 +128,9 @@ class HomePage(QWidget):
         self.chip_row = FlowLayout(); l.addLayout(self.chip_row); self._chip = ''; self._chip_sig = None; self._chip_btns = {}      # 상태 칩(전체·상태별 개수)
         self.works.setContextMenuPolicy(Qt.CustomContextMenu); self.works.customContextMenuRequested.connect(self.context_menu)
         self.works.itemSelectionChanged.connect(self._sel_info)
-        from PySide6.QtWidgets import QStackedWidget
         from ui_shelf import ShelfView
         self.works_stack = QStackedWidget(); self.works_stack.addWidget(self.works); self.shelf = ShelfView(); self.works_stack.addWidget(self.shelf); l.addWidget(self.works_stack, 1)
-        self.shelf.selected.connect(self._shelf_select); self.shelf.opened.connect(lambda i: self.openWork.emit(i)); self.shelf.newRequested.connect(self.new_work)
+        self.shelf.selected.connect(self._shelf_select); self.shelf.opened.connect(self.open_detail_view); self.shelf.newRequested.connect(self.new_work)
         self.shelf.contextRequested.connect(self._shelf_context); self.shelf.deleteRequested.connect(lambda i: self.trash_selected()); self.shelf.cleared.connect(self.clear_selection)
         self.sel_info = label('', 'Muted'); l.addWidget(self.sel_info)
         row = FlowLayout(); l.addLayout(row)          # 12-16: 좁은 창에서는 단추가 다음 줄로
@@ -221,6 +220,10 @@ class HomePage(QWidget):
         for k in ('last', 'recent', 'overview', 'today', 'memo', 'todo'): self.home_cards[k].layout().addStretch(1)     # 옆 카드와 높이를 맞출 때 제목이 가운데로 뜨지 않게 위쪽 정렬
         b = QPushButton('시작 화면 카드 표시…'); b.clicked.connect(self.card_settings); lay.addWidget(b, 0, Qt.AlignRight)
         grid.setColumnStretch(0, 3); grid.setColumnStretch(1, 2)
+        from ui_workdetail import WorkDetailView
+        self.detail_view = WorkDetailView(); self.view_stack = QStackedWidget(); self.view_stack.addWidget(self.body); self.view_stack.addWidget(self.detail_view)
+        outer = QVBoxLayout(self); outer.setContentsMargins(0, 0, 0, 0); outer.addWidget(self.view_stack)
+        self.detail_view.back.connect(self.close_detail_view); self.detail_view.openWork.connect(lambda i: self.openWork.emit(i)); self.detail_view.editInfo.connect(self._detail_edit)
         self._rows = {}; self._folders = None; self.apply_hidden(); self._view_changed()
         # 2-9 단축키 후보: 이 화면 안에서만
         for key, fn in (('Ctrl+N', self.new_work), ('F2', self.edit_info), ('F5', self.refresh), ('Ctrl+D', self.duplicate_selected), ('Ctrl+Shift+B', self.backup_selected)):
@@ -556,6 +559,26 @@ class HomePage(QWidget):
             r = self._show(r0); items.append({'id': r0['id'], 'title': r['title'], 'cover': r.get('cover'), 'cover_png': r.get('cover_png'), 'author': r.get('author', ''), 'favorite': r['favorite'], 'pinned': r.get('pinned')})
         self.shelf.set_items(items, self.selected())
 
+    def open_detail_view(self, wid):
+        """책장에서 두 번 누르면 작품 상세 화면(명세 v2.0). 집필로 들어가려면 '집필 열기'나 선택 작품 열기."""
+        import fontprefs, progress
+        r0 = self._rows.get(wid)
+        if not r0: return
+        self._select_work(wid); r = self._show(r0); s = self.app.settings
+        try: fam = fontprefs.title_family(s, fontprefs.families())
+        except Exception: fam = ''
+        from ui_workdetail import info_rows
+        pr = r.get('prog', {}) or {}
+        lines = f"진행률: {progress.fmt_percent(pr.get('percent'))} ({pr.get('basis', '-')})\n일정: {progress.schedule_lines(r.get('search', {}), pr)}"
+        self.detail_view.show_work(r, s.get('mode'), fam, info_rows(r, s.get('work_pos').get(wid)), lines)
+        self.view_stack.setCurrentIndex(1)
+
+    def close_detail_view(self):
+        self.view_stack.setCurrentIndex(0)
+
+    def _detail_edit(self, wid):
+        self._select_work(wid); self.edit_info(); self.open_detail_view(wid) if wid in self._rows else None
+
     def _select_work(self, wid):
         for i in range(self.works.count()):
             it = self.works.item(i)
@@ -570,7 +593,7 @@ class HomePage(QWidget):
         self._select_work(wid); self._apply_shelf_layout(); self.context_menu(self.works.viewport().mapFromGlobal(gpos))
 
     def clear_selection(self):
-        self.works.clearSelection(); self.works.setCurrentItem(None); self.shelf.select(None); self._apply_shelf_layout()
+        self.works.clearSelection(); self.works.setCurrentItem(None); self.shelf.select(None); self._apply_shelf_layout(); self.view_stack.setCurrentIndex(0)
 
     def _toggle_fold(self):
         if self._is_book():           # 책장 보기: 정보 패널을 닫으면 책장이 다시 넓게 보인다

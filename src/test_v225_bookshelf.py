@@ -30,9 +30,12 @@ class Ui(unittest.TestCase):
         # 한 번 누르면 선택 → 정보 패널
         rect = cv.slot_rect(1, n, left); QTest.mouseClick(cv, Qt.LeftButton, Qt.NoModifier, rect.center()); app.processEvents()
         self.assertEqual(hp.selected(), hp.shelf.item_ids()[1]); self.assertFalse(hp.detail_panel.isHidden())
-        # 두 번 누르면 열기 신호
-        opened = []; hp.openWork.connect(opened.append)
-        n, left, bw, rows, h = cv.metrics(); rect = cv.slot_rect(1, n, left); QTest.mouseDClick(cv, Qt.LeftButton, Qt.NoModifier, rect.center()); app.processEvents(); self.assertTrue(opened)
+        # 두 번 누르면 작품 상세 화면, '집필 열기'는 기존 열기, 돌아가기는 책장
+        n, left, bw, rows, h = cv.metrics(); rect = cv.slot_rect(1, n, left); QTest.mouseDClick(cv, Qt.LeftButton, Qt.NoModifier, rect.center()); app.processEvents()
+        self.assertEqual(hp.view_stack.currentIndex(), 1); dv = hp.detail_view; self.assertEqual(dv.wid, hp.shelf.item_ids()[1])
+        self.assertIn('가상 작품', dv.title.text()); self.assertEqual((dv.cover.width(), dv.cover.height()), (208, 312)); self.assertEqual(dv.tabs.count(), 3)
+        opened = []; hp.openWork.connect(opened.append); dv.open_btn.click(); self.assertEqual(opened, [dv.wid])
+        dv.back_btn.click(); self.assertEqual(hp.view_stack.currentIndex(), 0)
         # 새 작품 칸
         called = []; hp.new_work = lambda: called.append(1); hp.shelf.newRequested.disconnect(); hp.shelf.newRequested.connect(hp.new_work)
         n, left, bw, rows, h = cv.metrics(); QTest.mouseClick(cv, Qt.LeftButton, Qt.NoModifier, cv.slot_rect(5, n, left).center()); self.assertTrue(called)
@@ -43,6 +46,11 @@ class Ui(unittest.TestCase):
         # 다른 보기로 바꿔도 모든 기능 유지
         hp.view_mode.setCurrentIndex(hp.view_mode.findData('list')); app.processEvents(); self.assertEqual(hp.works_stack.currentIndex(), 0); self.assertTrue(hp.works.count() >= 5)
         mw.close()
+
+    def test_info_rows(self):
+        from ui_workdetail import info_rows
+        rows = dict(info_rows({'type': '웹드라마', 'genre': '', 'status': '집필 중', 'search': {'tags': ['가상']}, 'num': {'episodes': 3, 'target_episodes': 40, 'chars': 1234}, 'characters': 2}, {'ep_no': 5}))
+        self.assertEqual((rows['장르'], rows['기획 회차'], rows['글자 수'], rows['키워드'], rows['현재 회차']), ('장르 미정', '40회', '1,234자', '#가상', '5회'))
 
 
 if __name__ == '__main__':

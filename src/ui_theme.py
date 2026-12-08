@@ -87,6 +87,10 @@ def stylesheet(p, ui_font_px=14, strong=False, title_family='', ui_family=''):
     QLabel#Title {{ font-size: 26px; font-weight: 600; }}
     QLabel#Heading {{ font-size: 18px; font-weight: 600; }}
     QLabel#WorkTitle {{ font-size: 26px; font-weight: 600;{title_css} }}
+    QLabel#DetailTitle {{ font-size: 32px; font-weight: 600;{title_css} }}
+    QLabel#DetailPill {{ background: transparent; border: 1px solid {border}; border-radius: 14px; padding: 3px 12px; font-size: 13px; }}
+    QLabel#DetailPill[primary="true"] {{ background: {msel}; color: {msel_t}; border-color: {msel}; }}
+    QLabel#FieldName {{ font-size: 14px; font-weight: 500; color: {muted}; }}
     QLabel#Muted {{ color: {muted}; font-size: 13px; }}
     QLabel#Badge {{ background: {p['secondary']}; color: {d['badge_text']}; border-radius: 7px; padding: 2px 8px; font-size: 13px; }}
     QToolButton#Menu {{ background: transparent; border: none; border-radius: 8px; padding: 0 12px; min-height: 0; text-align: left; font-size: 16px; font-weight: 500; }}

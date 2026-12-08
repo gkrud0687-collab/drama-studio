@@ -36,6 +36,33 @@ def cover_index(row):
     return int(str(row.get('id', '0'))[:6] or '0', 16) % 4 + 1 if all(ch in '0123456789abcdefABCDEF' for ch in str(row.get('id', '0'))[:6]) else 1
 
 
+def _font(family, px, weight=QFont.Normal, italic=False):
+    f = QFont(family) if family else QFont(); f.setPixelSize(px); f.setWeight(weight); f.setItalic(italic); return f
+
+
+def render_book(row, mode, size, family=''):
+    """작품 한 권의 표지 그림(자동 표지는 승인 표지 PNG 위에 제목을 코드로). 사용자 표지(이미지·색)는 기존 방식 그대로. (QPixmap, 사용자표지여부)"""
+    w, h = size.width(), size.height(); cover = (row.get('cover') or '')
+    if cover == 'image' or cover.startswith('color:'):
+        try:
+            from ui_workinfo import render_cover
+            return render_cover({'title': row.get('title', ''), 'author': row.get('author', ''), 'cover': cover}, row.get('cover_png'), size), True
+        except Exception: pass
+    n = cover_index(row); src = _px(V2 / 'cover' / (f'cover_{n}_dark.png' if mode == 'dark' else f'cover_{n}.png'))
+    pm = src.scaled(w, h, Qt.IgnoreAspectRatio, Qt.SmoothTransformation) if src else QPixmap(w, h)
+    if src is None: pm.fill(QColor('#FFFCF5'))
+    title = row.get('title') or ''
+    if title:
+        p = QPainter(pm); p.setRenderHint(QPainter.Antialiasing); p.setRenderHint(QPainter.TextAntialiasing)
+        x, y, bw, bh = TITLE_BOX; box = QRect(int(w * x), int(h * y), int(w * bw), int(h * bh)); scale = w / COVER_W
+        px = int(22 * scale); opt = QTextOption(Qt.AlignCenter); opt.setWrapMode(QTextOption.WrapAtWordBoundaryOrAnywhere)
+        while px > int(12 * scale):
+            if QFontMetrics(_font(family, px, QFont.DemiBold)).boundingRect(box, int(Qt.AlignCenter) | int(Qt.TextWordWrap), title).height() <= box.height(): break
+            px -= 1
+        p.setFont(_font(family, px, QFont.DemiBold)); p.setPen(QColor('#F0ECDF') if mode == 'dark' else QColor('#3C3B30')); p.drawText(QRectF(box), title, opt); p.end()
+    return pm, False
+
+
 class _Canvas(QWidget):
     def __init__(self, view):
         super().__init__(view); self.v = view; self.setMouseTracking(True); self.setFocusPolicy(Qt.StrongFocus)
@@ -66,31 +93,9 @@ class _Canvas(QWidget):
 
     def _cover_pm(self, item):
         key = (item['id'], item.get('stamp'), self.mode)
-        if key in self._covers: return self._covers[key]
-        row = item; mode = (row.get('cover') or '')
-        pm = None
-        if mode == 'image' or mode.startswith('color:'):
-            try:
-                from ui_workinfo import render_cover
-                pm = render_cover({'title': row.get('title', ''), 'author': row.get('author', ''), 'cover': mode}, row.get('cover_png'), QSize(COVER_W, COVER_H)); item['_custom'] = True
-            except Exception: pm = None
-        if pm is None:
-            n = cover_index(row); name = f'cover_{n}_dark.png' if self.mode == 'dark' else f'cover_{n}.png'
-            src = _px(V2 / 'cover' / name)
-            pm = (src.scaled(COVER_W, COVER_H, Qt.IgnoreAspectRatio, Qt.SmoothTransformation) if src else QPixmap(COVER_W, COVER_H))
-            if src is None: pm.fill(QColor('#FFFCF5'))
-        self._covers[key] = pm; return pm
-
-    def _draw_title(self, p, rect, title, dark):
-        x, y, w, h = TITLE_BOX
-        box = QRect(rect.x() + int(rect.width() * x), rect.y() + int(rect.height() * y), int(rect.width() * w), int(rect.height() * h))
-        px = 22; opt = QTextOption(Qt.AlignCenter); opt.setWrapMode(QTextOption.WrapAtWordBoundaryOrAnywhere)
-        while px > 12:
-            fm = QFontMetrics(self._font(self.title_family, px, QFont.DemiBold))
-            if fm.boundingRect(box, int(Qt.AlignCenter) | int(Qt.TextWordWrap), title).height() <= box.height(): break
-            px -= 1
-        p.setFont(self._font(self.title_family, px, QFont.DemiBold)); p.setPen(QColor('#F0ECDF') if dark else QColor('#3C3B30'))
-        p.drawText(QRectF(box), title, opt)
+        if key not in self._covers:
+            pm, custom = render_book(item, self.mode, QSize(COVER_W, COVER_H), self.title_family); item['_custom'] = custom; self._covers[key] = pm
+        return self._covers[key]
 
     def _decor(self, p, left, block_w, h):
         """양옆 여백이 충분할 때만 창문·램프·덩굴을 그린다(표지·제목 가림 금지)."""
@@ -127,7 +132,6 @@ class _Canvas(QWidget):
             rect = self.slot_rect(i, n, left)
             if i < len(self.items):
                 it = self.items[i]; p.drawPixmap(rect, self._cover_pm(it))
-                if not it.get('_custom') and it.get('title'): self._draw_title(p, rect, it['title'], self.mode == 'dark')
                 if it.get('favorite') or it.get('pinned'): pass          # 표지와 제목만 보인다(명세): 별표·고정 표시는 책장에 그리지 않음
                 selected = it['id'] == self.sel
             else:
