@@ -129,6 +129,7 @@ class HomePage(QWidget):
         self.works.setContextMenuPolicy(Qt.CustomContextMenu); self.works.customContextMenuRequested.connect(self.context_menu)
         self.works.itemSelectionChanged.connect(self._sel_info)
         from ui_shelf import ShelfView
+        self.shelf_alert = label('', 'Muted'); self.shelf_alert.setWordWrap(True); self.shelf_alert.hide(); l.addWidget(self.shelf_alert)   # 책장 보기에서도 목표일 임박 알림(기존 기능) 표시
         self.works_stack = QStackedWidget(); self.works_stack.addWidget(self.works); self.shelf = ShelfView(); self.works_stack.addWidget(self.shelf); l.addWidget(self.works_stack, 1)
         self.shelf.selected.connect(self._shelf_select); self.shelf.opened.connect(self.open_detail_view); self.shelf.newRequested.connect(self.new_work)
         self.shelf.contextRequested.connect(self._shelf_context); self.shelf.deleteRequested.connect(lambda i: self.trash_selected()); self.shelf.cleared.connect(self.clear_selection)
@@ -302,6 +303,7 @@ class HomePage(QWidget):
         last = st.last_backup_time()
         al = dashboard.deadline_alerts(self._index[0], days=self.app.settings.get('deadline_alert_days'))
         self.alert_label.setText(('⚠ ' + dashboard.alert_text(al)) if al else ''); self.alert_label.setVisible(bool(al))
+        if hasattr(self, 'shelf_alert'): self.shelf_alert.setText(self.alert_label.text()); self._apply_shelf_layout()
         self.overview.clear()
         for key, name, text, wid in dashboard.summary(self._index[0], last_backup_text=local_time(last) if last else '', free_text=free, used_text=used):
             it = QListWidgetItem(f'{name}: {text}'); it.setData(Qt.UserRole, wid); it.setData(Qt.UserRole + 1, key)
@@ -545,6 +547,7 @@ class HomePage(QWidget):
             right = (not book) or sel or more
             self._grid.setColumnStretch(0, 3 if right else 1); self._grid.setColumnStretch(1, 2 if right else 0)
         self.works_stack.setMinimumHeight(460 if book else 0)
+        self.shelf_alert.setVisible(book and not more and bool(self.alert_label.text()))
 
     def _sync_shelf(self, res):
         """홈 목록 결과(검색·정렬·필터 반영)를 책장에 그대로 넘긴다. 제목 가리기 설정도 따른다."""

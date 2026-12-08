@@ -303,6 +303,12 @@ class MainWindow(QMainWindow):
             si = ui_icons.icon('menu_back', tc, 20); eb.setIcon(si if si is not None else glyph_icon('back', tc))
         from PySide6.QtGui import QColor
         self.editor.editor.muted = QColor(p['secondary']); self.editor.apply_icons(self.mode)
+        from PySide6.QtWidgets import QTableView
+        for tv in self.findChildren(QTableView):               # v2.0 표: 행 44·머리 40 (따로 정한 표는 그대로)
+            vh = tv.verticalHeader()
+            if vh.defaultSectionSize() < 44 and not tv.property('keep_rows'): vh.setDefaultSectionSize(44)
+            hh = tv.horizontalHeader()
+            if hh.isVisible() or not hh.isHidden(): hh.setMinimumHeight(40)
 
     def apply_menu(self):
         from app_menu import menu_order
