@@ -40,7 +40,11 @@ def _font(family, px, weight=QFont.Normal, italic=False):
     f = QFont(family) if family else QFont(); f.setPixelSize(px); f.setWeight(weight); f.setItalic(italic); return f
 
 
-def render_book(row, mode, size, family=''):
+PTITLE_BOX = (0.18, 0.32, 0.76, 0.32)        # 그림 배경용 표지(pcover)의 비워 둔 제목 자리
+PCOVER_LIGHT_TEXT = {3}                       # 남색 밤하늘 표지는 흰 글자
+
+
+def render_book(row, mode, size, family='', painted=False):
     """작품 한 권의 표지 그림(자동 표지는 승인 표지 PNG 위에 제목을 코드로). 사용자 표지(이미지·색)는 기존 방식 그대로. (QPixmap, 사용자표지여부)"""
     w, h = size.width(), size.height(); cover = (row.get('cover') or '')
     if cover == 'image' or cover.startswith('color:'):
@@ -48,18 +52,22 @@ def render_book(row, mode, size, family=''):
             from ui_workinfo import render_cover
             return render_cover({'title': row.get('title', ''), 'author': row.get('author', ''), 'cover': cover}, row.get('cover_png'), size), True
         except Exception: pass
-    n = cover_index(row); src = _px(V2 / 'cover' / (f'cover_{n}_dark.png' if mode == 'dark' else f'cover_{n}.png'))
+    n = cover_index(row); src = None; light_text = mode == 'dark'; box_r = TITLE_BOX
+    if painted:                                   # 그림 배경 화면: 배경과 같은 화풍의 표지(작가 결정 2026-12-08)
+        src = _px(V2 / 'pcover' / f'pcover_{n}.png')
+        if src is not None: light_text = n in PCOVER_LIGHT_TEXT; box_r = PTITLE_BOX
+    if src is None: src = _px(V2 / 'cover' / (f'cover_{n}_dark.png' if mode == 'dark' else f'cover_{n}.png'))
     pm = src.scaled(w, h, Qt.IgnoreAspectRatio, Qt.SmoothTransformation) if src else QPixmap(w, h)
     if src is None: pm.fill(QColor('#FFFCF5'))
     title = row.get('title') or ''
     if title:
         p = QPainter(pm); p.setRenderHint(QPainter.Antialiasing); p.setRenderHint(QPainter.TextAntialiasing)
-        x, y, bw, bh = TITLE_BOX; box = QRect(int(w * x), int(h * y), int(w * bw), int(h * bh)); scale = w / COVER_W
+        x, y, bw, bh = box_r; box = QRect(int(w * x), int(h * y), int(w * bw), int(h * bh)); scale = w / COVER_W
         px = int(22 * scale); opt = QTextOption(Qt.AlignCenter); opt.setWrapMode(QTextOption.WrapAtWordBoundaryOrAnywhere)
         while px > int(12 * scale):
             if QFontMetrics(_font(family, px, QFont.DemiBold)).boundingRect(box, int(Qt.AlignCenter) | int(Qt.TextWordWrap), title).height() <= box.height(): break
             px -= 1
-        p.setFont(_font(family, px, QFont.DemiBold)); p.setPen(QColor('#F0ECDF') if mode == 'dark' else QColor('#3C3B30')); p.drawText(QRectF(box), title, opt); p.end()
+        p.setFont(_font(family, px, QFont.DemiBold)); p.setPen(QColor('#F4EEDC') if light_text else QColor('#3C3B30')); p.drawText(QRectF(box), title, opt); p.end()
     return pm, False
 
 
@@ -68,15 +76,38 @@ class _Canvas(QWidget):
         super().__init__(view); self.v = view; self.setMouseTracking(True); self.setFocusPolicy(Qt.StrongFocus)
         self.hover = None; self.items = []; self.sel = None; self.mode = 'light'; self.bg = QColor('#F6F2E8'); self.fg = QColor('#3C3B30'); self.primary = QColor('#EED583')
         self.title_family = ''; self.new_label = '새 작품 만들기'; self._covers = {}; self._font_cache = {}
+        self.painted = False; self._pslots = []; self._rack_cache = None      # 그림 배경(시작 화면): 진열대 그림 위에 표지
 
     # ---------------------------------------------------------------- 배치
+    def _pmetrics(self, w):
+        """그림 진열대 배치: 진열대 한 대에 2칸×4권. 창 높이에 맞춰 크기를 정하고 넘치면 세로 스크롤."""
+        import ui_stage as st
+        vh = self.v.viewport().height() or 600; top = 104
+        s = min((w - 40) / st.RACK_SIZE[0], max((vh - top - 8) / st.RACK_SIZE[1], 0.26), 0.95); s = max(s, 0.26)   # 작은 창에서도 진열대 한 대가 다 보이게
+        rw = st.RACK_SIZE[0] * s; rx = (w - rw) / 2; rh = st.RACK_SIZE[1] * s
+        ch = 0.90 * min(st.RACK_TIER_H) * s; cw = ch * 2 / 3; lw = (st.RACK_INNER_X[1] - st.RACK_INNER_X[0]) * s
+        if 4 * cw + 5 * 8 > lw: cw = (lw - 40) / 4; ch = cw * 1.5
+        gap = (lw - 4 * cw) / 5; count = len(self.items) + 1; racks = max(1, -(-count // 8)); slots = []
+        for i in range(count):
+            k, j = divmod(i, 8); tier, c = divmod(j, 4)
+            ry = top + k * (rh + 20); bottom = ry + (st.RACK_LEDGES[tier] + 4) * s
+            x = rx + st.RACK_INNER_X[0] * s + gap + c * (cw + gap)
+            slots.append(QRect(int(x), int(bottom - ch), int(cw), int(ch)))
+        self._pslots = slots; self._prack = (rx, top, rw, rh, racks)
+        return 4, int(rx), int(rw), max(1, -(-count // 4)), int(top + racks * rh + (racks - 1) * 20 + 4)
+
     def metrics(self, width=None):
-        w = width or self.width(); n = columns(w); block_w = 2 * PAD + n * COVER_W + (n - 1) * GAP
+        w = width or self.width()
+        if self.painted: return self._pmetrics(w)
+        n = columns(w); block_w = 2 * PAD + n * COVER_W + (n - 1) * GAP
         left = max(0, (w - block_w) // 2); count = len(self.items) + 1          # 마지막 칸 = 새 작품 만들기
         rows = max(1, -(-count // n)); height = TOP + rows * (COVER_H + SHELF_H + ROW_GAP) + 24
         return n, left, block_w, rows, height
 
     def slot_rect(self, i, n, left):
+        if self.painted:
+            if len(self._pslots) != len(self.items) + 1: self._pmetrics(self.width())
+            return QRect(self._pslots[i])
         r, c = divmod(i, n)
         x = left + PAD + c * (COVER_W + GAP); y = TOP + r * (COVER_H + SHELF_H + ROW_GAP)
         return QRect(x, y, COVER_W, COVER_H)
@@ -91,10 +122,11 @@ class _Canvas(QWidget):
     def _font(self, family, px, weight=QFont.Normal, italic=False):
         f = QFont(family) if family else QFont(); f.setPixelSize(px); f.setWeight(weight); f.setItalic(italic); return f
 
-    def _cover_pm(self, item):
-        key = (item['id'], item.get('stamp'), self.mode)
+    def _cover_pm(self, item, size=None):
+        size = size or QSize(COVER_W, COVER_H); key = (item['id'], item.get('stamp'), self.mode, size.width(), size.height(), self.painted)
         if key not in self._covers:
-            pm, custom = render_book(item, self.mode, QSize(COVER_W, COVER_H), self.title_family); item['_custom'] = custom; self._covers[key] = pm
+            pm, custom = render_book(item, self.mode, size, self.title_family, self.painted); item['_custom'] = custom
+            self._covers[key] = pm
         return self._covers[key]
 
     def _decor(self, p, left, block_w, h):
@@ -112,8 +144,35 @@ class _Canvas(QWidget):
             draw('deco_plant_left', 0, 0, min(ml, 160), 200)
         if mr >= 100: draw('deco_plant_right', self.width() - min(mr, 200) - 4, 0, min(mr, 200), 240, align_right=True)
 
+    def _paint_stage(self, p):
+        import ui_stage as st
+        n, left, block_w, rows, h = self.metrics(); rx, top, rw, rh, racks = self._prack
+        self._title(p)
+        rack = st.pix('rack')
+        if rack is not None:
+            key = (int(rw), int(rh))
+            if not self._rack_cache or self._rack_cache[0] != key: self._rack_cache = (key, rack.scaled(key[0], key[1], Qt.IgnoreAspectRatio, Qt.SmoothTransformation))
+            for k in range(racks): p.drawPixmap(int(rx), int(top + k * (rh + 20)), self._rack_cache[1])
+        for i in range(len(self.items) + 1):
+            rect = self.slot_rect(i, n, left)
+            if i < len(self.items):
+                it = self.items[i]; st.soft_shadow(p, rect.adjusted(int(rect.width() * 0.06), int(rect.height() * 0.07), -int(rect.width() * 0.06), -int(rect.height() * 0.06)), radius=4, spread=10, alpha=40, dx=6, dy=3)
+                p.drawPixmap(rect, self._cover_pm(it, rect.size())); selected = it['id'] == self.sel
+            else:
+                self._new_tile(p, rect); selected = False
+            if selected or i == self.hover:
+                p.setPen(QPen(QColor(OLIVE), 3 if selected else 2)); p.setBrush(Qt.NoBrush); p.drawRoundedRect(QRectF(rect).adjusted(-2, -2, 2, 2), 6, 6)
+
+    def _title(self, p):
+        cx = self.width() // 2
+        p.setPen(self.fg); p.setFont(self._font('Georgia', 38, QFont.Normal, True)); p.drawText(QRect(0, 20, self.width(), 52), Qt.AlignCenter, 'My Works')
+        p.setFont(self._font(self.title_family, 16)); p.drawText(QRect(0, 76, self.width(), 26), Qt.AlignCenter, '내 작품들')
+        line = QColor(self.fg); line.setAlpha(90); p.setPen(QPen(line, 1)); p.drawLine(cx - 150, 46, cx - 100, 46); p.drawLine(cx + 100, 46, cx + 150, 46)
+        p.drawLine(cx - 80, 89, cx - 50, 89); p.drawLine(cx + 50, 89, cx + 80, 89)
+
     def paintEvent(self, e):
         p = QPainter(self); p.setRenderHint(QPainter.Antialiasing); p.setRenderHint(QPainter.SmoothPixmapTransform)
+        if self.painted: self._paint_stage(p); p.end(); return
         p.fillRect(self.rect(), self.bg)
         n, left, block_w, rows, h = self.metrics()
         self._decor(p, left, block_w, h)
@@ -141,10 +200,19 @@ class _Canvas(QWidget):
         p.end()
 
     def _new_tile(self, p, rect):
+        ph = _px(V2 / 'pcover' / 'pcover_placeholder.png') if self.painted else None
+        if ph is not None:
+            import ui_stage as st; st.soft_shadow(p, rect, radius=4, spread=10, alpha=40, dx=6, dy=3)
+            p.drawPixmap(rect, ph); k = rect.height() / COVER_H; fg = QColor('#3C3B30'); p.setPen(fg)
+            p.setFont(self._font('', max(20, int(40 * k)), QFont.Light)); p.drawText(QRect(rect.x(), rect.y() + int(rect.height() * 0.30), rect.width(), int(rect.height() * 0.2)), Qt.AlignCenter, '+')
+            p.setFont(self._font(self.title_family, max(11, min(16, int(15 * k + 2))), QFont.DemiBold))
+            p.drawText(QRect(rect.x() + 6, rect.y() + int(rect.height() * 0.52), rect.width() - 12, int(rect.height() * 0.2)), Qt.AlignHCenter | Qt.AlignTop | Qt.TextWordWrap, self.new_label if rect.width() >= 100 else '새 작품')
+            return
         p.setBrush(QColor('#FFFCF5') if self.mode == 'light' else QColor('#35352C')); pen = QPen(QColor('#B0B39A'), 1.5, Qt.DashLine); p.setPen(pen)
         p.drawRoundedRect(QRectF(rect).adjusted(4, 4, -4, -4), 10, 10)
-        p.setPen(self.fg); p.setFont(self._font('', 38, QFont.Light)); p.drawText(QRect(rect.x(), rect.y() + 56, rect.width(), 60), Qt.AlignCenter, '+')
-        p.setFont(self._font('', 15, QFont.Medium)); p.drawText(QRect(rect.x() + 8, rect.y() + 118, rect.width() - 16, 50), Qt.AlignHCenter | Qt.AlignTop | Qt.TextWordWrap, self.new_label)
+        k = rect.height() / COVER_H
+        p.setPen(self.fg); p.setFont(self._font('', max(20, int(38 * k)), QFont.Light)); p.drawText(QRect(rect.x(), rect.y() + int(56 * k), rect.width(), int(60 * k)), Qt.AlignCenter, '+')
+        p.setFont(self._font('', max(11, min(15, int(15 * k + 2))), QFont.Medium)); p.drawText(QRect(rect.x() + 4, rect.y() + int(118 * k), rect.width() - 8, rect.height() - int(118 * k)), Qt.AlignHCenter | Qt.AlignTop | Qt.TextWordWrap, self.new_label if rect.width() >= 100 else '새 작품')
 
     # ---------------------------------------------------------------- 입력
     def slot_at(self, pos):
@@ -203,7 +271,18 @@ class ShelfView(QScrollArea):
 
     def set_theme(self, mode, bg, fg, primary, title_family=''):
         c = self.canvas; c.mode = mode; c.bg = QColor(bg); c.fg = QColor(fg); c.primary = QColor(primary); c.title_family = title_family or ''; c._covers.clear()
-        self.viewport().setStyleSheet(f'background: {bg};'); c.update()
+        self.viewport().setStyleSheet('background: transparent;' if c.painted else f'background: {bg};'); c.update()
+
+    def set_painted(self, on):
+        """시작 화면 그림 배경: 바탕을 투명하게 하고 진열대 그림 위에 표지를 그린다."""
+        c = self.canvas
+        if c.painted == bool(on): return
+        c.painted = bool(on); c._covers.clear()
+        self.viewport().setStyleSheet('background: transparent;' if on else f'background: {c.bg.name()};'); c.relayout()
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        if self.canvas.painted: self.canvas.relayout()
 
     def set_items(self, items, selected=None):
         """items: [{'id','title','cover','cover_png','author','favorite','pinned', ...}] — 홈 목록 결과 순서 그대로."""

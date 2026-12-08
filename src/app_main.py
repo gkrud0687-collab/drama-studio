@@ -154,10 +154,11 @@ class MainWindow(QMainWindow):
             if g: self.setGeometry(*g[:4]); self._start_max = g[4]
         except Exception: pass
         QApplication.instance().setProperty('ui_mode', settings.get('mode'))
-        root = QWidget(); self.setCentralWidget(root)
+        from ui_stage import StageRoot
+        root = StageRoot(); self.stage_root = root; self.setCentralWidget(root)       # 시작·작품 정보 화면 그림 배경
         h = QHBoxLayout(root); h.setContentsMargins(12, 12, 12, 0); h.setSpacing(10)
         # first sidebar: 13 common menus (12-6)
-        self.menu_panel = QFrame(); self.menu_panel.setObjectName('Panel'); mv = QVBoxLayout(self.menu_panel); mv.setContentsMargins(6, 10, 6, 10); mv.setSpacing(4); self.menu_panel.setFixedWidth(64 if settings.get('menu_collapsed') else 184)
+        self.menu_panel = QFrame(); self.menu_panel.setObjectName('Panel'); self.menu_panel.setProperty('side', True); mv = QVBoxLayout(self.menu_panel); mv.setContentsMargins(6, 10, 6, 10); mv.setSpacing(4); self.menu_panel.setFixedWidth(64 if settings.get('menu_collapsed') else 184)
         self.collapse_btn = QToolButton(); self.collapse_btn.setObjectName('Menu'); self.collapse_btn.setText('≡  접기'); self.collapse_btn.setToolTip('메뉴 접기'); self.collapse_btn.clicked.connect(self.toggle_collapse)
         toprow = QHBoxLayout(); toprow.setContentsMargins(0, 0, 0, 0); toprow.setSpacing(4); toprow.addWidget(self.collapse_btn, 1); mv.addLayout(toprow)
         self.btn_back = QToolButton(); self.btn_back.setObjectName('Mini'); self.btn_back.setToolTip('이전 화면 (Alt+←)'); self.btn_back.clicked.connect(lambda: self.nav_step(-1)); toprow.addWidget(self.btn_back)
@@ -309,6 +310,7 @@ class MainWindow(QMainWindow):
             si = ui_icons.icon('menu_back', tc, 20); eb.setIcon(si if si is not None else glyph_icon('back', tc))
         from PySide6.QtGui import QColor
         self.editor.editor.muted = QColor(p['secondary']); self.editor.apply_icons(self.mode)
+        if hasattr(self, 'home') and hasattr(self, 'stage_root'): self.update_stage()
         from PySide6.QtWidgets import QTableView
         for tv in self.findChildren(QTableView):               # v2.0 표: 행 44·머리 40 (따로 정한 표는 그대로)
             vh = tv.verticalHeader()
@@ -324,6 +326,16 @@ class MainWindow(QMainWindow):
         for k, b in self.menu_buttons.items(): b.setVisible(k not in hidden)
 
     # ---------------------------------------------------------------- 시작 화면 (작가 요청 2026-12-08)
+    def update_stage(self):
+        """그림 배경: 시작 화면(책장 보기)·작품 정보 화면에서만, 기본 테마 라이트 모드일 때."""
+        import ui_stage
+        kind = None
+        if ui_stage.allowed(self.settings) and self.stack.currentWidget() is self.home and not self.focus_mode:
+            if self._start_mode and self.home._is_book(): kind = 'start'
+            elif not self._start_mode and self.home.view_stack.currentIndex() == 1: kind = 'detail'
+        self.stage_root.set_stage(kind)
+        self.home.set_stage(kind)
+
     def _enter_start(self):
         self._start_mode = True
         for w in (self.menu_panel, self.detail, self.reference, self.tabbar): w.hide()       # '이전 탭 복원' 단추는 시작 화면에서도 보임
@@ -428,6 +440,7 @@ class MainWindow(QMainWindow):
         self._fold_override = False; self.fit_panels(); QTimer.singleShot(0, self, self.fit_panels)   # 화면 배치가 끝난 뒤 한 번 더
         if key not in ('home', 'settings', 'backup'): self._work_menu = key
         self.settings.set('last_menu', key); self.remember_pos(); self.settings.save()
+        self.update_stage()
 
     # ---------------------------------------------------------------- work handling
     def _exists(self, id):

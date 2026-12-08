@@ -96,18 +96,22 @@ class HomePage(QWidget):
         self.hide_btn = QPushButton('제목·표지 숨김'); self.hide_btn.setCheckable(True); self.hide_btn.setChecked(bool(app.settings.get('hide_titles')))
         self.hide_btn.setToolTip('옆 사람에게 작품 제목·표지·소개가 보이지 않게 화면 표시만 가립니다. 작품은 바뀌지 않으며 암호화가 아닙니다.')
         self.hide_btn.toggled.connect(self.set_hidden); trow.addWidget(self.hide_btn)
-        b = QPushButton('화면 가리기'); b.setToolTip('지금 화면 전체를 바로 가립니다 (Ctrl+Shift+L, 암호화 아님)'); b.clicked.connect(lambda: app.cover_screen()); trow.addWidget(b)
-        b = QPushButton('종료'); b.setToolTip('저장한 뒤 프로그램을 닫습니다'); b.clicked.connect(lambda: app.close()); trow.addWidget(b)
-        lay.addWidget(label('가상 데이터 전용 개발 버전 · 실제 원고 입력 금지 (최종 보안 검증 전)', 'Muted'))
+        b = QPushButton('화면 가리기'); b.setToolTip('지금 화면 전체를 바로 가립니다 (Ctrl+Shift+L, 암호화 아님)'); b.clicked.connect(lambda: app.cover_screen()); trow.addWidget(b); self.cover_btn = b
+        b = QPushButton('종료'); b.setToolTip('저장한 뒤 프로그램을 닫습니다'); b.clicked.connect(lambda: app.close()); trow.addWidget(b); self.exit_btn = b
+        from PySide6.QtWidgets import QToolButton as _TB
+        self.stage_menu_btn = _TB(); self.stage_menu_btn.setObjectName('StageMenu'); self.stage_menu_btn.setText('메뉴'); self.stage_menu_btn.setToolTip('새 작품·백업·내보내기·검색 도구·보기·제목 숨김·화면 가리기·종료')
+        self.stage_menu_btn.setToolButtonStyle(Qt.ToolButtonTextBesideIcon); self.stage_menu_btn.clicked.connect(self._stage_menu); self.stage_menu_btn.hide(); trow.addWidget(self.stage_menu_btn)
+        self._stage = None
+        self.dev_note = label('가상 데이터 전용 개발 버전 · 실제 원고 입력 금지 (최종 보안 검증 전)', 'Muted'); self.dev_note.setObjectName('DevNote'); self.dev_note.setWordWrap(False); lay.addWidget(self.dev_note, 0, Qt.AlignLeft)
         grid = QGridLayout(); grid.setSpacing(12); lay.addLayout(grid, 1); self._grid = grid
         # recent / works list
         w, l = panel(); grid.addWidget(w, 0, 0, 2, 1)
         self.works_heading = label('작품 목록', 'Heading'); l.addWidget(self.works_heading)
         self.action_row = FlowLayout(); l.addLayout(self.action_row)      # UI 개정: 주요 동작을 위쪽에 모음 (기능은 그대로)
-        b = QPushButton('새 작품 만들기'); b.setObjectName('Primary'); b.clicked.connect(self.new_work); self.action_row.addWidget(b)
-        b = QPushButton('선택 작품 열기'); b.clicked.connect(self.open_selected); self.action_row.addWidget(b)
-        b = QPushButton('작품 백업'); b.clicked.connect(self.backup_selected); self.action_row.addWidget(b)
-        b = QPushButton('내보내기'); b.clicked.connect(lambda: self.app.go('export')); self.action_row.addWidget(b)
+        b = QPushButton('새 작품 만들기'); b.setObjectName('Primary'); b.clicked.connect(self.new_work); self.action_row.addWidget(b); self._action_btns = [b]
+        b = QPushButton('선택 작품 열기'); b.clicked.connect(self.open_selected); self.action_row.addWidget(b); self._action_btns.append(b)
+        b = QPushButton('작품 백업'); b.clicked.connect(self.backup_selected); self.action_row.addWidget(b); self._action_btns.append(b)
+        b = QPushButton('내보내기'); b.clicked.connect(lambda: self.app.go('export')); self.action_row.addWidget(b); self._action_btns.append(b)
         self.tools_btn = QPushButton('검색·정리 도구 더 보기'); self.tools_btn.setCheckable(True); self.tools_btn.setToolTip('검색, 필터, 폴더, 휴지통, 보기 설정을 펼치거나 접습니다 (기능은 그대로)')
         self.tools_btn.toggled.connect(lambda _on: self._apply_shelf_layout()); self.action_row.addWidget(self.tools_btn)
         from ui_worksearch import SearchBar
@@ -219,7 +223,7 @@ class HomePage(QWidget):
         l.addWidget(label('할 일 목록', 'Heading')); self.todo_list = QListWidget(); self.todo_list.setMaximumHeight(120); self.todo_list.itemChanged.connect(self._todo_toggled); l.addWidget(self.todo_list)
         self.home_cards['status'] = self.status_panel; self.home_cards['detail'] = self.detail_panel
         for k in ('last', 'recent', 'overview', 'today', 'memo', 'todo'): self.home_cards[k].layout().addStretch(1)     # 옆 카드와 높이를 맞출 때 제목이 가운데로 뜨지 않게 위쪽 정렬
-        b = QPushButton('시작 화면 카드 표시…'); b.clicked.connect(self.card_settings); lay.addWidget(b, 0, Qt.AlignRight)
+        b = QPushButton('시작 화면 카드 표시…'); b.clicked.connect(self.card_settings); lay.addWidget(b, 0, Qt.AlignRight); self.card_btn = b
         grid.setColumnStretch(0, 3); grid.setColumnStretch(1, 2)
         from ui_workdetail import WorkDetailView
         self.detail_view = WorkDetailView(); self.view_stack = QStackedWidget(); self.view_stack.addWidget(self.body); self.view_stack.addWidget(self.detail_view)
@@ -546,7 +550,12 @@ class HomePage(QWidget):
             for b in getattr(self, '_chip_btns', {}).values(): b.setVisible(more)
             right = (not book) or sel or more
             self._grid.setColumnStretch(0, 3 if right else 1); self._grid.setColumnStretch(1, 2 if right else 0)
-        self.works_stack.setMinimumHeight(460 if book else 0)
+        self.works_stack.setMinimumHeight(380 if book else 0)
+        if hasattr(self, 'card_btn'): self.card_btn.setVisible(more)
+        # 그림 시작 화면: 단추 줄을 오른쪽 위 '메뉴' 하나로 모음(기능은 메뉴 안에 그대로). 검색·정리 도구를 펼치면 예전 단추 줄로 돌아옴
+        clean = getattr(self, '_stage', None) == 'start' and book and not more
+        for w in [self.hide_btn, self.cover_btn, self.exit_btn, self.view_mode] + self._action_btns: w.setVisible(not clean)
+        self.tools_btn.setVisible(book and not clean); self.stage_menu_btn.setVisible(clean)              # 책장 보기: 카드 설정도 '더 보기' 안에(카드가 그때만 보이므로)
         self.shelf_alert.setVisible(book and not more and bool(self.alert_label.text()))
 
     def _sync_shelf(self, res):
@@ -559,7 +568,7 @@ class HomePage(QWidget):
         self.shelf.set_theme(s.get('mode'), pal['bg'], pal['text'], pal['primary'], fam)
         items = []
         for r0, _hit in res:
-            r = self._show(r0); items.append({'id': r0['id'], 'title': r['title'], 'cover': r.get('cover'), 'cover_png': r.get('cover_png'), 'author': r.get('author', ''), 'favorite': r['favorite'], 'pinned': r.get('pinned')})
+            r = self._show(r0); items.append({'id': r0['id'], 'title': r['title'], 'cover': r.get('cover') if r.get('cover_set', True) else '', 'cover_png': r.get('cover_png'), 'author': r.get('author', ''), 'favorite': r['favorite'], 'pinned': r.get('pinned')})
         self.shelf.set_items(items, self.selected())
 
     def open_detail_view(self, wid):
@@ -573,8 +582,10 @@ class HomePage(QWidget):
         from ui_workdetail import info_rows
         pr = r.get('prog', {}) or {}
         lines = f"진행률: {progress.fmt_percent(pr.get('percent'))} ({pr.get('basis', '-')})\n일정: {progress.schedule_lines(r.get('search', {}), pr)}"
+        if not r.get('cover_set', True): r = dict(r, cover='')          # 표지를 고르지 않은 작품: 책장과 같은 그림(작품마다 다르게)
         self.detail_view.show_work(r, s.get('mode'), fam, info_rows(r, s.get('work_pos').get(wid)), lines)
         self.view_stack.setCurrentIndex(1)
+        self._stage_changed()
 
     def _shelf_pick(self, wid):
         """시작 화면에서 책을 누르면 그 작품을 열고 작품 정보 화면으로(메뉴가 다시 보임)."""
@@ -592,6 +603,39 @@ class HomePage(QWidget):
 
     def close_detail_view(self):
         self.view_stack.setCurrentIndex(0)
+        self._stage_changed()
+
+    def _stage_changed(self):
+        f = getattr(self.app, 'update_stage', None)
+        if f and hasattr(self.app, 'stage_root'): f()
+
+    def _stage_menu(self):
+        """시작 화면 '메뉴': 단추 줄에 있던 기능을 그대로 모은 것(새 기능 없음)."""
+        from PySide6.QtWidgets import QMenu
+        m = QMenu(self)
+        m.addAction('새 작품 만들기', self.new_work)
+        a = m.addAction('선택 작품 열기', self.open_selected); a.setEnabled(bool(self.selected()))
+        m.addAction('작품 백업', self.backup_selected); m.addAction('내보내기', lambda: self.app.go('export'))
+        m.addSeparator(); m.addAction('검색·정리 도구 펼치기', lambda: self.tools_btn.setChecked(True))
+        vm = m.addMenu('보기 바꾸기')
+        for i in range(self.view_mode.count()):
+            a = vm.addAction(self.view_mode.itemText(i)); a.setCheckable(True); a.setChecked(i == self.view_mode.currentIndex()); a.triggered.connect(lambda _=False, j=i: self.view_mode.setCurrentIndex(j))
+        m.addSeparator()
+        a = m.addAction('제목·표지 숨김'); a.setCheckable(True); a.setChecked(self.hide_btn.isChecked()); a.toggled.connect(self.hide_btn.setChecked)
+        m.addAction('화면 가리기', lambda: self.app.cover_screen()); m.addAction('종료', lambda: self.app.close())
+        m.exec(self.stage_menu_btn.mapToGlobal(self.stage_menu_btn.rect().bottomLeft()))
+
+    def set_stage(self, kind):
+        """그림 배경 단계(ui_stage): 'start'면 책장을 진열대 그림으로, 'detail'이면 표지를 벽 선반 위에."""
+        self._stage = kind
+        try:
+            import ui_icons, ui_theme
+            ic = ui_icons.icon('tool_more', '#3C3B30', 20)
+            if ic is not None: self.stage_menu_btn.setIcon(ic)
+        except Exception: pass
+        self._apply_shelf_layout()
+        if hasattr(self, 'shelf'): self.shelf.set_painted(kind == 'start')
+        if hasattr(self, 'detail_view'): self.detail_view.set_stage(kind == 'detail')
 
     def _detail_edit(self, wid):
         self._select_work(wid); self.edit_info(); self.open_detail_view(wid) if wid in self._rows else None
