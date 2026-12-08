@@ -38,6 +38,12 @@ def palette(theme='butter_olive', mode='light'):
     return {'bg': bg, 'surface': surface, 'primary': primary, 'secondary': secondary, 'text': text, 'mode': mode, 'theme': theme}
 
 
+def menu_colors(p, sel_text='#3C3B30'):
+    """선택 메뉴 (배경, 글자). 기본 테마는 올리브, 다른 테마는 기존 보조색(명세 v2.0 04)."""
+    if p.get('theme', 'butter_olive') == 'butter_olive': return ('#899153', '#25251F') if p['mode'] == 'light' else ('#687742', '#FFFFFF')
+    return p['secondary'], sel_text
+
+
 def _mix(a, b, r):
     a = [int(a[i:i + 2], 16) for i in (1, 3, 5)]; b = [int(b[i:i + 2], 16) for i in (1, 3, 5)]
     return '#' + ''.join(f'{round(x * (1 - r) + y * r):02X}' for x, y in zip(a, b))
@@ -52,8 +58,7 @@ def stylesheet(p, ui_font_px=14, strong=False, title_family='', ui_family=''):
     arrow_l = (ASSETS / 'icons' / 'arrow_left.png').as_posix(); arrow_r = (ASSETS / 'icons' / 'arrow_right.png').as_posix()
     sel_text = d['sel_text']  # 버터 옐로 위 글자는 어두운 색으로 고정 (다크 모드 포함)
     # v2.0 선택 메뉴색: 기본 테마는 올리브(라이트 #899153 + 어두운 글자 #25251F = 대비 4.58, 다크 #687742 + 흰 글자 4.88). 다른 테마는 기존 보조색.
-    if p.get('theme', 'butter_olive') == 'butter_olive': msel, msel_t = (('#899153', '#25251F') if p['mode'] == 'light' else ('#687742', '#FFFFFF'))
-    else: msel, msel_t = p['secondary'], sel_text
+    msel, msel_t = menu_colors(p, sel_text)
     q = lambda f: f.replace('\\', '').replace('"', '')       # 12-3: 설치 글꼴 이름만(따옴표·역슬래시 제거)
     title_css = f' font-family: "{q(title_family)}";' if title_family else ''      # 큰 제목·화면 제목: 마루부리(설치되어 있을 때)
     ui_css = f' font-family: "{q(ui_family)}";' if ui_family else ''               # 메뉴·단추·목록: Pretendard(설치되어 있을 때)

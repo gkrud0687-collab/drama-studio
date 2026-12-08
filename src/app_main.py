@@ -277,7 +277,14 @@ class MainWindow(QMainWindow):
         QApplication.instance().setProperty('ui_mode', self.settings.get('mode'))
         QApplication.instance().setStyleSheet(stylesheet(p, self.settings.get('ui_font_px'), bool(self.settings.get('theme_strong')),
                                                          fontprefs.title_family(self.settings, fams), fontprefs.ui_family(self.settings, fams)))
+        import ui_icons
+        from ui_theme import menu_colors
+        _svg_menu = {'home': 'menu_project_info', 'write': 'menu_writing', 'episodes': 'menu_episodes', 'characters': 'menu_characters', 'relations': 'menu_relations', 'names': 'menu_names',
+                     'planning': 'menu_planning', 'backup': 'menu_backup', 'timeline': 'menu_timeline', 'notes': 'menu_memo_todo', 'records': 'menu_write_log', 'export': 'menu_export', 'settings': 'menu_settings'}
+        import contrast; _msel, _msel_t = menu_colors(p, contrast.derived(p, bool(self.settings.get('theme_strong')))['sel_text'])
         for key, name, _ in MENUS:
+            si = ui_icons.icon(_svg_menu[key], p['text'], 24, on_color=_msel_t)       # v2.0 선 아이콘(SVG). 그릴 수 없으면 기존 PNG 아이콘으로 대신
+            if si is not None: self.menu_buttons[key].setIcon(si); continue
             f = icon_file({'home': 'home', 'write': 'write', 'episodes': 'episodes', 'characters': 'person', 'relations': 'network', 'names': 'book', 'planning': 'plan',
                            'timeline': 'timeline', 'notes': 'note', 'records': 'chart', 'export': 'export', 'backup': 'sync', 'settings': 'settings'}[key], self.mode)
             if f: self.menu_buttons[key].setIcon(QIcon(str(f)))
