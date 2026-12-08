@@ -157,8 +157,8 @@ class MainWindow(QMainWindow):
         root = QWidget(); self.setCentralWidget(root)
         h = QHBoxLayout(root); h.setContentsMargins(12, 12, 12, 0); h.setSpacing(10)
         # first sidebar: 13 common menus (12-6)
-        self.menu_panel = QFrame(); self.menu_panel.setObjectName('Panel'); mv = QVBoxLayout(self.menu_panel); mv.setContentsMargins(8, 10, 8, 10); mv.setSpacing(4); self.menu_panel.setFixedWidth(64 if settings.get('menu_collapsed') else 184)
-        self.collapse_btn = QToolButton(); self.collapse_btn.setObjectName('Menu'); self.collapse_btn.setText('≡  메뉴 접기'); self.collapse_btn.clicked.connect(self.toggle_collapse)
+        self.menu_panel = QFrame(); self.menu_panel.setObjectName('Panel'); mv = QVBoxLayout(self.menu_panel); mv.setContentsMargins(6, 10, 6, 10); mv.setSpacing(4); self.menu_panel.setFixedWidth(64 if settings.get('menu_collapsed') else 184)
+        self.collapse_btn = QToolButton(); self.collapse_btn.setObjectName('Menu'); self.collapse_btn.setText('≡  접기'); self.collapse_btn.setToolTip('메뉴 접기'); self.collapse_btn.clicked.connect(self.toggle_collapse)
         toprow = QHBoxLayout(); toprow.setContentsMargins(0, 0, 0, 0); toprow.setSpacing(4); toprow.addWidget(self.collapse_btn, 1); mv.addLayout(toprow)
         self.btn_back = QToolButton(); self.btn_back.setObjectName('Mini'); self.btn_back.setToolTip('이전 화면 (Alt+←)'); self.btn_back.clicked.connect(lambda: self.nav_step(-1)); toprow.addWidget(self.btn_back)
         self.btn_fwd = QToolButton(); self.btn_fwd.setObjectName('Mini'); self.btn_fwd.setToolTip('다음 화면 (Alt+→)'); self.btn_fwd.clicked.connect(lambda: self.nav_step(1)); toprow.addWidget(self.btn_fwd)
@@ -233,7 +233,7 @@ class MainWindow(QMainWindow):
         # status bar (12-7: 저장·동기화·글자 수·현재 씬·확대율)
         sb = QStatusBar(); self.setStatusBar(sb)
         self.st_save = QLabel('저장: -'); self.st_sync = QLabel(''); self.st_count = QLabel(''); self.st_scene = QLabel(''); self.st_zoom = QLabel('')
-        for w in (self.st_save, self.st_sync, self.st_count, self.st_scene, self.st_zoom): sb.addWidget(w)
+        for w in (self.st_save, self.st_sync, self.st_count, self.st_scene, self.st_zoom): w.setMinimumWidth(40); sb.addWidget(w)      # v2.0: 글자 13px로 커져도 창 최소 폭을 늘리지 않게(좁으면 잘림)
         self.refresh_sync_status()
         from PySide6.QtWidgets import QProgressBar
         self.st_prog = QProgressBar(); self.st_prog.setObjectName('StatusProg'); self.st_prog.setMaximumWidth(110); self.st_prog.setMinimumWidth(0); self.st_prog.setFixedHeight(16); self.st_prog.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed); self.st_prog.setRange(0, 100); self.st_prog.setFormat('진행률 %p%'); self.st_prog.setToolTip('완료로 표시한 회차 ÷ 목표 회차(없으면 전체 회차)'); self.st_prog.hide()
@@ -306,7 +306,7 @@ class MainWindow(QMainWindow):
             b = self.menu_buttons[key]; b.setText('' if c else '  ' + name)
             b.setToolButtonStyle(Qt.ToolButtonIconOnly if c else Qt.ToolButtonTextBesideIcon)
         self.menu_panel.setFixedWidth(64 if c else 184)
-        self.collapse_btn.setText('≡' if c else '≡  메뉴 접기'); self.work_label.setVisible(not c); self.btn_back.setVisible(not c); self.btn_fwd.setVisible(not c)
+        self.collapse_btn.setText('≡' if c else '≡  접기'); self.work_label.setVisible(not c); self.btn_back.setVisible(not c); self.btn_fwd.setVisible(not c)
         self.settings.set('menu_collapsed', c); self.settings.save()
 
     def refresh_progress(self):
