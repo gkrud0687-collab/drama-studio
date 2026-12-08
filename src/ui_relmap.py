@@ -7,7 +7,7 @@ from ui_flow import FlowLayout
 import math
 import relmap
 from pathlib import Path
-from PySide6.QtCore import Qt, QRectF, QPointF, Signal, QObject
+from PySide6.QtCore import Qt, QRectF, QPointF, QLineF, Signal, QObject
 from PySide6.QtGui import (QPainter, QPen, QBrush, QColor, QPainterPath, QPixmap, QFont, QFontMetrics, QImage,
                            QPolygonF, QIcon, QPainterPathStroker)
 from PySide6.QtWidgets import (QFrame, QWidget, QVBoxLayout, QHBoxLayout, QGraphicsScene, QGraphicsView, QGraphicsItem,
@@ -100,13 +100,58 @@ class NodeItem(QGraphicsObject):
             p.drawText(QRectF(r.left() + 74, r.top() + 42, w - 80, 20), Qt.AlignLeft, QFontMetrics(p.font()).elidedText(self.sub, Qt.ElideRight, int(w - h - 8)))
             p.drawText(QRectF(r.left() + 10, r.top() + 80, w - 20, h - 86), Qt.AlignLeft | Qt.TextWordWrap, self.intro or '')
 
+    GUIDE_NEAR = 6     # 작가 요청 2026-12-08: 끌 때 다른 인물 칸과 줄이 맞으면 점선 표시 + 그 줄에 붙임
+
+    def mousePressEvent(self, e):
+        self._drag = True; super().mousePressEvent(e)
+
+    def _align(self, pos):
+        sc = self.scene()
+        if sc is None or len(sc.selectedItems()) > 1: return pos, []
+        w, h = self.size(); x, y = pos.x(), pos.y(); n = self.GUIDE_NEAR
+        mine_x = (x - w / 2, x, x + w / 2); mine_y = (y - h / 2, y, y + h / 2)
+        best_x = best_y = None
+        for it in sc.items():
+            if it is self or not isinstance(it, NodeItem) or not it.isVisible(): continue
+            ow, oh = it.size(); ox, oy = it.pos().x(), it.pos().y()
+            for tx in (ox - ow / 2, ox, ox + ow / 2):
+                for mx in mine_x:
+                    d = tx - mx
+                    if abs(d) <= n and (best_x is None or abs(d) < abs(best_x[0])): best_x = (d, tx, it)
+            for ty in (oy - oh / 2, oy, oy + oh / 2):
+                for my in mine_y:
+                    d = ty - my
+                    if abs(d) <= n and (best_y is None or abs(d) < abs(best_y[0])): best_y = (d, ty, it)
+        lines = []
+        if best_x: x += best_x[0]
+        if best_y: y += best_y[0]
+        if best_x:
+            o = best_x[2]; oh = o.size()[1]; top = min(y - h / 2, o.pos().y() - oh / 2) - 12; bot = max(y + h / 2, o.pos().y() + oh / 2) + 12
+            lines.append(QLineF(best_x[1], top, best_x[1], bot))
+        if best_y:
+            o = best_y[2]; ow = o.size()[0]; lf = min(x - w / 2, o.pos().x() - ow / 2) - 12; rt = max(x + w / 2, o.pos().x() + ow / 2) + 12
+            lines.append(QLineF(lf, best_y[1], rt, best_y[1]))
+        return QPointF(x, y), lines
+
+    def _show_guides(self, lines):
+        sc = self.scene()
+        if sc is None: return
+        old = getattr(sc, '_guides', [])
+        for g in old: sc.removeItem(g)
+        sc._guides = []
+        pen = QPen(QColor(self.pal.get('accent') or '#899153'), 1, Qt.DashLine); pen.setCosmetic(True)
+        for ln in lines:
+            g = sc.addLine(ln, pen); g.setZValue(10); g.setData(0, 'guide'); sc._guides.append(g)
+
     def itemChange(self, change, value):
+        if change == QGraphicsItem.ItemPositionChange and getattr(self, '_drag', False):
+            pos, lines = self._align(value); self._show_guides(lines); return pos
         if change == QGraphicsItem.ItemPositionHasChanged:
             for e in self.edges: e.rebuild()   # 노드 이동 시 연결된 선만 갱신 (13-4)
         return super().itemChange(change, value)
 
     def mouseReleaseEvent(self, e):
-        super().mouseReleaseEvent(e)
+        super().mouseReleaseEvent(e); self._drag = False; self._show_guides([])
         g = getattr(self, 'snap_grid', 0)
         if g and not self.d.get('locked'): self.setPos(relmap.snap(self.pos().x(), g), relmap.snap(self.pos().y(), g))   # 3-7 스냅(격자 맞춤)
         self.moved.emit(self.cid, self.pos().x(), self.pos().y())   # 이동 종료 시 한 번 저장
@@ -423,13 +468,27 @@ class RelationsPage(QWidget):
         super().__init__(); self.app = app; self.map_id = None; self.nodes = {}; self.edge_items = {}
         lay = QVBoxLayout(self)
         from ui_header import PageTitle; lay.addWidget(PageTitle('relations', '관계도'))
+        # 작가 요청 2026-12-08: 도구 줄 4줄 → 자주 쓰는 한 줄만, 나머지는 '도구 더 보기'로 접기(기능은 그대로)
         bar = FlowLayout(); lay.addLayout(bar)        # 12-16: 좁은 창에서는 다음 줄로
         self.maps = QComboBox(); self.maps.currentIndexChanged.connect(self.load_map); bar.addWidget(self.maps, 1)
-        for text, fn in (('새 관계도', self.new_map), ('배경 전환', self.toggle_bg), ('관계도 복제', self.dup_map)):
+        self.add_char = QComboBox(); bar.addWidget(self.add_char, 1)
+        b = QPushButton('인물 배치'); b.setObjectName('Primary'); b.clicked.connect(self.place); bar.addWidget(b)
+        for text, fn in (('관계선 추가', self.add_edge), ('선택 항목 제거', self.remove_selected), ('전체 보기', self.fit)):
             b = QPushButton(text); b.clicked.connect(fn); bar.addWidget(b)
+            if fn == self.add_edge: b.setToolTip('노드 2개를 고른 뒤 누르세요 (Ctrl+누르기로 여러 개 선택)')
         from PySide6.QtWidgets import QToolButton, QMenu
         st = app.settings
-        mb = QToolButton(); mb.setText('그룹·디자인'); mb.setPopupMode(QToolButton.InstantPopup); dm = QMenu(mb); mb.setMenu(dm); bar.addWidget(mb); self.design_btn = mb
+        fs = dict(st.get('fold_state') or {})
+        if not fs.get('reltoolsm'):        # 한 번만: 기존 기기도 새 기본(도구 접힘)으로
+            fs['reltoolsm'] = True; st.set('fold_state', fs); st.set('relmap_toolbar', False); st.save()
+        self.more_btn = QToolButton(); self.more_btn.setText('도구 더 보기'); self.more_btn.setCheckable(True); self.more_btn.setObjectName('FoldMore')
+        self.more_btn.setChecked(st.get('relmap_toolbar')); self.more_btn.toggled.connect(lambda on: self.tools_act.setChecked(on)); bar.addWidget(self.more_btn)
+        self.tools = QWidget(); tv = QVBoxLayout(self.tools); tv.setContentsMargins(0, 0, 0, 0)   # 12-9 도구 모음 숨김
+        bar0 = FlowLayout(); tv.addLayout(bar0)
+        bar0.addWidget(QLabel('관계도'))
+        for text, fn in (('새 관계도', self.new_map), ('배경 전환', self.toggle_bg), ('관계도 복제', self.dup_map)):
+            b = QPushButton(text); b.clicked.connect(fn); bar0.addWidget(b)
+        mb = QToolButton(); mb.setText('그룹·디자인'); mb.setPopupMode(QToolButton.InstantPopup); dm = QMenu(mb); mb.setMenu(dm); bar0.addWidget(mb); self.design_btn = mb
         gm = dm.addMenu('그룹 영역')
         gm.addAction('그룹 영역 추가', self.add_group); gm.addAction('선택 그룹 편집…', self.edit_group)
         gm.addAction('선택 그룹 접기/펼치기', self.toggle_group); gm.addAction('선택 그룹 삭제 (인물 유지)', self.delete_group)
@@ -440,16 +499,13 @@ class RelationsPage(QWidget):
         dm.addSeparator()
         self.mini_act = dm.addAction('미니맵 보기'); self.mini_act.setCheckable(True); self.mini_act.setChecked(st.get('relmap_minimap')); self.mini_act.toggled.connect(self.set_minimap)
         self.tools_act = dm.addAction('도구 모음 보기'); self.tools_act.setCheckable(True); self.tools_act.setChecked(st.get('relmap_toolbar')); self.tools_act.toggled.connect(self.set_toolbar)
-        bar.addSpacing(12)
-        self.add_char = QComboBox(); bar.addWidget(self.add_char, 1)
-        b = QPushButton('인물 배치'); b.setObjectName('Primary'); b.clicked.connect(self.place); bar.addWidget(b)
-        self.tools = QWidget(); tv = QVBoxLayout(self.tools); tv.setContentsMargins(0, 0, 0, 0); lay.addWidget(self.tools)   # 12-9 도구 모음 숨김
+        bar0.addStretch(); lay.addWidget(self.tools)
         bar2 = FlowLayout(); tv.addLayout(bar2)
         self.node_style = QComboBox(); [self.node_style.addItem(NODE_STYLE_NAMES[k], k) for k in NODE_STYLES]; bar2.addWidget(QLabel('노드 모양')); bar2.addWidget(self.node_style)
         self.node_size = QComboBox(); [self.node_size.addItem(n, k) for k, n in (('small', '소'), ('medium', '중'), ('large', '대'))]; bar2.addWidget(self.node_size)
         b = QPushButton('선택 노드에 적용'); b.clicked.connect(self.apply_node_style); bar2.addWidget(b)
-        for text, fn in (('관계선 추가 (노드 2개 선택)', self.add_edge), ('선택 관계선 편집', self.edit_edge), ('선택 항목 제거', self.remove_selected),
-                         ('확대', lambda: self.view.scale(1.15, 1.15)), ('축소', lambda: self.view.scale(1 / 1.15, 1 / 1.15)), ('전체 보기', self.fit), ('내보내기…', self.export)):
+        for text, fn in (('선택 관계선 편집', self.edit_edge),
+                         ('확대', lambda: self.view.scale(1.15, 1.15)), ('축소', lambda: self.view.scale(1 / 1.15, 1 / 1.15)), ('내보내기…', self.export)):
             b = QPushButton(text); b.clicked.connect(fn); bar2.addWidget(b)
         bar2.addStretch()
         bar3 = FlowLayout(); tv.addLayout(bar3)
@@ -595,6 +651,7 @@ class RelationsPage(QWidget):
 
     def set_toolbar(self, on):
         st = self.app.settings; st.set('relmap_toolbar', bool(on)); st.save(); self.tools.setVisible(bool(on))
+        if self.more_btn.isChecked() != bool(on): self.more_btn.setChecked(bool(on))
 
     def set_bg_mode(self, mode):
         st = self.app.settings; st.set('relmap_bg_mode', mode); st.save()
