@@ -956,8 +956,8 @@ k: v for k, v in self.settings.get('recent_opened').items() if k != id}; ro[id] 
         import fontprefs     # 12-3: 편집기 글꼴·자간은 이 PC 화면 표시만(출력 양식 글꼴과 별개)
         fam = fontprefs.editor_family(self.settings).replace('"', '').replace('\\', '')
         ed.setStyleSheet(f'font-size: {pt}pt;' + (f' font-family: "{fam}";' if fam else ''))
-        f = ed.font(); f.setLetterSpacing(QFont.PercentageSpacing, fontprefs.spacing(self.settings)); ed.setFont(f); ed.document().setDefaultFont(f); ed.autocomplete = self.settings.get('autocomplete'); ed.auto_format = self.settings.get('editor_auto_format')
-        self.editor.enter_hint.setText('Enter: 다음 블록 · Shift+Enter: 줄바꿈 · 화자 줄에서 이름 입력 후 Enter' if ed.auto_format else
+        f = ed.font(); f.setLetterSpacing(QFont.PercentageSpacing, fontprefs.spacing(self.settings)); ed.setFont(f); ed.document().setDefaultFont(f); ed.autocomplete = self.settings.get('autocomplete'); ed.auto_format = self.settings.get('editor_auto_format'); ed.colon_to_speaker = self.settings.get('editor_colon_speaker')
+        self.editor.enter_hint.setText(("'이름 :' 치면 대사 · " if ed.colon_to_speaker else '') + 'Enter 다음 줄 · Shift+Enter 줄바꿈 · Ctrl+2 화자 · Ctrl+F 찾기' if ed.auto_format else
                                        '자동 서식 꺼짐 · 유형은 Ctrl+1~5')
         self.editor.enter_hint.setToolTip(self.editor.enter_hint.text())
         if not ed.autocomplete: ed.popup.hide()

@@ -1040,12 +1040,16 @@ class EditorPage(QWidget):
         ds.setMenu(dm); vrow.addWidget(ds); self.display_btn = ds
         self.full_btn = QPushButton('전체 화면'); self.full_btn.setToolTip('창을 전체 화면으로 바꾸고 집중 모드로 집필 (다시 누르면 원래대로)'); self.full_btn.clicked.connect(self.toggle_fullscreen); vrow.addWidget(self.full_btn); vrow.addStretch(1)
         fr = QPushButton('찾기·바꾸기'); fr.setToolTip('Ctrl+F / Ctrl+H'); fr.clicked.connect(app.find_replace); head.addWidget(fr)
-        vb = QPushButton('원고 버전'); vb.setToolTip('이름을 붙여 원고 상태를 저장하고 비교·씬 복원'); vb.clicked.connect(lambda: app.open_versions()); head.addWidget(vb)
+        vb = QPushButton('원고 버전'); vb.setToolTip('이름을 붙여 원고 상태를 저장하고 비교·씬 복원'); vb.clicked.connect(lambda: app.open_versions()); vrow.insertWidget(vrow.count() - 1, vb)
         bk = QPushButton('북마크'); bk.setToolTip('지금 커서 위치를 북마크로 저장 (목록은 집필 기록 → 집필 보조)'); bk.clicked.connect(self.add_bookmark); self._mark_btns = [bk]
         rv = QPushButton('수정 표시'); rv.setToolTip('고칠 곳 표시: 선택한 글자(없으면 그 줄)에 표시와 메모를 남깁니다. 원고 글자는 바꾸지 않습니다. 목록은 집필 보조 → 수정 표시'); rv.clicked.connect(self.add_revmark); self._mark_btns.append(rv)
-        for b_ in self._mark_btns: vrow.insertWidget(vrow.count() - 1, b_)
+        # 작가 요청 2026-12-08: 위에는 쓰면서 바로 쓰는 것만, 나머지(보기·출력·버전·전체 화면 등)는 '더 보기'로 접기 (기능은 그대로)
+        st0 = dict(app.settings.get('fold_state') or {})
+        self.more_btn = QToolButton(); self.more_btn.setText('더 보기'); self.more_btn.setObjectName('FoldMore'); self.more_btn.setCheckable(True)
+        self.more_btn.setToolTip('보기 전환·출력 미리보기·보기 설정·전체 화면·원고 버전·서식 초기화·확대/축소'); head.addWidget(self.more_btn)
         self.focus_btn = QPushButton('집중 모드'); self.focus_btn.setObjectName('Primary'); self.focus_btn.clicked.connect(app.toggle_focus); head.addWidget(self.focus_btn)
-        lay.addLayout(self._view_row)
+        self.more_box = QWidget(); self.more_box.setLayout(vrow); lay.addWidget(self.more_box)
+        self.more_btn.setChecked(bool(st0.get('writemore', False))); self.more_box.setVisible(self.more_btn.isChecked()); self.more_btn.toggled.connect(self._more_toggled)
         self.toolbar = QWidget(); bar = QHBoxLayout(self.toolbar); bar.setContentsMargins(0, 0, 0, 0); lay.addWidget(self.toolbar)
         self.kind = QComboBox(); self.kind.addItems([KIND_NAMES[k] for k in ('action', 'speaker', 'parenthetical', 'transition', 'other')])
         self.kind.setToolTip('블록 유형 (Ctrl+1 지문 · Ctrl+2 화자 · Ctrl+3 괄호 지문 · Ctrl+4 전환 · Ctrl+5 기타)')
@@ -1056,13 +1060,16 @@ class EditorPage(QWidget):
         self.dtype.setToolTip('대사 유형 (대사 줄에서만, 작가가 직접 지정 · 원고 글자는 바뀌지 않음)'); self.dtype.setAccessibleName('대사 유형')
         self.dtype.activated.connect(lambda i: self.editor.set_dtype(self.dtype.itemData(i)))
         bar.addWidget(self.dtype)
-        rf = QPushButton('서식 초기화'); rf.setToolTip('선택한 대사의 대사 유형을 일반으로 (글자는 그대로, 실행 취소 가능)'); rf.clicked.connect(self.reset_format); bar.addWidget(rf); self.reset_btn = rf
+        rf = QPushButton('서식 초기화'); rf.setToolTip('선택한 대사의 대사 유형을 일반으로 (글자는 그대로, 실행 취소 가능)'); rf.clicked.connect(self.reset_format); vrow.insertWidget(vrow.count() - 1, rf); self.reset_btn = rf
         self.tool_buttons = []
-        for name, tip, fn in (('undo', '실행 취소', lambda: self.editor.undo()), ('redo', '다시 실행', lambda: self.editor.redo()),
+        for name, tip, fn in (('undo', '실행 취소 (Ctrl+Z)', lambda: self.editor.undo()), ('redo', '다시 실행 (Ctrl+Y)', lambda: self.editor.redo()),
                               ('zoom_in', '확대', lambda: self.zoom(1)), ('zoom_out', '축소', lambda: self.zoom(-1))):
             b = QPushButton(); b.setObjectName('IconBtn'); b.setToolTip(tip); b.setAccessibleName(tip); b.setProperty('icon_name', name)
-            b.clicked.connect(fn); bar.addWidget(b); self.tool_buttons.append(b)
-        bar.addStretch()
+            b.clicked.connect(fn); self.tool_buttons.append(b)
+            if name.startswith('zoom'): vrow.insertWidget(vrow.count() - 1, b)
+            else: bar.addWidget(b)
+        for b_ in self._mark_btns: bar.addWidget(b_)
+        bar.addSpacing(8)
         self.enter_hint = label('Enter: 다음 블록 · Shift+Enter: 줄바꿈 · 화자 줄에서 이름 입력 후 Enter', 'Muted', False); bar.addWidget(self.enter_hint, 1)
         self.enter_hint.setWordWrap(True); self.enter_hint.setMinimumWidth(120)        # 12-16: 좁은 창에서는 줄바꿈
         from PySide6.QtWidgets import QSizePolicy
@@ -1084,6 +1091,10 @@ class EditorPage(QWidget):
         self.empty = EmptyState('empty_scenes', '씬이 없습니다', '회차·씬 화면에서 회차와 씬을 먼저 만들어 주세요.', app.mode)
         lay.addWidget(self.empty); self.empty.hide()
         self.set_enabled(False)
+
+    def _more_toggled(self, on):
+        self.more_box.setVisible(on)
+        st = self.app.settings; fs = dict(st.get('fold_state') or {}); fs['writemore'] = bool(on); st.set('fold_state', fs); st.save()
 
     def apply_icons(self, mode):
         import ui_icons

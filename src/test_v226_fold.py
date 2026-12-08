@@ -46,4 +46,23 @@ class FoldTest(unittest.TestCase):
         b.setPos(404, 4); self.assertEqual(b.pos().y(), 4)                             # 끌 때만 붙음
 
 
+class ColonSpeakerTest(unittest.TestCase):
+    def _ed(self):
+        from ui_editor import ScriptEditor
+        cands = [{'id': 'c1', 'name': '도현', 'display': '', 'role': '', 'homonym': False, 'note': ''}]
+        return ScriptEditor(candidates=lambda q: [c for c in cands if c['name'].startswith(q)], name_of=lambda sid: '도현')
+
+    def test_colon_makes_dialogue(self):
+        ed = self._ed(); ed.insertPlainText('도현 :'); app.processEvents(); app.processEvents()
+        self.assertEqual(ed.block_kind(), 'dialogue'); self.assertEqual(ed.textCursor().block().text(), '')
+        ed.insertPlainText('아직도 거기 있어?'); self.assertEqual(ed.block_kind(), 'dialogue')
+        ed.undo(); ed.undo(); app.processEvents()
+
+    def test_unregistered_or_off_stays_action(self):
+        ed = self._ed(); ed.insertPlainText('장소:'); app.processEvents(); app.processEvents()
+        self.assertEqual(ed.block_kind(), 'action'); self.assertEqual(ed.textCursor().block().text(), '장소:')
+        ed2 = self._ed(); ed2.colon_to_speaker = False; ed2.insertPlainText('도현:'); app.processEvents(); app.processEvents()
+        self.assertEqual(ed2.block_kind(), 'action')
+
+
 if __name__ == '__main__': unittest.main()
