@@ -132,8 +132,9 @@ class Popup(QDialog):
         glyph = pal['text'] if kind in ('info', 'question') else '#ffffff'
         text = _soft(str(text or ''))
         fm = QFontMetrics(self.font()); longest = max((fm.horizontalAdvance(x) for x in text.split('\n')), default=200)
-        body_w = max(300, min(longest + 12, 520))
-        v = QVBoxLayout(self); v.setContentsMargins(26, 24, 26, 18); v.setSpacing(16)
+        base = 420 if longest + 12 <= 312 else 560                           # v2.0: 확인 팝업 기본 폭 420, 긴 글은 560 (내부 여백 24)
+        body_w = base - 48 - 16 - 44                                          # 좌우 여백 48 + 간격 16 + 아이콘(44)
+        v = QVBoxLayout(self); v.setContentsMargins(24, 24, 24, 24); v.setSpacing(16); self.setFixedWidth(base)
         top = QHBoxLayout(); top.setSpacing(16); v.addLayout(top)
         top.addWidget(_Badge(kind, color, glyph), 0, Qt.AlignTop)
         col = QVBoxLayout(); col.setSpacing(6); top.addLayout(col, 1)

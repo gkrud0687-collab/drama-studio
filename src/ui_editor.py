@@ -88,7 +88,7 @@ class ScriptEditor(QTextEdit):
         self._loading = False
         self._suppress_popup = False
         self.popup = CompletionPopup(self)
-        self.document().setDocumentMargin(24)
+        self.document().setDocumentMargin(32)
         self.document().contentsChanged.connect(self._changed)
         self.cursorPositionChanged.connect(self._cursor_moved)
         self.muted = QColor('#8A8778')
@@ -137,7 +137,7 @@ class ScriptEditor(QTextEdit):
         if kind_tint is not None: self.kind_tint = kind_tint
         if line_highlight is not None: self.line_highlight = line_highlight
         if line_numbers is not None:
-            self.line_numbers = line_numbers; self.document().setDocumentMargin(44 if line_numbers else 24)
+            self.line_numbers = line_numbers; self.document().setDocumentMargin(52 if line_numbers else 32)
         if line_spacing is not None: self.line_spacing = line_spacing
         self.refresh_extras(); self.viewport().update()
 

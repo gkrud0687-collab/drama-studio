@@ -61,7 +61,7 @@ class Ui(unittest.TestCase):
         mw = app_main.MainWindow(r, st); mw.resize(1500, 950); mw.show(); app.processEvents()
         mw.open_work(id); mw.open_scene(s1); ep = mw.editor
         # 표시 설정
-        ep.set_display('editor_line_numbers', True); self.assertTrue(ep.editor.line_numbers); self.assertEqual(ep.editor.document().documentMargin(), 44)
+        ep.set_display('editor_line_numbers', True); self.assertTrue(ep.editor.line_numbers); self.assertEqual(ep.editor.document().documentMargin(), 52)
         ep.set_display('editor_line_highlight', True); ep.editor.refresh_extras(); self.assertTrue(ep.editor.extraSelections())
         ep.set_display('editor_line_spacing', 160); self.assertEqual(ep.editor.line_spacing, 160); self.assertTrue(ep.spacing_actions[160].isChecked())
         self.assertEqual([b[4] for b in mw.work.blocks(s1)], ['가상 지문 하나', '가상 대사 하나'])            # 줄 간격 바꿔도 원고 그대로

@@ -52,6 +52,14 @@ def run(report_path):
             w.close(); kinds = [d['kind'] for d in r.backup_details(id)]
             assert kinds.count('auto') == 1, kinds
         check('자동 백업 하루 1회 정책', backups)
+        def svg_icons():
+            from PySide6.QtWidgets import QApplication
+            app = QApplication.instance() or QApplication([sys.argv[0]])
+            import ui_icons
+            assert ui_icons.available(), 'QtSvg 없음'
+            names = ui_icons.names(); assert len(names) == 50, len(names)
+            bad = [n for n in names if ui_icons.pixmap(n, '#3C3B30', 24) is None]; assert not bad, bad
+        check('SVG 선 아이콘 50개 그리기(QtSvg)', svg_icons)
         def script_output():
             from PySide6.QtWidgets import QApplication
             app = QApplication.instance() or QApplication([sys.argv[0]])   # 글꼴·조판에 필요 (창은 열지 않음)

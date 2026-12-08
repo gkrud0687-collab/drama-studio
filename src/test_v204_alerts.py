@@ -42,8 +42,8 @@ class Ui(unittest.TestCase):
         st = DeviceSettings(); st.set('data_folder', d)
         mw = app_main.MainWindow(r, st); mw.show(); app.processEvents(); hp = mw.home
         try:
-            hp.refresh(); self.assertTrue(hp.alert_label.isVisibleTo(hp)); self.assertIn('가상 마감 작품', hp.alert_label.text()); self.assertIn('D-day', hp.alert_label.text())
-            hp.alert_days.setCurrentIndex(hp.alert_days.findData(0)); self.assertFalse(hp.alert_label.isVisibleTo(hp)); self.assertEqual(st.get('deadline_alert_days'), 0)
+            hp.refresh(); self.assertTrue(hp.alert_label.isVisibleTo(hp) or hp.shelf_alert.isVisibleTo(hp)); self.assertEqual(hp.shelf_alert.text(), hp.alert_label.text()); self.assertIn('가상 마감 작품', hp.alert_label.text()); self.assertIn('D-day', hp.alert_label.text())
+            hp.alert_days.setCurrentIndex(hp.alert_days.findData(0)); self.assertFalse(hp.alert_label.isVisibleTo(hp)); self.assertFalse(hp.shelf_alert.isVisibleTo(hp)); self.assertEqual(st.get('deadline_alert_days'), 0)
         finally:
             mw.close()
 

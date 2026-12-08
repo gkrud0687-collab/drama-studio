@@ -213,7 +213,7 @@ class MainWindow(QMainWindow):
         self.ref_address = QTextBrowser(); self.ref_tabs.addTab(self.ref_address, '호칭')
         self.ref_tabs.addTab(self.ref_lines, '대사 기록')
         self.split.addWidget(self.reference)
-        self.split.setSizes([260, 1000, 320]); self.split.setCollapsible(1, False)
+        self.split.setSizes([192, 1000, 224]); self.split.setCollapsible(1, False)
         # 패널 너비 기억: 가운데만 늘고 줄게(양쪽 패널은 작가가 끈 너비 그대로), 끌어 바꾸면 화면마다 기억
         self.split.setStretchFactor(0, 0); self.split.setStretchFactor(1, 1); self.split.setStretchFactor(2, 0)
         self._pw_apply = False; self._pw_timer = QTimer(self); self._pw_timer.setSingleShot(True); self._pw_timer.timeout.connect(self._panel_save)
@@ -277,7 +277,14 @@ class MainWindow(QMainWindow):
         QApplication.instance().setProperty('ui_mode', self.settings.get('mode'))
         QApplication.instance().setStyleSheet(stylesheet(p, self.settings.get('ui_font_px'), bool(self.settings.get('theme_strong')),
                                                          fontprefs.title_family(self.settings, fams), fontprefs.ui_family(self.settings, fams)))
+        import ui_icons
+        from ui_theme import menu_colors
+        _svg_menu = {'home': 'menu_project_info', 'write': 'menu_writing', 'episodes': 'menu_episodes', 'characters': 'menu_characters', 'relations': 'menu_relations', 'names': 'menu_names',
+                     'planning': 'menu_planning', 'backup': 'menu_backup', 'timeline': 'menu_timeline', 'notes': 'menu_memo_todo', 'records': 'menu_write_log', 'export': 'menu_export', 'settings': 'menu_settings'}
+        import contrast; _msel, _msel_t = menu_colors(p, contrast.derived(p, bool(self.settings.get('theme_strong')))['sel_text'])
         for key, name, _ in MENUS:
+            si = ui_icons.icon(_svg_menu[key], p['text'], 24, on_color=_msel_t)       # v2.0 선 아이콘(SVG). 그릴 수 없으면 기존 PNG 아이콘으로 대신
+            if si is not None: self.menu_buttons[key].setIcon(si); continue
             f = icon_file({'home': 'home', 'write': 'write', 'episodes': 'episodes', 'characters': 'person', 'relations': 'network', 'names': 'book', 'planning': 'plan',
                            'timeline': 'timeline', 'notes': 'note', 'records': 'chart', 'export': 'export', 'backup': 'sync', 'settings': 'settings'}[key], self.mode)
             if f: self.menu_buttons[key].setIcon(QIcon(str(f)))
@@ -285,13 +292,23 @@ class MainWindow(QMainWindow):
         for pt in self.findChildren(PageTitle): pt.set_mode(self.mode)
         if hasattr(self, 'side_deco'): self.side_deco.set_mode(self.mode)
         tc = p['text']
+        import ui_icons
+        _svg_small = {'back': ('menu_back', False), 'fwd': ('menu_back', True), 'panel_l': ('panel_left', False), 'panel_r': ('panel_right', False), 'help': ('help', False)}
         for b, k in ((self.btn_back, 'back'), (self.btn_fwd, 'fwd'), (self.btn_detail, 'panel_l'), (self.btn_ref, 'panel_r'), (self.help_btn, 'help')):
-            b.setIcon(glyph_icon(k, tc)); b.setIconSize(QSize(18, 18))
+            nm, mir = _svg_small[k]; si = ui_icons.icon(nm, tc, 20, mirror=mir)            # v2.0 선 아이콘 20px (그릴 수 없으면 기존 그림)
+            b.setIcon(si if si is not None else glyph_icon(k, tc)); b.setIconSize(QSize(20, 20) if si is not None else QSize(18, 18))
         self.refresh_nav_buttons()
         eb = getattr(getattr(self, 'editor', None), 'back_btn', None)
-        if eb is not None: eb.setIcon(glyph_icon('back', tc))
+        if eb is not None:
+            si = ui_icons.icon('menu_back', tc, 20); eb.setIcon(si if si is not None else glyph_icon('back', tc))
         from PySide6.QtGui import QColor
         self.editor.editor.muted = QColor(p['secondary']); self.editor.apply_icons(self.mode)
+        from PySide6.QtWidgets import QTableView
+        for tv in self.findChildren(QTableView):               # v2.0 표: 행 44·머리 40 (따로 정한 표는 그대로)
+            vh = tv.verticalHeader()
+            if vh.defaultSectionSize() < 44 and not tv.property('keep_rows'): vh.setDefaultSectionSize(44)
+            hh = tv.horizontalHeader()
+            if hh.isVisible() or not hh.isHidden(): hh.setMinimumHeight(40)
 
     def apply_menu(self):
         from app_menu import menu_order
@@ -974,7 +991,7 @@ k: v for k, v in self.settings.get('recent_opened').items() if k != id}; ro[id] 
             need = max(page.minimumSizeHint().width(), roomy) + max(30, self.center_frame.width() - self.stack.width() + 6)   # 가운데 틀의 여백까지
             pw = {'detail': self.detail, 'reference': self.reference}      # 보이는 패널은 지금 너비, 접힌 패널은 마지막 너비로 어림
             mem = self.settings.get('panel_widths').get(key, {})
-            widths = {k: max(p.minimumWidth(), p.width() if p.isVisible() else mem.get(k) or self._panel_w.get(k, 260 if k == 'detail' else 320)) for k, p in pw.items()}
+            widths = {k: max(p.minimumWidth(), p.width() if p.isVisible() else mem.get(k) or self._panel_w.get(k, 192 if k == 'detail' else 224)) for k, p in pw.items()}
             total = self.split.width() - self.split.handleWidth() * 2
             def center(): return total - sum(widths[k] for k in show if show[k])
             for k in ('reference', 'detail'):
