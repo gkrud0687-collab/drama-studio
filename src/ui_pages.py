@@ -98,7 +98,7 @@ class HomePage(QWidget):
         self.hide_btn.toggled.connect(self.set_hidden); trow.addWidget(self.hide_btn)
         b = QPushButton('화면 가리기'); b.setToolTip('지금 화면 전체를 바로 가립니다 (Ctrl+Shift+L, 암호화 아님)'); b.clicked.connect(lambda: app.cover_screen()); trow.addWidget(b)
         b = QPushButton('종료'); b.setToolTip('저장한 뒤 프로그램을 닫습니다'); b.clicked.connect(lambda: app.close()); trow.addWidget(b)
-        lay.addWidget(label('가상 데이터 전용 개발 버전 · 실제 원고 입력 금지 (최종 보안 검증 전)', 'Muted'))
+        self.dev_note = label('가상 데이터 전용 개발 버전 · 실제 원고 입력 금지 (최종 보안 검증 전)', 'Muted'); self.dev_note.setObjectName('DevNote'); self.dev_note.setWordWrap(False); lay.addWidget(self.dev_note, 0, Qt.AlignLeft)
         grid = QGridLayout(); grid.setSpacing(12); lay.addLayout(grid, 1); self._grid = grid
         # recent / works list
         w, l = panel(); grid.addWidget(w, 0, 0, 2, 1)
@@ -219,7 +219,7 @@ class HomePage(QWidget):
         l.addWidget(label('할 일 목록', 'Heading')); self.todo_list = QListWidget(); self.todo_list.setMaximumHeight(120); self.todo_list.itemChanged.connect(self._todo_toggled); l.addWidget(self.todo_list)
         self.home_cards['status'] = self.status_panel; self.home_cards['detail'] = self.detail_panel
         for k in ('last', 'recent', 'overview', 'today', 'memo', 'todo'): self.home_cards[k].layout().addStretch(1)     # 옆 카드와 높이를 맞출 때 제목이 가운데로 뜨지 않게 위쪽 정렬
-        b = QPushButton('시작 화면 카드 표시…'); b.clicked.connect(self.card_settings); lay.addWidget(b, 0, Qt.AlignRight)
+        b = QPushButton('시작 화면 카드 표시…'); b.clicked.connect(self.card_settings); lay.addWidget(b, 0, Qt.AlignRight); self.card_btn = b
         grid.setColumnStretch(0, 3); grid.setColumnStretch(1, 2)
         from ui_workdetail import WorkDetailView
         self.detail_view = WorkDetailView(); self.view_stack = QStackedWidget(); self.view_stack.addWidget(self.body); self.view_stack.addWidget(self.detail_view)
@@ -546,7 +546,8 @@ class HomePage(QWidget):
             for b in getattr(self, '_chip_btns', {}).values(): b.setVisible(more)
             right = (not book) or sel or more
             self._grid.setColumnStretch(0, 3 if right else 1); self._grid.setColumnStretch(1, 2 if right else 0)
-        self.works_stack.setMinimumHeight(460 if book else 0)
+        self.works_stack.setMinimumHeight(380 if book else 0)
+        if hasattr(self, 'card_btn'): self.card_btn.setVisible(more)              # 책장 보기: 카드 설정도 '더 보기' 안에(카드가 그때만 보이므로)
         self.shelf_alert.setVisible(book and not more and bool(self.alert_label.text()))
 
     def _sync_shelf(self, res):
@@ -575,6 +576,7 @@ class HomePage(QWidget):
         lines = f"진행률: {progress.fmt_percent(pr.get('percent'))} ({pr.get('basis', '-')})\n일정: {progress.schedule_lines(r.get('search', {}), pr)}"
         self.detail_view.show_work(r, s.get('mode'), fam, info_rows(r, s.get('work_pos').get(wid)), lines)
         self.view_stack.setCurrentIndex(1)
+        self._stage_changed()
 
     def _shelf_pick(self, wid):
         """시작 화면에서 책을 누르면 그 작품을 열고 작품 정보 화면으로(메뉴가 다시 보임)."""
@@ -592,6 +594,16 @@ class HomePage(QWidget):
 
     def close_detail_view(self):
         self.view_stack.setCurrentIndex(0)
+        self._stage_changed()
+
+    def _stage_changed(self):
+        f = getattr(self.app, 'update_stage', None)
+        if f and hasattr(self.app, 'stage_root'): f()
+
+    def set_stage(self, kind):
+        """그림 배경 단계(ui_stage): 'start'면 책장을 진열대 그림으로, 'detail'이면 표지를 벽 선반 위에."""
+        if hasattr(self, 'shelf'): self.shelf.set_painted(kind == 'start')
+        if hasattr(self, 'detail_view'): self.detail_view.set_stage(kind == 'detail')
 
     def _detail_edit(self, wid):
         self._select_work(wid); self.edit_info(); self.open_detail_view(wid) if wid in self._rows else None

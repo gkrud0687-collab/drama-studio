@@ -29,13 +29,16 @@ class Ui(unittest.TestCase):
         cv = hp.shelf.canvas; n, left, bw, rows, h = cv.metrics(); self.assertEqual((n, rows), (4, 2))
         # 시작 화면: 메뉴·패널·탭 없이 책장만
         self.assertTrue(mw._start_mode); self.assertTrue(mw.menu_panel.isHidden()); self.assertTrue(mw.detail.isHidden()); self.assertTrue(mw.reference.isHidden())
+        self.assertEqual(mw.stage_root.stage, 'start'); self.assertTrue(hp.shelf.canvas.painted)          # 그림 배경(라이트 기본 테마)
         # 한 번 누르면 그 작품을 열고 메뉴가 보이며 작품 정보(상세) 화면
         rect = cv.slot_rect(1, n, left); wid = hp.shelf.item_ids()[1]; QTest.mouseClick(cv, Qt.LeftButton, Qt.NoModifier, rect.center()); app.processEvents()
         self.assertEqual(mw.work.id, wid); self.assertFalse(mw._start_mode); self.assertFalse(mw.menu_panel.isHidden())
         self.assertIs(mw.stack.currentWidget(), hp); self.assertEqual(hp.view_stack.currentIndex(), 1); dv = hp.detail_view; self.assertEqual(dv.wid, wid)
+        self.assertEqual(mw.stage_root.stage, 'detail'); self.assertFalse(dv.shelf_lbl.isHidden())
         self.assertIn('가상 작품', dv.title.text()); self.assertEqual((dv.cover.width(), dv.cover.height()), (208, 312)); self.assertEqual(dv.tabs.count(), 3)
         # '집필 열기': 이미 연 작품이라 다시 열지 않고 집필 화면으로
         dv.open_btn.click(); app.processEvents(); self.assertIs(mw.stack.currentWidget(), mw.editor); self.assertEqual(mw.work.id, wid)
+        self.assertIsNone(mw.stage_root.stage)                                                          # 집필 화면은 그림 배경 없음
         # 메뉴 '작품 관리' = 지금 연 작품 정보
         mw.go('home'); app.processEvents(); self.assertEqual(hp.view_stack.currentIndex(), 1); self.assertFalse(mw._start_mode)
         # 시작 화면 단추 → 다시 책장만(열린 작품은 그대로)
@@ -63,6 +66,22 @@ class Ui(unittest.TestCase):
         from ui_workdetail import info_rows
         rows = dict(info_rows({'type': '웹드라마', 'genre': '', 'status': '집필 중', 'search': {'tags': ['가상']}, 'num': {'episodes': 3, 'target_episodes': 40, 'chars': 1234}, 'characters': 2}, {'ep_no': 5}))
         self.assertEqual((rows['장르'], rows['기획 회차'], rows['글자 수'], rows['키워드'], rows['현재 회차']), ('장르 미정', '40회', '1,234자', '#가상', '5회'))
+
+
+class Stage(unittest.TestCase):
+    def test_assets_and_rules(self):
+        os.environ.setdefault('DRAMA_STUDIO_SETTINGS_DIR', tempfile.mkdtemp())
+        import app_main; app = app_main.make_app(['x'])
+        import ui_stage
+        self.assertTrue(ui_stage.available())
+        for k, size in (('start', (1920, 1080)), ('detail', (1920, 1080)), ('rack', ui_stage.RACK_SIZE), ('wall_shelf', ui_stage.WALL_SIZE)):
+            pm = ui_stage.pix(k); self.assertEqual((pm.width(), pm.height()), size, k)
+        class S(dict):
+            def get(self, k, d=None): return dict.get(self, k, d)
+        self.assertTrue(ui_stage.allowed(S(mode='light', theme='butter_olive')))
+        self.assertFalse(ui_stage.allowed(S(mode='dark', theme='butter_olive')))        # 다크 그림은 아직 없음 → 예전 평면 화면
+        self.assertFalse(ui_stage.allowed(S(mode='light', theme='other')))
+        r = ui_stage.cover_fit(ui_stage.pix('start'), 1280, 720); self.assertGreaterEqual(r.width(), 1280 - 1); self.assertGreaterEqual(r.height(), 720 - 1)
 
 
 if __name__ == '__main__':

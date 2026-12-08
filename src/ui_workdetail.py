@@ -43,7 +43,8 @@ class WorkDetailView(QWidget):
         top = QHBoxLayout(); root.addLayout(top)
         self.back_btn = QPushButton('← 나의 작품'); self.back_btn.setToolTip('책장으로 돌아갑니다'); self.back_btn.clicked.connect(self.back); top.addWidget(self.back_btn); top.addStretch(1)
         self.open_btn = QPushButton('집필 열기'); self.open_btn.setObjectName('Primary'); self.open_btn.clicked.connect(lambda: self.wid and self.openWork.emit(self.wid)); top.addWidget(self.open_btn)
-        head = QHBoxLayout(); head.setSpacing(32); root.addLayout(head)
+        head = QHBoxLayout(); head.setSpacing(32); root.addLayout(head); self.head = head
+        self.shelf_lbl = QLabel(self); self.shelf_lbl.hide(); self.shelf_lbl.setAttribute(Qt.WA_TransparentForMouseEvents); self._stage = False   # 그림 배경일 때 표지 아래 벽 선반
         self.cover = QLabel(); self.cover.setFixedSize(COVER); head.addWidget(self.cover, 0, Qt.AlignTop)
         col = QVBoxLayout(); col.setSpacing(12); head.addLayout(col, 1)
         trow = QHBoxLayout(); col.addLayout(trow)
@@ -51,12 +52,12 @@ class WorkDetailView(QWidget):
         self.edit_btn = QPushButton('정보 수정'); self.edit_btn.clicked.connect(lambda: self.wid and self.editInfo.emit(self.wid)); trow.addWidget(self.edit_btn, 0, Qt.AlignTop)
         self.pills = QHBoxLayout(); self.pills.setSpacing(8); col.addLayout(self.pills)
         self.intro = QLabel(''); self.intro.setWordWrap(True); self.intro.setTextFormat(Qt.PlainText); col.addWidget(self.intro); col.addStretch(1)
-        self.tabs = QTabWidget(); root.addWidget(self.tabs)
+        self.tabs = QTabWidget(); self.tabs.setObjectName('DetailTabs'); root.addWidget(self.tabs)
         self.info_page = QWidget(); self.info_grid = QGridLayout(self.info_page); self.info_grid.setHorizontalSpacing(24); self.info_grid.setVerticalSpacing(8)
         self.tabs.addTab(self.info_page, '기본 정보')
         self.status_page = QLabel(''); self.status_page.setWordWrap(True); self.status_page.setAlignment(Qt.AlignTop); self.status_page.setTextFormat(Qt.PlainText); self.tabs.addTab(self.status_page, '집필 현황')
         self.intro_page = QLabel(''); self.intro_page.setWordWrap(True); self.intro_page.setAlignment(Qt.AlignTop); self.intro_page.setTextFormat(Qt.PlainText); self.tabs.addTab(self.intro_page, '작품 소개')
-        card = QFrame(); card.setObjectName('Panel'); cl = QVBoxLayout(card); cl.setContentsMargins(16, 16, 16, 16); root.addWidget(card)
+        card = QFrame(); card.setObjectName('Panel'); card.setProperty('card', True); self.card = card; cl = QVBoxLayout(card); cl.setContentsMargins(16, 16, 16, 16); root.addWidget(card)
         hl = QHBoxLayout(); cl.addLayout(hl); h = QLabel('집필 현황'); h.setObjectName('Heading'); hl.addWidget(h, 1); self.count = QLabel(''); self.count.setObjectName('Muted'); hl.addWidget(self.count)
         self.bar = QProgressBar(); self.bar.setRange(0, 100); self.bar.setFixedHeight(14); self.bar.setTextVisible(False); cl.addWidget(self.bar)
         self.basis = QLabel(''); self.basis.setObjectName('Muted'); self.basis.setWordWrap(True); cl.addWidget(self.basis)
@@ -87,3 +88,29 @@ class WorkDetailView(QWidget):
         self.bar.setValue(int(pct) if isinstance(pct, (int, float)) else 0)
         self.count.setText(_progress.fmt_percent(pct)); self.basis.setText(f"기준: {pr.get('basis', '-')}")
         self.status_page.setText(prog_lines or '진행 정보 없음')
+
+    # ---------------------------------------------------------------- 그림 배경(작가 결정 2026-12-08)
+    def set_stage(self, on):
+        """작품 정보 화면 그림 배경: 표지를 벽 선반 위에 세우고 옅은 그림자. 끄면 예전 평면 화면."""
+        on = bool(on)
+        if on == self._stage: return
+        self._stage = on
+        if on:
+            import ui_stage
+            pm, left, _ = ui_stage.wall_shelf_pixmap(COVER.width(), COVER.height(), self.devicePixelRatioF())
+            if pm is None: self._stage = False; return
+            self._shelf_left = left; self.shelf_lbl.setPixmap(pm); self.shelf_lbl.resize(pm.size() / pm.devicePixelRatio())
+            self.head.setContentsMargins(left, 8, 0, 0); self.shelf_lbl.show(); self.shelf_lbl.stackUnder(self.cover)
+        else:
+            self.head.setContentsMargins(0, 0, 0, 0); self.shelf_lbl.hide()
+        self._place_shelf(); from PySide6.QtCore import QTimer; QTimer.singleShot(0, self, self._place_shelf)
+
+    def _place_shelf(self):
+        if not self._stage: return
+        g = self.cover.geometry(); self.shelf_lbl.move(g.x() - self._shelf_left, g.y())
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e); self._place_shelf()
+
+    def showEvent(self, e):
+        super().showEvent(e); self._place_shelf()
