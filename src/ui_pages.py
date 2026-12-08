@@ -1172,7 +1172,7 @@ class CharactersPage(QWidget):
         from ui_charimages import ClickLabel, RefImagesPanel
         pcol = QVBoxLayout(); top.addLayout(pcol)
         self.photo = ClickLabel(self.view_photo); self.photo.setFixedSize(120, 160); self.photo.setAlignment(Qt.AlignCenter); pcol.addWidget(self.photo, 0, Qt.AlignHCenter)
-        prow = QHBoxLayout(); pcol.addLayout(prow)
+        prow = FlowLayout(); pcol.addLayout(prow)      # v2.0: 단추 높이가 커져 좁은 창에서 줄바꿈되도록
         self.photo_btn = QPushButton('대표 이미지…'); self.photo_btn.clicked.connect(self.pick_photo); prow.addWidget(self.photo_btn)
         self.photo_del = QPushButton('지우기'); self.photo_del.clicked.connect(self.delete_photo); prow.addWidget(self.photo_del)
         col = QVBoxLayout(); top.addLayout(col, 1)
