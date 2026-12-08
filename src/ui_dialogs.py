@@ -72,3 +72,111 @@ class PasswordDialog(QDialog):
 
     def values(self):
         return self.pw.text(), self.remember.isChecked()
+
+
+# ---------------------------------------------------------------- 공통 알림·확인 팝업
+# 프로그램 곳곳의 QMessageBox.information/warning/critical/question 호출을 문구·동작은 그대로 두고
+# 같은 모양(아이콘 배지 + 제목 + 본문 + 오른쪽 단추)의 팝업으로 바꾼다. 긴 글은 줄바꿈하고 잘리지 않는다.
+import re as _re
+
+
+def _soft(text):
+    """띄어쓰기 없이 긴 글(폴더 경로 등)은 구분자 뒤에서 줄바꿈될 수 있게 보이지 않는 줄바꿈 자리를 넣는다."""
+    return _re.sub(r'\S{28,}', lambda m: _re.sub(r'([\\/_.\-])', '\\1\u200b', m.group(0)), text)
+
+
+class _Badge(QFrame):
+    """종류별 둥근 배지(그림 파일 없이 직접 그림: i · ! · × · ?). 색은 테마 팔레트에서."""
+    def __init__(self, kind, color, glyph):
+        super().__init__(); self.kind, self.color, self.glyph = kind, color, glyph; self.setFixedSize(44, 44)
+
+    def paintEvent(self, _e):
+        from PySide6.QtGui import QPainter, QPen, QColor, QBrush
+        from PySide6.QtCore import QPointF
+        q = QPainter(self); q.setRenderHint(QPainter.Antialiasing)
+        q.setPen(Qt.NoPen); q.setBrush(QBrush(QColor(self.color))); q.drawEllipse(self.rect().adjusted(1, 1, -1, -1))
+        pen = QPen(QColor(self.glyph)); pen.setWidthF(3.0); pen.setCapStyle(Qt.RoundCap); pen.setJoinStyle(Qt.RoundJoin); q.setPen(pen); q.setBrush(Qt.NoBrush)
+        c = 22.0
+        if self.kind == 'info':
+            q.drawPoint(QPointF(c, 13)); q.drawLine(QPointF(c, 19), QPointF(c, 31))
+        elif self.kind == 'warn':
+            q.drawLine(QPointF(c, 12), QPointF(c, 25)); q.drawPoint(QPointF(c, 32))
+        elif self.kind == 'error':
+            q.drawLine(QPointF(14, 14), QPointF(30, 30)); q.drawLine(QPointF(30, 14), QPointF(14, 30))
+        else:   # question
+            from PySide6.QtGui import QPainterPath
+            p = QPainterPath(QPointF(16.5, 17)); p.cubicTo(QPointF(16.5, 8), QPointF(28, 8), QPointF(28, 17)); p.cubicTo(QPointF(28, 22.5), QPointF(22, 22), QPointF(22, 27.5))
+            q.drawPath(p); q.drawPoint(QPointF(22, 33))
+        q.end()
+
+
+def _std_buttons():
+    from PySide6.QtWidgets import QMessageBox as M
+    S = M.StandardButton
+    return [(S.Yes, '예'), (S.YesToAll, '모두 예'), (S.Save, '저장'), (S.SaveAll, '모두 저장'), (S.Ok, '확인'), (S.Open, '열기'), (S.Retry, '다시 시도'), (S.Apply, '적용'),
+            (S.Discard, '저장 안 함'), (S.No, '아니오'), (S.NoToAll, '모두 아니오'), (S.Close, '닫기'), (S.Cancel, '취소'), (S.Abort, '중단'), (S.Ignore, '무시'), (S.Reset, '초기화'), (S.Help, '도움말')]
+
+
+class Popup(QDialog):
+    """알림·확인 팝업. 반환값은 눌린 표준 단추(QMessageBox.StandardButton)."""
+    def __init__(self, kind, parent, title, text, buttons, default):
+        super().__init__(parent)
+        from PySide6.QtWidgets import QMessageBox as M
+        from PySide6.QtGui import QFontMetrics
+        from ui_theme import palette
+        S = M.StandardButton
+        self.setWindowTitle(title or '드라마 집필실'); self.setModal(True); self.setWindowFlag(Qt.WindowContextHelpButtonHint, False)
+        ui = QApplication.instance().property('ui_mode') or 'light'
+        pal = palette('butter_olive', ui)
+        color = {'info': pal['primary'], 'question': pal['primary'], 'warn': '#d9962b', 'error': '#c0392b'}[kind]
+        glyph = pal['text'] if kind in ('info', 'question') else '#ffffff'
+        text = _soft(str(text or ''))
+        fm = QFontMetrics(self.font()); longest = max((fm.horizontalAdvance(x) for x in text.split('\n')), default=200)
+        body_w = max(300, min(longest + 12, 520))
+        v = QVBoxLayout(self); v.setContentsMargins(26, 24, 26, 18); v.setSpacing(16)
+        top = QHBoxLayout(); top.setSpacing(16); v.addLayout(top)
+        top.addWidget(_Badge(kind, color, glyph), 0, Qt.AlignTop)
+        col = QVBoxLayout(); col.setSpacing(6); top.addLayout(col, 1)
+        if title:
+            h = QLabel(str(title)); h.setObjectName('Heading'); h.setWordWrap(True); h.setFixedWidth(body_w); col.addWidget(h)
+        self.body = QLabel(text); self.body.setWordWrap(True); self.body.setFixedWidth(body_w); self.body.setTextInteractionFlags(Qt.NoTextInteraction); col.addWidget(self.body)
+        row = QHBoxLayout(); row.setSpacing(8); row.addStretch(1); v.addLayout(row)
+        order = [(b, t) for b, t in _std_buttons() if buttons & b] or [(S.Ok, '확인')]
+        self.buttons_by = {}; self.result_button = order[-1][0] if len(order) == 1 else S.NoButton
+        first = next((b for b, _t in order if b in (S.Yes, S.Save, S.Ok, S.Open, S.Retry, S.Apply)), order[0][0])
+        want = default if default != S.NoButton and any(b == default for b, _t in order) else first
+        for b, t in order:
+            btn = QPushButton(t); btn.setMinimumHeight(36); btn.setMinimumWidth(84); btn.clicked.connect(lambda _=False, bb=b: self._pick(bb))
+            if b == want: btn.setObjectName('Primary'); btn.setDefault(True); btn.setAutoDefault(True)
+            else: btn.setAutoDefault(False)
+            row.addWidget(btn); self.buttons_by[b] = btn
+        self._esc = next((b for b in (S.Cancel, S.No, S.Close, S.Abort, S.Ok, S.Discard, S.Ignore) if b in self.buttons_by), order[-1][0])
+        self.buttons_by[want].setFocus()
+
+    def _pick(self, b):
+        self.result_button = b; self.accept()
+
+    def reject(self):
+        self.result_button = self._esc; super().reject()
+
+
+def _show(kind, default_buttons):
+    def fn(parent=None, title='', text='', buttons=None, defaultButton=None):
+        from PySide6.QtWidgets import QMessageBox as M
+        S = M.StandardButton
+        if buttons is None: buttons = default_buttons
+        d = Popup(kind, parent, title, text, buttons, defaultButton if defaultButton is not None else S.NoButton)
+        d.exec(); return d.result_button
+    return fn
+
+
+def install_popups():
+    """앱 시작 때: 정보·경고·오류·확인 창을 공통 팝업으로 바꾼다(호출하는 코드는 그대로).
+    이미 다른 함수로 바뀌어 있으면(자동 시험이 일부러 대체한 경우) 건드리지 않는다."""
+    import types
+    from PySide6.QtWidgets import QMessageBox as M
+    S = M.StandardButton
+    for name, kind, db in (('information', 'info', S.Ok), ('warning', 'warn', S.Ok), ('critical', 'error', S.Ok), ('question', 'question', S.Yes | S.No)):
+        cur = getattr(M, name)
+        if isinstance(cur, types.FunctionType): continue           # 우리 함수이거나 시험이 대체한 함수
+        fn = _show(kind, db); fn._drama = True; setattr(M, name, staticmethod(fn))
