@@ -66,7 +66,7 @@ class WorkDetailView(QWidget):
     def show_work(self, r, mode='light', family='', rows=None, prog_lines=''):
         """r: 홈 작품 목록 행(표시용으로 이미 가림 처리된 것). 값은 모두 기존 정보."""
         self.wid = r['id']
-        pm, _ = render_book(r, mode, COVER, family); self.cover.setPixmap(pm)
+        self._last = (r, mode, family); pm, _ = render_book(r, mode, COVER, family, self._stage); self.cover.setPixmap(pm)
         self.title.setText(r.get('title') or '제목 미정')
         while self.pills.count():
             it = self.pills.takeAt(0)
@@ -103,6 +103,7 @@ class WorkDetailView(QWidget):
             self.head.setContentsMargins(left, 8, 0, 0); self.shelf_lbl.show(); self.shelf_lbl.stackUnder(self.cover)
         else:
             self.head.setContentsMargins(0, 0, 0, 0); self.shelf_lbl.hide()
+        if getattr(self, '_last', None): r, mode, fam = self._last; self.cover.setPixmap(render_book(r, mode, COVER, fam, self._stage)[0])   # 배경에 맞는 표지로 다시 그림
         self._place_shelf(); from PySide6.QtCore import QTimer; QTimer.singleShot(0, self, self._place_shelf)
 
     def _place_shelf(self):

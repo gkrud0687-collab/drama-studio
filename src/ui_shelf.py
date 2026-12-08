@@ -40,7 +40,11 @@ def _font(family, px, weight=QFont.Normal, italic=False):
     f = QFont(family) if family else QFont(); f.setPixelSize(px); f.setWeight(weight); f.setItalic(italic); return f
 
 
-def render_book(row, mode, size, family=''):
+PTITLE_BOX = (0.18, 0.32, 0.76, 0.32)        # 그림 배경용 표지(pcover)의 비워 둔 제목 자리
+PCOVER_LIGHT_TEXT = {3}                       # 남색 밤하늘 표지는 흰 글자
+
+
+def render_book(row, mode, size, family='', painted=False):
     """작품 한 권의 표지 그림(자동 표지는 승인 표지 PNG 위에 제목을 코드로). 사용자 표지(이미지·색)는 기존 방식 그대로. (QPixmap, 사용자표지여부)"""
     w, h = size.width(), size.height(); cover = (row.get('cover') or '')
     if cover == 'image' or cover.startswith('color:'):
@@ -48,28 +52,23 @@ def render_book(row, mode, size, family=''):
             from ui_workinfo import render_cover
             return render_cover({'title': row.get('title', ''), 'author': row.get('author', ''), 'cover': cover}, row.get('cover_png'), size), True
         except Exception: pass
-    n = cover_index(row); src = _px(V2 / 'cover' / (f'cover_{n}_dark.png' if mode == 'dark' else f'cover_{n}.png'))
+    n = cover_index(row); src = None; light_text = mode == 'dark'; box_r = TITLE_BOX
+    if painted:                                   # 그림 배경 화면: 배경과 같은 화풍의 표지(작가 결정 2026-12-08)
+        src = _px(V2 / 'pcover' / f'pcover_{n}.png')
+        if src is not None: light_text = n in PCOVER_LIGHT_TEXT; box_r = PTITLE_BOX
+    if src is None: src = _px(V2 / 'cover' / (f'cover_{n}_dark.png' if mode == 'dark' else f'cover_{n}.png'))
     pm = src.scaled(w, h, Qt.IgnoreAspectRatio, Qt.SmoothTransformation) if src else QPixmap(w, h)
     if src is None: pm.fill(QColor('#FFFCF5'))
     title = row.get('title') or ''
     if title:
         p = QPainter(pm); p.setRenderHint(QPainter.Antialiasing); p.setRenderHint(QPainter.TextAntialiasing)
-        x, y, bw, bh = TITLE_BOX; box = QRect(int(w * x), int(h * y), int(w * bw), int(h * bh)); scale = w / COVER_W
+        x, y, bw, bh = box_r; box = QRect(int(w * x), int(h * y), int(w * bw), int(h * bh)); scale = w / COVER_W
         px = int(22 * scale); opt = QTextOption(Qt.AlignCenter); opt.setWrapMode(QTextOption.WrapAtWordBoundaryOrAnywhere)
         while px > int(12 * scale):
             if QFontMetrics(_font(family, px, QFont.DemiBold)).boundingRect(box, int(Qt.AlignCenter) | int(Qt.TextWordWrap), title).height() <= box.height(): break
             px -= 1
-        p.setFont(_font(family, px, QFont.DemiBold)); p.setPen(QColor('#F0ECDF') if mode == 'dark' else QColor('#3C3B30')); p.drawText(QRectF(box), title, opt); p.end()
+        p.setFont(_font(family, px, QFont.DemiBold)); p.setPen(QColor('#F4EEDC') if light_text else QColor('#3C3B30')); p.drawText(QRectF(box), title, opt); p.end()
     return pm, False
-
-
-def lit_cover(pm):
-    """그림 배경용: 창 쪽(왼쪽 위)에서 들어오는 햇빛과 아래쪽 그늘을 표지 위에만 얇게 덧칠(표지 그림 자체는 그대로)."""
-    from PySide6.QtGui import QLinearGradient
-    out = QPixmap(pm); p = QPainter(out); p.setCompositionMode(QPainter.CompositionMode_SourceAtop)
-    g = QLinearGradient(0, 0, out.width(), out.height())
-    g.setColorAt(0.0, QColor(255, 236, 200, 70)); g.setColorAt(0.45, QColor(255, 236, 200, 0)); g.setColorAt(1.0, QColor(90, 55, 20, 60))
-    p.fillRect(out.rect(), g); p.end(); return out
 
 
 class _Canvas(QWidget):
@@ -126,8 +125,7 @@ class _Canvas(QWidget):
     def _cover_pm(self, item, size=None):
         size = size or QSize(COVER_W, COVER_H); key = (item['id'], item.get('stamp'), self.mode, size.width(), size.height(), self.painted)
         if key not in self._covers:
-            pm, custom = render_book(item, self.mode, size, self.title_family); item['_custom'] = custom
-            if self.painted: pm = lit_cover(pm)
+            pm, custom = render_book(item, self.mode, size, self.title_family, self.painted); item['_custom'] = custom
             self._covers[key] = pm
         return self._covers[key]
 
@@ -202,6 +200,14 @@ class _Canvas(QWidget):
         p.end()
 
     def _new_tile(self, p, rect):
+        ph = _px(V2 / 'pcover' / 'pcover_placeholder.png') if self.painted else None
+        if ph is not None:
+            import ui_stage as st; st.soft_shadow(p, rect, radius=4, spread=10, alpha=40, dx=6, dy=3)
+            p.drawPixmap(rect, ph); k = rect.height() / COVER_H; fg = QColor('#3C3B30'); p.setPen(fg)
+            p.setFont(self._font('', max(20, int(40 * k)), QFont.Light)); p.drawText(QRect(rect.x(), rect.y() + int(rect.height() * 0.30), rect.width(), int(rect.height() * 0.2)), Qt.AlignCenter, '+')
+            p.setFont(self._font(self.title_family, max(11, min(16, int(15 * k + 2))), QFont.DemiBold))
+            p.drawText(QRect(rect.x() + 6, rect.y() + int(rect.height() * 0.52), rect.width() - 12, int(rect.height() * 0.2)), Qt.AlignHCenter | Qt.AlignTop | Qt.TextWordWrap, self.new_label if rect.width() >= 100 else '새 작품')
+            return
         p.setBrush(QColor('#FFFCF5') if self.mode == 'light' else QColor('#35352C')); pen = QPen(QColor('#B0B39A'), 1.5, Qt.DashLine); p.setPen(pen)
         p.drawRoundedRect(QRectF(rect).adjusted(4, 4, -4, -4), 10, 10)
         k = rect.height() / COVER_H

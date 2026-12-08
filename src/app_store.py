@@ -150,7 +150,7 @@ class StudioCatalog(WorkSearchMixin, StorageCatalogMixin, RecoveryCatalog):
     def _listing_extra(self, w, info):
         """12-5 표시 항목: 표지·저자·소개·회차 수·인물 수·최근 수정. 실패해도 목록은 계속."""
         try:
-            return {'cover': info['cover'] or 'auto:1', 'cover_png': w.cover_png() if info['cover'] == 'image' else None,
+            return {'cover': info['cover'] or 'auto:1', 'cover_set': bool(info['cover']), 'cover_png': w.cover_png() if info['cover'] == 'image' else None,
                     'author': info['author'], 'introduction': info['introduction'], 'target_episodes': info['target_episodes'],
                     'episodes': len(w.episodes()), 'characters': len(w.characters()), 'records': self._records_extra(w), 'marks': self._marks_extra(w)}
         except Exception:

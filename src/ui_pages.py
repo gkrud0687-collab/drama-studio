@@ -568,7 +568,7 @@ class HomePage(QWidget):
         self.shelf.set_theme(s.get('mode'), pal['bg'], pal['text'], pal['primary'], fam)
         items = []
         for r0, _hit in res:
-            r = self._show(r0); items.append({'id': r0['id'], 'title': r['title'], 'cover': r.get('cover'), 'cover_png': r.get('cover_png'), 'author': r.get('author', ''), 'favorite': r['favorite'], 'pinned': r.get('pinned')})
+            r = self._show(r0); items.append({'id': r0['id'], 'title': r['title'], 'cover': r.get('cover') if r.get('cover_set', True) else '', 'cover_png': r.get('cover_png'), 'author': r.get('author', ''), 'favorite': r['favorite'], 'pinned': r.get('pinned')})
         self.shelf.set_items(items, self.selected())
 
     def open_detail_view(self, wid):
@@ -582,6 +582,7 @@ class HomePage(QWidget):
         from ui_workdetail import info_rows
         pr = r.get('prog', {}) or {}
         lines = f"진행률: {progress.fmt_percent(pr.get('percent'))} ({pr.get('basis', '-')})\n일정: {progress.schedule_lines(r.get('search', {}), pr)}"
+        if not r.get('cover_set', True): r = dict(r, cover='')          # 표지를 고르지 않은 작품: 책장과 같은 그림(작품마다 다르게)
         self.detail_view.show_work(r, s.get('mode'), fam, info_rows(r, s.get('work_pos').get(wid)), lines)
         self.view_stack.setCurrentIndex(1)
         self._stage_changed()

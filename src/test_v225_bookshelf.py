@@ -81,6 +81,10 @@ class Stage(unittest.TestCase):
         self.assertTrue(ui_stage.allowed(S(mode='light', theme='butter_olive')))
         self.assertFalse(ui_stage.allowed(S(mode='dark', theme='butter_olive')))        # 다크 그림은 아직 없음 → 예전 평면 화면
         self.assertFalse(ui_stage.allowed(S(mode='light', theme='other')))
+        from ui_shelf import render_book, V2
+        from PySide6.QtCore import QSize
+        for n in (1, 2, 3, 4): self.assertTrue((V2 / 'pcover' / f'pcover_{n}.png').is_file())
+        pm, custom = render_book({'id': 'x', 'title': '가상', 'cover': 'auto:3'}, 'light', QSize(120, 180), '', True); self.assertFalse(custom); self.assertEqual((pm.width(), pm.height()), (120, 180))
         r = ui_stage.cover_fit(ui_stage.pix('start'), 1280, 720); self.assertGreaterEqual(r.width(), 1280 - 1); self.assertGreaterEqual(r.height(), 720 - 1)
 
 
