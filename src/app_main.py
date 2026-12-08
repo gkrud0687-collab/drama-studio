@@ -16,7 +16,7 @@ import core
 core.enable_strict()
 from PySide6.QtCore import Qt, QTimer, QSize
 from PySide6.QtGui import QIcon, QFont, QKeySequence, QShortcut, QFontDatabase
-from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QHBoxLayout, QVBoxLayout, QFrame, QToolButton,
+from PySide6.QtWidgets import (QApplication, QSizePolicy, QMainWindow, QWidget, QHBoxLayout, QVBoxLayout, QFrame, QToolButton,
                                QStackedWidget, QSplitter, QLabel, QStatusBar, QMessageBox, QFileDialog, QInputDialog,
                                QLineEdit, QTabWidget, QListWidget, QListWidgetItem, QTreeWidget, QTreeWidgetItem, QPlainTextEdit, QScrollArea, QTabBar, QPushButton, QDialog)
 from app_store import StudioCatalog, FolderPassword, cloud_folder_warning
@@ -129,12 +129,12 @@ class PageStack(QStackedWidget):
 
 
 class _MenuBtn(QToolButton):
-    """사이드 메뉴 단추: 높이 44(v2.0). 창이 낮으면 최소 32까지 줄어 창 최소 높이를 늘리지 않는다."""
+    """사이드 메뉴 단추: 높이 44(v2.0). 창이 낮으면 최소 26까지 줄어 창 최소 높이를 늘리지 않는다."""
     def sizeHint(self):
         h = super().sizeHint(); return QSize(h.width(), 44)
 
     def minimumSizeHint(self):
-        h = super().minimumSizeHint(); return QSize(h.width(), 32)
+        h = super().minimumSizeHint(); return QSize(h.width(), 26)
 
 
 class MainWindow(QMainWindow):
@@ -165,7 +165,7 @@ class MainWindow(QMainWindow):
         self.menu_buttons = {}
         for key, name, _ in MENUS:
             b = _MenuBtn(); b.setObjectName('Menu'); b.setCheckable(True); b.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
-            b.setIconSize(QSize(24, 24)); b.setText('  ' + name); b.setToolTip(name); b.setSizePolicy(b.sizePolicy().horizontalPolicy().Expanding, b.sizePolicy().verticalPolicy())
+            b.setIconSize(QSize(24, 24)); b.setText('  ' + name); b.setToolTip(name); b.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
             b.clicked.connect(lambda _=False, k=key: self.go(k)); mv.addWidget(b); self.menu_buttons[key] = b
         from ui_header import SideDeco
         self.side_deco = SideDeco(settings.get('mode')); mv.addWidget(self.side_deco, 1)     # 빈 공간을 채우는 그림(공간이 작으면 숨김)
@@ -235,7 +235,7 @@ class MainWindow(QMainWindow):
         self.st_save = QLabel('저장: -'); self.st_sync = QLabel(''); self.st_count = QLabel(''); self.st_scene = QLabel(''); self.st_zoom = QLabel('')
         for w in (self.st_save, self.st_sync, self.st_count, self.st_scene, self.st_zoom): sb.addWidget(w)
         self.refresh_sync_status()
-        from PySide6.QtWidgets import QProgressBar, QSizePolicy
+        from PySide6.QtWidgets import QProgressBar
         self.st_prog = QProgressBar(); self.st_prog.setObjectName('StatusProg'); self.st_prog.setMaximumWidth(110); self.st_prog.setMinimumWidth(0); self.st_prog.setFixedHeight(16); self.st_prog.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed); self.st_prog.setRange(0, 100); self.st_prog.setFormat('진행률 %p%'); self.st_prog.setToolTip('완료로 표시한 회차 ÷ 목표 회차(없으면 전체 회차)'); self.st_prog.hide()
         sb.addPermanentWidget(self.st_prog)
         self.toast_label = QLabel(''); sb.addPermanentWidget(self.toast_label)
