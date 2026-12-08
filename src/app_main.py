@@ -128,6 +128,15 @@ class PageStack(QStackedWidget):
     def indexOf(self, w): return super().indexOf(self._wrap.get(w, w))
 
 
+class _MenuBtn(QToolButton):
+    """사이드 메뉴 단추: 높이 44(v2.0). 창이 낮으면 최소 32까지 줄어 창 최소 높이를 늘리지 않는다."""
+    def sizeHint(self):
+        h = super().sizeHint(); return QSize(h.width(), 44)
+
+    def minimumSizeHint(self):
+        h = super().minimumSizeHint(); return QSize(h.width(), 32)
+
+
 class MainWindow(QMainWindow):
     def __init__(self, store, settings):
         super().__init__()
@@ -148,15 +157,15 @@ class MainWindow(QMainWindow):
         root = QWidget(); self.setCentralWidget(root)
         h = QHBoxLayout(root); h.setContentsMargins(12, 12, 12, 0); h.setSpacing(10)
         # first sidebar: 13 common menus (12-6)
-        self.menu_panel = QFrame(); self.menu_panel.setObjectName('Panel'); mv = QVBoxLayout(self.menu_panel); mv.setContentsMargins(8, 10, 8, 10); mv.setSpacing(2)
+        self.menu_panel = QFrame(); self.menu_panel.setObjectName('Panel'); mv = QVBoxLayout(self.menu_panel); mv.setContentsMargins(8, 10, 8, 10); mv.setSpacing(4); self.menu_panel.setFixedWidth(64 if settings.get('menu_collapsed') else 184)
         self.collapse_btn = QToolButton(); self.collapse_btn.setObjectName('Menu'); self.collapse_btn.setText('≡  메뉴 접기'); self.collapse_btn.clicked.connect(self.toggle_collapse)
         toprow = QHBoxLayout(); toprow.setContentsMargins(0, 0, 0, 0); toprow.setSpacing(4); toprow.addWidget(self.collapse_btn, 1); mv.addLayout(toprow)
         self.btn_back = QToolButton(); self.btn_back.setObjectName('Mini'); self.btn_back.setToolTip('이전 화면 (Alt+←)'); self.btn_back.clicked.connect(lambda: self.nav_step(-1)); toprow.addWidget(self.btn_back)
         self.btn_fwd = QToolButton(); self.btn_fwd.setObjectName('Mini'); self.btn_fwd.setToolTip('다음 화면 (Alt+→)'); self.btn_fwd.clicked.connect(lambda: self.nav_step(1)); toprow.addWidget(self.btn_fwd)
         self.menu_buttons = {}
         for key, name, _ in MENUS:
-            b = QToolButton(); b.setObjectName('Menu'); b.setCheckable(True); b.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
-            b.setIconSize(QSize(22, 22)); b.setText('  ' + name); b.setToolTip(name); b.setSizePolicy(b.sizePolicy().horizontalPolicy().Expanding, b.sizePolicy().verticalPolicy())
+            b = _MenuBtn(); b.setObjectName('Menu'); b.setCheckable(True); b.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
+            b.setIconSize(QSize(24, 24)); b.setText('  ' + name); b.setToolTip(name); b.setSizePolicy(b.sizePolicy().horizontalPolicy().Expanding, b.sizePolicy().verticalPolicy())
             b.clicked.connect(lambda _=False, k=key: self.go(k)); mv.addWidget(b); self.menu_buttons[key] = b
         from ui_header import SideDeco
         self.side_deco = SideDeco(settings.get('mode')); mv.addWidget(self.side_deco, 1)     # 빈 공간을 채우는 그림(공간이 작으면 숨김)
@@ -296,6 +305,7 @@ class MainWindow(QMainWindow):
         for key, name, _ in MENUS:
             b = self.menu_buttons[key]; b.setText('' if c else '  ' + name)
             b.setToolButtonStyle(Qt.ToolButtonIconOnly if c else Qt.ToolButtonTextBesideIcon)
+        self.menu_panel.setFixedWidth(64 if c else 184)
         self.collapse_btn.setText('≡' if c else '≡  메뉴 접기'); self.work_label.setVisible(not c); self.btn_back.setVisible(not c); self.btn_fwd.setVisible(not c)
         self.settings.set('menu_collapsed', c); self.settings.save()
 
