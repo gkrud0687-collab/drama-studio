@@ -62,7 +62,7 @@ class Ui(unittest.TestCase):
         d = tempfile.mkdtemp(); FolderPassword.initialise(d, 'pw-synthetic'); r = StudioCatalog(d, 'pw-synthetic')
         id, m, cs, e, f = make(r)
         st = DeviceSettings(); st.set('data_folder', d)
-        self.assertEqual((st.get('relmap_bg_mode'), st.get('relmap_minimap'), st.get('relmap_toolbar')), ('theme', True, True))
+        self.assertEqual((st.get('relmap_bg_mode'), st.get('relmap_minimap'), st.get('relmap_toolbar')), ('theme', False, True))
         saved = (QInputDialog.getText, QMessageBox.question, ui_relmap.GroupDialog.exec)
         try:
             QInputDialog.getText = staticmethod(lambda *x, **k: ('가상 가족', True)); QMessageBox.question = staticmethod(lambda *x, **k: QMessageBox.Yes)
