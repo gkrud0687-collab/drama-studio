@@ -59,7 +59,7 @@ NOT_IMPLEMENTED = {
 
 
 # ======================================================================= home
-HOME_VIEWS = (('shelf', '책장형'), ('gallery', '카드형'), ('list', '목록형'))
+HOME_VIEWS = (('bookshelf', '책장(그림)'), ('shelf', '책장형'), ('gallery', '카드형'), ('list', '목록형'))
 HOME_SIZES = (('small', '작게'), ('medium', '보통'), ('large', '크게'))
 HOME_FIELDS = (('type', '대본 유형'), ('genre', '메인 장르'), ('status', '진행 상태'), ('modified', '최근 수정일'), ('subgenres', '서브 장르'),
                ('episodes', '작성/목표 회차'), ('chars', '글자 수'), ('created', '생성일'), ('author', '작가명'), ('tags', '키워드'), ('target_date', '목표일'),
@@ -92,22 +92,24 @@ class HomePage(QWidget):
     def __init__(self, app):
         super().__init__(); self.app = app
         lay = QVBoxLayout(self); lay.setSpacing(12)
-        trow = QHBoxLayout(); lay.addLayout(trow); from ui_header import PageTitle; trow.addWidget(PageTitle('home', '작품 관리'), 1)
+        trow = QHBoxLayout(); lay.addLayout(trow); from ui_header import PageTitle; self.page_title = PageTitle('home', '작품 관리'); trow.addWidget(self.page_title, 1); trow.addStretch(0)
         self.hide_btn = QPushButton('제목·표지 숨김'); self.hide_btn.setCheckable(True); self.hide_btn.setChecked(bool(app.settings.get('hide_titles')))
         self.hide_btn.setToolTip('옆 사람에게 작품 제목·표지·소개가 보이지 않게 화면 표시만 가립니다. 작품은 바뀌지 않으며 암호화가 아닙니다.')
         self.hide_btn.toggled.connect(self.set_hidden); trow.addWidget(self.hide_btn)
         b = QPushButton('화면 가리기'); b.setToolTip('지금 화면 전체를 바로 가립니다 (Ctrl+Shift+L, 암호화 아님)'); b.clicked.connect(lambda: app.cover_screen()); trow.addWidget(b)
         b = QPushButton('종료'); b.setToolTip('저장한 뒤 프로그램을 닫습니다'); b.clicked.connect(lambda: app.close()); trow.addWidget(b)
         lay.addWidget(label('가상 데이터 전용 개발 버전 · 실제 원고 입력 금지 (최종 보안 검증 전)', 'Muted'))
-        grid = QGridLayout(); grid.setSpacing(12); lay.addLayout(grid, 1)
+        grid = QGridLayout(); grid.setSpacing(12); lay.addLayout(grid, 1); self._grid = grid
         # recent / works list
         w, l = panel(); grid.addWidget(w, 0, 0, 2, 1)
-        l.addWidget(label('작품 목록', 'Heading'))
+        self.works_heading = label('작품 목록', 'Heading'); l.addWidget(self.works_heading)
         self.action_row = FlowLayout(); l.addLayout(self.action_row)      # UI 개정: 주요 동작을 위쪽에 모음 (기능은 그대로)
         b = QPushButton('새 작품 만들기'); b.setObjectName('Primary'); b.clicked.connect(self.new_work); self.action_row.addWidget(b)
         b = QPushButton('선택 작품 열기'); b.clicked.connect(self.open_selected); self.action_row.addWidget(b)
         b = QPushButton('작품 백업'); b.clicked.connect(self.backup_selected); self.action_row.addWidget(b)
         b = QPushButton('내보내기'); b.clicked.connect(lambda: self.app.go('export')); self.action_row.addWidget(b)
+        self.tools_btn = QPushButton('검색·정리 도구 더 보기'); self.tools_btn.setCheckable(True); self.tools_btn.setToolTip('검색, 필터, 폴더, 휴지통, 보기 설정을 펼치거나 접습니다 (기능은 그대로)')
+        self.tools_btn.toggled.connect(lambda _on: self._apply_shelf_layout()); self.action_row.addWidget(self.tools_btn)
         from ui_worksearch import SearchBar
         self.sb = SearchBar(app, self); self.sb.changed.connect(self.fill); l.addWidget(self.sb)
         self.sb.up.clicked.connect(lambda: self.move_selected(-1)); self.sb.down.clicked.connect(lambda: self.move_selected(1))
@@ -126,12 +128,19 @@ class HomePage(QWidget):
         self.chip_row = FlowLayout(); l.addLayout(self.chip_row); self._chip = ''; self._chip_sig = None; self._chip_btns = {}      # 상태 칩(전체·상태별 개수)
         self.works.setContextMenuPolicy(Qt.CustomContextMenu); self.works.customContextMenuRequested.connect(self.context_menu)
         self.works.itemSelectionChanged.connect(self._sel_info)
-        l.addWidget(self.works, 1)
+        from PySide6.QtWidgets import QStackedWidget
+        from ui_shelf import ShelfView
+        self.works_stack = QStackedWidget(); self.works_stack.addWidget(self.works); self.shelf = ShelfView(); self.works_stack.addWidget(self.shelf); l.addWidget(self.works_stack, 1)
+        self.shelf.selected.connect(self._shelf_select); self.shelf.opened.connect(lambda i: self.openWork.emit(i)); self.shelf.newRequested.connect(self.new_work)
+        self.shelf.contextRequested.connect(self._shelf_context); self.shelf.deleteRequested.connect(lambda i: self.trash_selected()); self.shelf.cleared.connect(self.clear_selection)
         self.sel_info = label('', 'Muted'); l.addWidget(self.sel_info)
         row = FlowLayout(); l.addLayout(row)          # 12-16: 좁은 창에서는 단추가 다음 줄로
         self.trash_btn = QPushButton('휴지통으로 이동'); self.trash_btn.setObjectName('Danger'); self.trash_btn.clicked.connect(self.trash_selected); row.addWidget(self.trash_btn)
         self.show_trash = QCheckBox('휴지통 보기'); self.show_trash.toggled.connect(self.refresh); row.addWidget(self.show_trash)
-        tb = QPushButton('휴지통 관리…'); tb.clicked.connect(lambda: app.open_trash()); row.addWidget(tb)
+        tb = QPushButton('휴지통 관리…'); tb.clicked.connect(lambda: app.open_trash()); row.addWidget(tb); self.tb_btn = tb
+        if not app.settings.get('home_v2'):          # v2.0: 예전 기본(책장형) 사용자는 새 책장(그림)으로 한 번만 옮김. 카드형·목록형 선택은 그대로 둠
+            if app.settings.get('home_view') == 'shelf': app.settings.set('home_view', 'bookshelf')
+            app.settings.set('home_v2', True); app.settings.save()
         self.view_mode = QComboBox()       # 2-3: 책장형 기본, 카드형·목록형
         for k, n in HOME_VIEWS: self.view_mode.addItem(n, k)
         self.view_mode.setCurrentIndex(max(0, self.view_mode.findData(app.settings.get('home_view'))))
@@ -231,6 +240,7 @@ class HomePage(QWidget):
         shown = [k for k in dashboard.clean_order(self.app.settings.get('home_card_order')) if k not in hidden]
         for i, k in enumerate(shown): self.card_grid.addWidget(self.home_cards[k], i // 3, i % 3)
         for c in range(3): self.card_grid.setColumnStretch(c, 1)
+        self._apply_shelf_layout()
 
     def card_order(self):
         import dashboard
@@ -411,11 +421,12 @@ class HomePage(QWidget):
     def _cover_size(self):
         view, size = self.view_mode.currentData(), self.size_mode.currentData()
         f = {'small': .75, 'medium': 1.0, 'large': 1.25}.get(size, 1.0)
-        base = {'shelf': (80, 120), 'gallery': (120, 180), 'list': (32, 48)}[view]
+        base = {'bookshelf': (80, 120), 'shelf': (80, 120), 'gallery': (120, 180), 'list': (32, 48)}[view]
         return QSize(int(base[0] * f), int(base[1] * f))
 
     def _view_changed(self, *_):
         view = self.view_mode.currentData(); icon = view != 'list'
+        self.works_stack.setCurrentIndex(1 if view == 'bookshelf' else 0)
         self.works.setViewMode(QListView.IconMode if icon else QListView.ListMode)
         cs = self._cover_size(); self.works.setIconSize(cs)
         self.works.setResizeMode(QListView.Adjust); self.works.setMovement(QListView.Static); self.works.setWordWrap(True)
@@ -425,7 +436,7 @@ class HomePage(QWidget):
         s = self.app.settings
         if s.get('home_view') != view or s.get('home_size') != self.size_mode.currentData():
             s.set('home_view', view); s.set('home_size', self.size_mode.currentData()); s.save()
-        self.refresh()
+        self._apply_shelf_layout(); self.refresh()
 
     def choose_fields(self):
         """2-3 표시 항목 선택: 책장형은 유형·장르·상태, 카드·목록형은 추가 항목까지."""
@@ -510,7 +521,60 @@ class HomePage(QWidget):
             t = ' '.join((r.get('introduction') or '').split()); return (t[:40] + '…' if len(t) > 40 else t) or '작품 소개 없음'
         return ''
 
+    # ------------------------------------------------------------ v2.0 책장(그림) 보기
+    def _is_book(self):
+        return self.view_mode.currentData() == 'bookshelf'
+
+    def _apply_shelf_layout(self):
+        """책장(그림) 보기: 표지와 제목만 크게 보이고 검색·정리 도구·저장 상태는 '더 보기' 안에 접힌다. 선택하면 오른쪽에 정보 패널이 열린다."""
+        if not hasattr(self, 'shelf'): return
+        book = self._is_book(); more = (not book) or self.tools_btn.isChecked() or self.show_trash.isChecked()
+        self.tools_btn.setVisible(book); self.page_title.setVisible(not book); self.works_heading.setVisible(not book)
+        for w in (self.sb, self.more_btn, self.trash_btn, self.show_trash, self.tb_btn, self.size_mode, self.fields_btn): w.setVisible(more)
+        self.more_box.setVisible(more and self.more_btn.isChecked())
+        hidden = set(self.app.settings.get('home_hidden'))
+        if hasattr(self, 'home_cards'):
+            self.home_cards['status'].setVisible(more and 'status' not in hidden)
+            sel = bool(self.selected()); self.home_cards['detail'].setVisible('detail' not in hidden and (not book or sel))
+            import dashboard
+            for k in dashboard.CARD_KEYS: self.home_cards[k].setVisible(k not in hidden and more)         # 책장 보기: 하단 카드도 '더 보기' 안에
+            for b in getattr(self, '_chip_btns', {}).values(): b.setVisible(more)
+            right = (not book) or sel or more
+            self._grid.setColumnStretch(0, 3 if right else 1); self._grid.setColumnStretch(1, 2 if right else 0)
+        self.works_stack.setMinimumHeight(460 if book else 0)
+
+    def _sync_shelf(self, res):
+        """홈 목록 결과(검색·정렬·필터 반영)를 책장에 그대로 넘긴다. 제목 가리기 설정도 따른다."""
+        if not self._is_book(): return
+        import fontprefs, ui_theme
+        s = self.app.settings; pal = ui_theme.palette(s.get('theme'), s.get('mode'))
+        try: fam = fontprefs.title_family(s, fontprefs.families())
+        except Exception: fam = ''
+        self.shelf.set_theme(s.get('mode'), pal['bg'], pal['text'], pal['primary'], fam)
+        items = []
+        for r0, _hit in res:
+            r = self._show(r0); items.append({'id': r0['id'], 'title': r['title'], 'cover': r.get('cover'), 'cover_png': r.get('cover_png'), 'author': r.get('author', ''), 'favorite': r['favorite'], 'pinned': r.get('pinned')})
+        self.shelf.set_items(items, self.selected())
+
+    def _select_work(self, wid):
+        for i in range(self.works.count()):
+            it = self.works.item(i)
+            if it.data(Qt.UserRole) == wid:
+                self.works.clearSelection(); self.works.setCurrentItem(it); it.setSelected(True); return True
+        return False
+
+    def _shelf_select(self, wid):
+        self._select_work(wid); self._apply_shelf_layout()
+
+    def _shelf_context(self, wid, gpos):
+        self._select_work(wid); self._apply_shelf_layout(); self.context_menu(self.works.viewport().mapFromGlobal(gpos))
+
+    def clear_selection(self):
+        self.works.clearSelection(); self.works.setCurrentItem(None); self.shelf.select(None); self._apply_shelf_layout()
+
     def _toggle_fold(self):
+        if self._is_book():           # 책장 보기: 정보 패널을 닫으면 책장이 다시 넓게 보인다
+            self.clear_selection(); return
         v = not self.detail_body.isVisible(); self.detail_body.setVisible(v); self.fold.setText('접기' if v else '펼치기')
 
     def refresh(self):
@@ -587,7 +651,7 @@ class HomePage(QWidget):
         self.works.blockSignals(False)
         if errors:
             it = QListWidgetItem(f'열 수 없는 작품 파일 {len(errors)}개 (비밀번호 불일치 또는 손상). 원본은 변경하지 않았습니다.'); it.setFlags(Qt.NoItemFlags); self.works.addItem(it)
-        self.show_detail()
+        self._sync_shelf(res); self.show_detail()
 
     def _visible_ids(self):
         return [self.works.item(i).data(Qt.UserRole) for i in range(self.works.count()) if self.works.item(i).data(Qt.UserRole)]
@@ -618,6 +682,7 @@ class HomePage(QWidget):
         """12-5 표시 항목: 제목·장르·진행 상태·전체 및 현재 회차·최근 수정일·즐겨찾기·작품 소개·등장인물 수. 원고 본문은 보이지 않는다."""
         from ui_workinfo import render_cover
         r = self._rows.get(self.selected())
+        if hasattr(self, 'shelf'): self.shelf.select(self.selected()); self._apply_shelf_layout()
         for b in (self.info_btn, self.fav_btn, self.pin_btn, self.status, self.hist_btn): b.setEnabled(bool(r) and not self.show_trash.isChecked())
         if not r:
             self.detail_text.setText('작품을 선택하세요.'); self.cover_lbl.clear(); self.cover_lbl.setVisible(False); return

@@ -32,7 +32,7 @@ class Home(unittest.TestCase):
             w = r.open(ids[0]); w.update_info({'tags': ['가상키워드'], 'author': '가상 작가'}); e = w.add_episode('1회'); s = w.add_scene(e, 'S#1 가상 장면')
             w.sync_scene(s, [{'kind': 'action', 'body': '본문은 홈에 나오면 안 되는 가상 문장'}]); w.save(); w.close()
             st = DeviceSettings(); st.set('data_folder', d)
-            self.assertEqual((st.get('home_view'), st.get('home_size'), st.get('home_recent_count')), ('shelf', 'medium', 6))   # 책장형 기본
+            self.assertEqual((st.get('home_view'), st.get('home_size'), st.get('home_recent_count')), ('bookshelf', 'medium', 6))   # v2.0 책장(그림) 기본
             mw = app_main.MainWindow(r, st); mw.resize(1600, 1100); mw.show(); app.processEvents()
             hp = mw.home; hp.refresh()
             # 보기 방식·크기 기억
