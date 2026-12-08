@@ -67,6 +67,7 @@ class Ui(unittest.TestCase):
         self.assertEqual(set(lines), {'stats', 'writing', 'favorite', 'pinned', 'progress', 'deadline', 'backup', 'storage'})
         self.assertIn('가상 현황 A', lines['writing'].text()); self.assertEqual(lines['deadline'].data(Qt.UserRole), a)
         self.assertRegex(lines['backup'].text(), r'최근 백업: \d{4}-\d{2}-\d{2}')                       # 저장 시 하루 1회 자동 백업
+        st.set('home_hidden', []); hp.apply_hidden()     # 기본은 일부 카드 숨김 → 순서 시험은 모두 켠 상태에서
         # 카드 순서: 기본은 마지막 작품이 첫 칸
         pos = lambda k: hp.card_grid.getItemPosition(hp.card_grid.indexOf(hp.home_cards[k]))[:2]
         self.assertEqual(pos('last'), (0, 0)); self.assertEqual(pos('overview'), (0, 2))
@@ -86,7 +87,7 @@ class Ui(unittest.TestCase):
         self.assertEqual(pos('todo'), (1, 1))                                                             # 숨긴 카드 자리는 비우지 않음
         app.processEvents(); mw.grab().save(os.path.join(out, 'home_overview.png'))
         # 단축키: Ctrl+F → 목록 검색창, Ctrl+D 복제, Ctrl+Shift+B 백업
-        mw.find_dispatch(); self.assertTrue(hp.sb.q.hasFocus() or app.focusWidget() is hp.sb.q)
+        mw.activateWindow(); app.processEvents(); mw.find_dispatch(); self.assertTrue(hp.sb.q.hasFocus() or app.focusWidget() is hp.sb.q)
         with mock.patch.object(hp, 'duplicate_selected') as dup, mock.patch.object(hp, 'backup_selected') as bk:
             from PySide6.QtGui import QShortcut
             keys = {s.key().toString(): s for s in hp.findChildren(QShortcut)}
