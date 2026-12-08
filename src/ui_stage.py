@@ -33,6 +33,8 @@ QScrollArea > QWidget#qt_scrollarea_viewport { background: transparent; }
 QScrollArea > QWidget#qt_scrollarea_viewport > QWidget { background: transparent; }
 QStackedWidget { background: transparent; }
 QSplitter { background: transparent; }
+QToolButton#StageMenu { background: rgba(255, 252, 245, 225); border: 1px solid rgba(215, 208, 191, 210); border-radius: 18px; padding: 6px 16px; min-height: 24px; font-size: 15px; }
+QToolButton#StageMenu:hover { border-color: #899153; }
 QLabel#DevNote { background: rgba(255, 252, 245, 225); border-radius: 8px; padding: 2px 10px; }
 QTabBar::tab { background: rgba(255, 252, 245, 200); border-top-left-radius: 8px; border-top-right-radius: 8px; }
 """

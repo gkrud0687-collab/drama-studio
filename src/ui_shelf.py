@@ -63,6 +63,15 @@ def render_book(row, mode, size, family=''):
     return pm, False
 
 
+def lit_cover(pm):
+    """그림 배경용: 창 쪽(왼쪽 위)에서 들어오는 햇빛과 아래쪽 그늘을 표지 위에만 얇게 덧칠(표지 그림 자체는 그대로)."""
+    from PySide6.QtGui import QLinearGradient
+    out = QPixmap(pm); p = QPainter(out); p.setCompositionMode(QPainter.CompositionMode_SourceAtop)
+    g = QLinearGradient(0, 0, out.width(), out.height())
+    g.setColorAt(0.0, QColor(255, 236, 200, 70)); g.setColorAt(0.45, QColor(255, 236, 200, 0)); g.setColorAt(1.0, QColor(90, 55, 20, 60))
+    p.fillRect(out.rect(), g); p.end(); return out
+
+
 class _Canvas(QWidget):
     def __init__(self, view):
         super().__init__(view); self.v = view; self.setMouseTracking(True); self.setFocusPolicy(Qt.StrongFocus)
@@ -115,9 +124,11 @@ class _Canvas(QWidget):
         f = QFont(family) if family else QFont(); f.setPixelSize(px); f.setWeight(weight); f.setItalic(italic); return f
 
     def _cover_pm(self, item, size=None):
-        size = size or QSize(COVER_W, COVER_H); key = (item['id'], item.get('stamp'), self.mode, size.width(), size.height())
+        size = size or QSize(COVER_W, COVER_H); key = (item['id'], item.get('stamp'), self.mode, size.width(), size.height(), self.painted)
         if key not in self._covers:
-            pm, custom = render_book(item, self.mode, size, self.title_family); item['_custom'] = custom; self._covers[key] = pm
+            pm, custom = render_book(item, self.mode, size, self.title_family); item['_custom'] = custom
+            if self.painted: pm = lit_cover(pm)
+            self._covers[key] = pm
         return self._covers[key]
 
     def _decor(self, p, left, block_w, h):
