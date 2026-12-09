@@ -8,12 +8,12 @@ from pathlib import Path
 DEFAULTS = {
     'theme': 'butter_olive', 'mode': 'light', 'data_folder': '',
     'menu_order': [], 'menu_hidden': [], 'menu_collapsed': False,
-    'show_detail': True, 'show_reference': True, 'panel_page_default': True, 'panel_by_page': {}, 'panel_widths': {}, 'panel_auto_fold': True, 'last_menu': 'home',
+    'show_detail': True, 'show_reference': True, 'panel_page_default': True, 'panel_by_page': {}, 'panel_widths': {}, 'fold_state': {}, 'panel_auto_fold': True, 'last_menu': 'home',
     'last_work': '', 'editor_font_pt': 13, 'ui_font_family': '', 'title_font_family': '', 'editor_font_family': '', 'editor_letter_spacing': 100, 'editor_zoom': 100, 'ui_font_px': 14, 'home_view': 'bookshelf', 'home_v2': False,
     'episode_view': 'cards', 'scene_view': 'story', 'card_size': 'medium', 'sections_detail': True,
     'planning_view': 'mixed', 'material_view': 'cards', 'material_sort': 'manual', 'material_sort_desc': False, 'planning_ref': True, 'planning_last': '',
     'records_view': 'mixed', 'records_unit': 'chars', 'records_stamp': True, 'records_hidden': [], 'records_order': [], 'records_range': 30,
-    'home_hidden': ['last', 'recent', 'today', 'memo', 'todo'], 'home_card_order': [], 'char_trash_days': 30, 'char_view_empty': False, 'char_summary_fields': [], 'char_pinned_fields': [], 'relmap_bg_mode': 'theme', 'relmap_minimap': False, 'relmap_toolbar': True, 'relmap_view': {}, 'theme_strong': True, 'editor_auto_format': True, 'editor_block_style': {}, 'sync_enabled': False, 'sync_port': 47820, 'sync_label_kind': 'desktop', 'sync_last': 0, 'relmap_snap': False, 'relmap_grid': 20, 'hide_titles': False, 'names_view': 'dict', 'names_cols': [], 'names_sort': 'name', 'names_sort_desc': False, 'names_colors': {}, 'work_state_colors': {}, 'names_hide_empty': False, 'names_panel': True, 'relmap_node_fields': ['role'], 'relmap_node_name': 'name', 'work_tabs': [], 'work_tabs_limit': 5, 'work_tabs_restore': 'ask', 'trash_days': 30, 'trash_auto_delete': False, 'backup_view': 'dashboard',
+    'home_hidden': ['last', 'recent', 'today', 'memo', 'todo'], 'home_card_order': [], 'char_trash_days': 30, 'char_view_empty': False, 'char_summary_fields': [], 'char_pinned_fields': [], 'relmap_bg_mode': 'theme', 'relmap_minimap': False, 'relmap_toolbar': True, 'relmap_view': {}, 'theme_strong': True, 'editor_auto_format': True, 'editor_colon_speaker': True, 'editor_block_style': {}, 'sync_enabled': False, 'sync_port': 47820, 'sync_label_kind': 'desktop', 'sync_last': 0, 'relmap_snap': False, 'relmap_grid': 20, 'hide_titles': False, 'names_view': 'dict', 'names_cols': [], 'names_sort': 'name', 'names_sort_desc': False, 'names_colors': {}, 'work_state_colors': {}, 'names_hide_empty': False, 'names_panel': True, 'relmap_node_fields': ['role'], 'relmap_node_name': 'name', 'work_tabs': [], 'work_tabs_limit': 5, 'work_tabs_restore': 'ask', 'trash_days': 30, 'trash_auto_delete': False, 'backup_view': 'dashboard',
     'home_sort': 'worked', 'home_sort_desc': True, 'home_fav_first': False, 'home_scopes': [], 'search_exact': False,
     'search_recent_on': False, 'search_remember': False, 'work_order': [],
     'char_thumb_size': 'medium', 'char_image_ratio': '3:4',
@@ -84,6 +84,9 @@ class DeviceSettings:
                         if k == 'panel_widths':
                             v = {a: {x: y for x, y in b.items() if x in ('detail', 'reference') and isinstance(y, int) and not isinstance(y, bool) and 120 <= y <= 1200} for a, b in v.items() if isinstance(a, str) and len(a) < 20 and isinstance(b, dict)}
                             v = {a: b for a, b in v.items() if b}
+                        if k == 'fold_state':        # 접기·펼치기 상태: 고정 키 이름 → 참/거짓 또는 펼친 칸 번호 목록
+                            v = {a: (b if isinstance(b, bool) else [x for x in b if isinstance(x, int) and not isinstance(x, bool) and 0 <= x < 30][:30])
+                                 for a, b in v.items() if isinstance(a, str) and len(a) < 30 and a.replace('_', '').isalnum() and a.isascii() and isinstance(b, (bool, list))}
                         if k == 'work_pos': v = workpos.clean_positions(v)
                         if k == 'work_open_target': v = workpos.clean_targets(v)
                         if k == 'window_geom': v = workpos.clean_geom(v)

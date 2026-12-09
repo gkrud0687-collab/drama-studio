@@ -321,8 +321,36 @@ class ScriptEditor(QTextEdit):
         self._update_popup()
         self.kindChanged.emit(self.block_kind())
 
+    COLONS = (':', '：')
+
+    def colon_speaker(self):
+        """작가 결정 2026-12-08: 지문 줄 맨 앞에 '등록 인물 이름 :'을 치면 그 줄을 그 인물의 대사 줄로 바꾼다.
+        등록 인물(이름·표시명)과 정확히 같을 때만 바꾸고(예: '장소:'는 그대로), 실행 취소 한 번이면 되돌아간다."""
+        if self._loading or self.composing or not getattr(self, 'colon_to_speaker', True): return False
+        cur = self.textCursor(); blk = cur.block()
+        if self.block_kind(blk) != 'action' or cur.hasSelection(): return False
+        before = blk.text()[:cur.positionInBlock()]
+        if not before or before[-1] not in self.COLONS: return False
+        name = before[:-1].strip()
+        if not name or len(name) > 20 or any(c in name for c in self.COLONS): return False
+        from app_store import name_match
+        hit = None
+        for c in self.candidates(name) or []:
+            if name_match(name, c.get('name') or '') == 0 or name_match(name, c.get('display') or '') == 0: hit = c; break
+        if hit is None: return False
+        rest = blk.text()[cur.positionInBlock():].lstrip()
+        c = QTextCursor(blk); c.beginEditBlock()
+        c.movePosition(QTextCursor.StartOfBlock); c.movePosition(QTextCursor.EndOfBlock, QTextCursor.KeepAnchor)
+        c.insertText(rest); c.setBlockFormat(self._fmt('dialogue', hit['id'], ''))
+        c.movePosition(QTextCursor.StartOfBlock); c.endEditBlock(); self.setTextCursor(c)
+        self.popup.hide(); self.kindChanged.emit('dialogue'); self.viewport().update(); return True
+
     def _changed(self):
         if self._loading: return
+        if not self.composing and getattr(self, 'colon_to_speaker', True):
+            b = self.textCursor().block(); t = b.text()[:self.textCursor().positionInBlock()]
+            if t and t[-1] in self.COLONS and self.block_kind(b) == 'action':
+                QTimer.singleShot(0, self.colon_speaker)
         self._suppress_popup = False if not self.textCursor().block().text() else self._suppress_popup
         self._update_popup()
         if not self.composing: self.committed.emit()

@@ -163,6 +163,8 @@ class MainWindow(QMainWindow):
         toprow = QHBoxLayout(); toprow.setContentsMargins(0, 0, 0, 0); toprow.setSpacing(4); toprow.addWidget(self.collapse_btn, 1); mv.addLayout(toprow)
         self.btn_back = QToolButton(); self.btn_back.setObjectName('Mini'); self.btn_back.setToolTip('이전 화면 (Alt+←)'); self.btn_back.clicked.connect(lambda: self.nav_step(-1)); toprow.addWidget(self.btn_back)
         self.btn_fwd = QToolButton(); self.btn_fwd.setObjectName('Mini'); self.btn_fwd.setToolTip('다음 화면 (Alt+→)'); self.btn_fwd.clicked.connect(lambda: self.nav_step(1)); toprow.addWidget(self.btn_fwd)
+        from PySide6.QtWidgets import QBoxLayout
+        self.panel_row = QBoxLayout(QBoxLayout.LeftToRight); self.panel_row.setContentsMargins(0, 0, 0, 0); self.panel_row.setSpacing(4); mv.addLayout(self.panel_row)   # 작가 요청: 패널 단추를 메뉴 위쪽에
         self.start_btn = _MenuBtn(); self.start_btn.setObjectName('Menu'); self.start_btn.setToolButtonStyle(Qt.ToolButtonTextBesideIcon); self.start_btn.setIconSize(QSize(24, 24))
         self.start_btn.setText('  시작 화면'); self.start_btn.setToolTip('시작 화면: 작품 고르기(책장)'); self.start_btn.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
         self.start_btn.clicked.connect(lambda: self.show_start()); mv.addWidget(self.start_btn)
@@ -177,10 +179,11 @@ class MainWindow(QMainWindow):
         # 도움말 단추는 작품 이름 줄 오른쪽에 둔다(메뉴 높이를 늘리지 않아 작은 화면에서도 창 최소 높이 그대로).
         brow = QHBoxLayout(); brow.setContentsMargins(0, 0, 0, 0); brow.setSpacing(4); mv.addLayout(brow)
         self.work_label = label('작품 없음', 'Muted'); brow.addWidget(self.work_label, 1)
+        brow = self.panel_row
         self.btn_detail = QToolButton(); self.btn_detail.setObjectName('Mini'); self.btn_detail.setCheckable(True); self.btn_detail.setToolTip('왼쪽 회차·씬 패널 접기/펼치기'); self.btn_detail.clicked.connect(lambda: self.toggle_panel('detail')); brow.addWidget(self.btn_detail)
         self.btn_ref = QToolButton(); self.btn_ref.setObjectName('Mini'); self.btn_ref.setCheckable(True); self.btn_ref.setToolTip('오른쪽 참고 패널 접기/펼치기'); self.btn_ref.clicked.connect(lambda: self.toggle_panel('reference')); brow.addWidget(self.btn_ref)
         self.help_btn = QToolButton(); self.help_btn.setObjectName('Mini'); self.help_btn.setToolTip('도움말 (오프라인) · F1')
-        self.help_btn.clicked.connect(lambda: self.show_help()); brow.addWidget(self.help_btn)
+        self.help_btn.clicked.connect(lambda: self.show_help()); brow.addWidget(self.help_btn); brow.addStretch(1)
         h.addWidget(self.menu_panel)
         # splitter: detail sidebar | centre | reference panel
         self.split = QSplitter(Qt.Horizontal); h.addWidget(self.split, 1)
@@ -207,7 +210,8 @@ class MainWindow(QMainWindow):
         self.split.addWidget(self.center_frame)
         self.reference, rl = panel(); self.reference.setMinimumWidth(240)
         rl.addWidget(label('참고 · 상세 정보', 'Heading'))
-        self.ref_tabs = QTabWidget(); rl.addWidget(self.ref_tabs, 1)
+        from ui_fold import Accordion
+        self.ref_tabs = Accordion('ref', settings, (0, 1)); rl.addWidget(self.ref_tabs, 1)     # 작가 요청: 탭 대신 제목 줄로 접고 펼치기(여러 칸 함께 펼침 가능)
         self.ref_chars = QListWidget(); self.ref_scene = QLabel(); self.ref_scene.setWordWrap(True); self.ref_scene.setAlignment(Qt.AlignTop)
         self.ref_lines = QListWidget()
         self.ref_tabs.addTab(self.ref_chars, '등장인물'); self.ref_tabs.addTab(self.ref_scene, '씬 정보')
@@ -322,7 +326,7 @@ class MainWindow(QMainWindow):
         from app_menu import menu_order
         hidden = set(self.settings.get('menu_hidden')) - {'home', 'settings'}
         mv = self.menu_panel.layout()
-        for i, k in enumerate(menu_order(self.settings.get('menu_order'))): mv.insertWidget(2 + i, self.menu_buttons[k])   # 0: 접기 줄, 1: 시작 화면   # 12-6 순서 변경
+        for i, k in enumerate(menu_order(self.settings.get('menu_order'))): mv.insertWidget(3 + i, self.menu_buttons[k])   # 0: 접기 줄, 1: 패널 단추 줄, 2: 시작 화면   # 12-6 순서 변경
         for k, b in self.menu_buttons.items(): b.setVisible(k not in hidden)
 
     # ---------------------------------------------------------------- 시작 화면 (작가 요청 2026-12-08)
@@ -365,6 +369,7 @@ class MainWindow(QMainWindow):
             b = self.menu_buttons[key]; b.setText('' if c else '  ' + name)
             b.setToolButtonStyle(Qt.ToolButtonIconOnly if c else Qt.ToolButtonTextBesideIcon)
         self.start_btn.setText('' if c else '  시작 화면'); self.start_btn.setToolButtonStyle(Qt.ToolButtonIconOnly if c else Qt.ToolButtonTextBesideIcon)
+        from PySide6.QtWidgets import QBoxLayout; self.panel_row.setDirection(QBoxLayout.TopToBottom if c else QBoxLayout.LeftToRight)
         self.menu_panel.setFixedWidth(64 if c else 184)
         self.collapse_btn.setText('≡' if c else '≡  접기'); self.work_label.setVisible(not c); self.btn_back.setVisible(not c); self.btn_fwd.setVisible(not c)
         self.settings.set('menu_collapsed', c); self.settings.save()
@@ -951,8 +956,8 @@ k: v for k, v in self.settings.get('recent_opened').items() if k != id}; ro[id] 
         import fontprefs     # 12-3: 편집기 글꼴·자간은 이 PC 화면 표시만(출력 양식 글꼴과 별개)
         fam = fontprefs.editor_family(self.settings).replace('"', '').replace('\\', '')
         ed.setStyleSheet(f'font-size: {pt}pt;' + (f' font-family: "{fam}";' if fam else ''))
-        f = ed.font(); f.setLetterSpacing(QFont.PercentageSpacing, fontprefs.spacing(self.settings)); ed.setFont(f); ed.document().setDefaultFont(f); ed.autocomplete = self.settings.get('autocomplete'); ed.auto_format = self.settings.get('editor_auto_format')
-        self.editor.enter_hint.setText('Enter: 다음 블록 · Shift+Enter: 줄바꿈 · 화자 줄에서 이름 입력 후 Enter' if ed.auto_format else
+        f = ed.font(); f.setLetterSpacing(QFont.PercentageSpacing, fontprefs.spacing(self.settings)); ed.setFont(f); ed.document().setDefaultFont(f); ed.autocomplete = self.settings.get('autocomplete'); ed.auto_format = self.settings.get('editor_auto_format'); ed.colon_to_speaker = self.settings.get('editor_colon_speaker')
+        self.editor.enter_hint.setText(("'이름 :' 치면 대사 · " if ed.colon_to_speaker else '') + 'Enter 다음 줄 · Shift+Enter 줄바꿈 · Ctrl+2 화자 · Ctrl+F 찾기' if ed.auto_format else
                                        '자동 서식 꺼짐 · 유형은 Ctrl+1~5')
         self.editor.enter_hint.setToolTip(self.editor.enter_hint.text())
         if not ed.autocomplete: ed.popup.hide()
@@ -1118,6 +1123,9 @@ def make_app(argv=None):
         for w in app.topLevelWidgets():
             w.hide(); w.deleteLater()
         QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
+    if not getattr(app, '_fusion', False):     # Windows 11 기본 스타일은 앱 스타일시트와 섞이며 목록 글자 잘림·아이콘 겹침·포커스 상자를 만든다 → 모든 OS에서 같은 Fusion
+        try: app.setStyle('Fusion'); app._fusion = True
+        except Exception: pass
     from ui_dialogs import install_popups; install_popups()      # 알림·확인 창을 공통 팝업 모양으로
     if not getattr(app, '_ko_tr', None):   # 표준 단추(OK/Cancel/Yes/No)를 한국어로. 프로그램에 들어 있는 Qt 번역 파일만 읽는다.
         from PySide6.QtCore import QTranslator, QLibraryInfo

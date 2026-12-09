@@ -140,7 +140,10 @@ def stylesheet(p, ui_font_px=14, strong=False, title_family='', ui_family=''):
     QListWidget#CatTabs {{ background: transparent; border: none; }}
     QListWidget#CatTabs::item {{ background: {p['surface']}; border: 1px solid {border}; border-radius: 9px; padding: 4px 10px; }}
     QListWidget#CatTabs::item:selected {{ background: {p['primary']}; color: {sel_text}; font-weight: 600; border-color: {p['secondary']}; }}
-    QListWidget::item, QTreeWidget::item {{ padding: 8px 6px; border-radius: 6px; }}
+    QListWidget::item, QTreeWidget::item {{ padding: 6px; border-radius: 6px; }}
+    QToolButton#FoldHead {{ background: transparent; border: none; border-bottom: 1px solid {border}; border-radius: 0px; padding: 6px 4px; font-size: 15px; font-weight: 500; text-align: left; }}
+    QToolButton#FoldHead:hover {{ color: {p['text']}; background: {hover}; }}
+    QPushButton#IconBtn {{ padding: 0px; min-height: 0px; min-width: 0px; }}
     QListWidget::item:selected, QTreeWidget::item:selected {{ background: {hover}; color: {p['text']}; }}
     QTabWidget::pane {{ border: 1px solid {border}; border-radius: 8px; background: {p['surface']}; top: -2px; }}
     QTabBar::tab {{ background: transparent; padding: 0 16px; min-height: 42px; font-size: 15px; font-weight: 500; border-bottom: 2px solid transparent; }}

@@ -50,37 +50,38 @@ class CardDelegate(QStyledItemDelegate):
             p.setPen(QPen(QColor(pal['secondary']), 2, Qt.DotLine)); p.setBrush(Qt.NoBrush); p.drawRoundedRect(r.adjusted(3, 3, -3, -3), 6, 6)
         # status colour bar + tag (16)
         p.fillRect(QRectF(r.left(), r.top() + 8, 5, r.height() - 16), QColor(d['color']))
-        f = QFont(opt.font); f.setPixelSize(12); f.setBold(True); p.setFont(f); fm = QFontMetrics(f)
-        st = d['status']; tw = fm.horizontalAdvance(st) + 14
-        tag = QRectF(r.right() - tw - 8, r.top() + 8, tw, 20)
-        p.setPen(Qt.NoPen); p.setBrush(QColor(d['color'])); p.drawRoundedRect(tag, 10, 10)
+        f = QFont(opt.font); f.setPixelSize(13); f.setBold(True); p.setFont(f); fm = QFontMetrics(f)      # Windows 한글 글꼴은 위아래가 길어 칸 높이를 글꼴 높이에 맞춤(잘림 방지)
+        st = d['status']; tw = fm.horizontalAdvance(st) + 16; th = fm.height() + 6
+        tag = QRectF(r.right() - tw - 8, r.top() + 8, tw, th)
+        p.setPen(Qt.NoPen); p.setBrush(QColor(d['color'])); p.drawRoundedRect(tag, th / 2, th / 2)
         p.setPen(QColor('#3C3B30')); p.drawText(tag, Qt.AlignCenter, st)
         p.setPen(QColor(pal['text']))
-        f.setPixelSize(14); p.setFont(f); fm = QFontMetrics(f)
-        p.drawText(QRectF(r.left() + 14, r.top() + 8, r.width() - tw - 30, 22), Qt.AlignLeft | Qt.AlignVCenter,
+        f.setPixelSize(15); p.setFont(f); fm = QFontMetrics(f); title_h = max(th, fm.height() + 6)
+        p.drawText(QRectF(r.left() + 14, r.top() + 8, r.width() - tw - 30, title_h), Qt.AlignLeft | Qt.AlignVCenter,
                    fm.elidedText(f"{d['number']}. {d['title']}", Qt.ElideRight, int(r.width() - tw - 30)))
-        y = r.top() + 34
+        y = r.top() + 8 + title_h + 4
         img = d.get('image'); right = r.right()
         if img:     # 12-11 (17): 등록한 참고 이미지만 표시 (숨긴 이미지·미등록이면 영역 없음)
             from ui_charimages import source_pixmap, fitted
             ir = QRectF(r.right() - 66, r.top() + 32, 58, 44)
             p.drawPixmap(ir.toRect(), fitted(source_pixmap(img[1], 'scene:' + img[0]), 58, 44)); right = ir.left() - 4
         # colour tags (place / time / io) for scenes (14, 15)
-        x = r.left() + 14; f.setBold(False); f.setPixelSize(11); p.setFont(f); fm = QFontMetrics(f)
+        x = r.left() + 14; f.setBold(False); f.setPixelSize(12); p.setFont(f); fm = QFontMetrics(f); chip_h = fm.height() + 4
         for t in d.get('tags', []):
             if not t: continue
             w = fm.horizontalAdvance(t) + 12
             if x + w > right - 8: break
-            p.setPen(Qt.NoPen); p.setBrush(QColor(tag_color(t))); p.drawRoundedRect(QRectF(x, y, w, 18), 9, 9)
-            p.setPen(QColor('#3C3B30')); p.drawText(QRectF(x, y, w, 18), Qt.AlignCenter, t); x += w + 4
-        if d.get('tags'): y += 22
+            p.setPen(Qt.NoPen); p.setBrush(QColor(tag_color(t))); p.drawRoundedRect(QRectF(x, y, w, chip_h), chip_h / 2, chip_h / 2)
+            p.setPen(QColor('#3C3B30')); p.drawText(QRectF(x, y, w, chip_h), Qt.AlignCenter, t); x += w + 4
+        if d.get('tags'): y += chip_h + 4
+        f.setPixelSize(13); p.setFont(f); fm = QFontMetrics(f); lh = fm.height() + 2
         p.setPen(QColor(pal['text']))
         faces = d.get('faces') or []
         bottom_gap = 34 if faces else (26 if d.get('memo') else 6)
         for line in d.get('lines', []):
-            if y + 16 > r.bottom() - bottom_gap: break
+            if y + lh > r.bottom() - bottom_gap: break
             lw = (right if y < r.top() + 78 else r.right()) - r.left() - 22
-            p.drawText(QRectF(r.left() + 14, y, lw, 16), Qt.AlignLeft | Qt.AlignVCenter, fm.elidedText(line, Qt.ElideRight, int(lw))); y += 17
+            p.drawText(QRectF(r.left() + 14, y, lw, lh), Qt.AlignLeft | Qt.AlignVCenter, fm.elidedText(line, Qt.ElideRight, int(lw))); y += lh
         if faces:   # 12-11 (12)(13): 등장인물 대표 이미지. 예정 인물은 흐리게 + 점선 테두리
             memo_w = min(150, r.width() * 0.6) + 10 if d.get('memo') else 0
             x = r.left() + 14; fy = r.bottom() - 32

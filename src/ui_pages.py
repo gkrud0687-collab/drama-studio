@@ -1040,12 +1040,16 @@ class EditorPage(QWidget):
         ds.setMenu(dm); vrow.addWidget(ds); self.display_btn = ds
         self.full_btn = QPushButton('전체 화면'); self.full_btn.setToolTip('창을 전체 화면으로 바꾸고 집중 모드로 집필 (다시 누르면 원래대로)'); self.full_btn.clicked.connect(self.toggle_fullscreen); vrow.addWidget(self.full_btn); vrow.addStretch(1)
         fr = QPushButton('찾기·바꾸기'); fr.setToolTip('Ctrl+F / Ctrl+H'); fr.clicked.connect(app.find_replace); head.addWidget(fr)
-        vb = QPushButton('원고 버전'); vb.setToolTip('이름을 붙여 원고 상태를 저장하고 비교·씬 복원'); vb.clicked.connect(lambda: app.open_versions()); head.addWidget(vb)
+        vb = QPushButton('원고 버전'); vb.setToolTip('이름을 붙여 원고 상태를 저장하고 비교·씬 복원'); vb.clicked.connect(lambda: app.open_versions()); vrow.insertWidget(vrow.count() - 1, vb)
         bk = QPushButton('북마크'); bk.setToolTip('지금 커서 위치를 북마크로 저장 (목록은 집필 기록 → 집필 보조)'); bk.clicked.connect(self.add_bookmark); self._mark_btns = [bk]
         rv = QPushButton('수정 표시'); rv.setToolTip('고칠 곳 표시: 선택한 글자(없으면 그 줄)에 표시와 메모를 남깁니다. 원고 글자는 바꾸지 않습니다. 목록은 집필 보조 → 수정 표시'); rv.clicked.connect(self.add_revmark); self._mark_btns.append(rv)
-        for b_ in self._mark_btns: vrow.insertWidget(vrow.count() - 1, b_)
+        # 작가 요청 2026-12-08: 위에는 쓰면서 바로 쓰는 것만, 나머지(보기·출력·버전·전체 화면 등)는 '더 보기'로 접기 (기능은 그대로)
+        st0 = dict(app.settings.get('fold_state') or {})
+        self.more_btn = QToolButton(); self.more_btn.setText('더 보기'); self.more_btn.setObjectName('FoldMore'); self.more_btn.setCheckable(True)
+        self.more_btn.setToolTip('보기 전환·출력 미리보기·보기 설정·전체 화면·원고 버전·서식 초기화·확대/축소'); head.addWidget(self.more_btn)
         self.focus_btn = QPushButton('집중 모드'); self.focus_btn.setObjectName('Primary'); self.focus_btn.clicked.connect(app.toggle_focus); head.addWidget(self.focus_btn)
-        lay.addLayout(self._view_row)
+        self.more_box = QWidget(); self.more_box.setLayout(vrow); lay.addWidget(self.more_box)
+        self.more_btn.setChecked(bool(st0.get('writemore', False))); self.more_box.setVisible(self.more_btn.isChecked()); self.more_btn.toggled.connect(self._more_toggled)
         self.toolbar = QWidget(); bar = QHBoxLayout(self.toolbar); bar.setContentsMargins(0, 0, 0, 0); lay.addWidget(self.toolbar)
         self.kind = QComboBox(); self.kind.addItems([KIND_NAMES[k] for k in ('action', 'speaker', 'parenthetical', 'transition', 'other')])
         self.kind.setToolTip('블록 유형 (Ctrl+1 지문 · Ctrl+2 화자 · Ctrl+3 괄호 지문 · Ctrl+4 전환 · Ctrl+5 기타)')
@@ -1056,13 +1060,16 @@ class EditorPage(QWidget):
         self.dtype.setToolTip('대사 유형 (대사 줄에서만, 작가가 직접 지정 · 원고 글자는 바뀌지 않음)'); self.dtype.setAccessibleName('대사 유형')
         self.dtype.activated.connect(lambda i: self.editor.set_dtype(self.dtype.itemData(i)))
         bar.addWidget(self.dtype)
-        rf = QPushButton('서식 초기화'); rf.setToolTip('선택한 대사의 대사 유형을 일반으로 (글자는 그대로, 실행 취소 가능)'); rf.clicked.connect(self.reset_format); bar.addWidget(rf); self.reset_btn = rf
+        rf = QPushButton('서식 초기화'); rf.setToolTip('선택한 대사의 대사 유형을 일반으로 (글자는 그대로, 실행 취소 가능)'); rf.clicked.connect(self.reset_format); vrow.insertWidget(vrow.count() - 1, rf); self.reset_btn = rf
         self.tool_buttons = []
-        for name, tip, fn in (('undo', '실행 취소', lambda: self.editor.undo()), ('redo', '다시 실행', lambda: self.editor.redo()),
+        for name, tip, fn in (('undo', '실행 취소 (Ctrl+Z)', lambda: self.editor.undo()), ('redo', '다시 실행 (Ctrl+Y)', lambda: self.editor.redo()),
                               ('zoom_in', '확대', lambda: self.zoom(1)), ('zoom_out', '축소', lambda: self.zoom(-1))):
-            b = QPushButton(); b.setToolTip(tip); b.setAccessibleName(tip); b.setProperty('icon_name', name)
-            b.clicked.connect(fn); bar.addWidget(b); self.tool_buttons.append(b)
-        bar.addStretch()
+            b = QPushButton(); b.setObjectName('IconBtn'); b.setToolTip(tip); b.setAccessibleName(tip); b.setProperty('icon_name', name)
+            b.clicked.connect(fn); self.tool_buttons.append(b)
+            if name.startswith('zoom'): vrow.insertWidget(vrow.count() - 1, b)
+            else: bar.addWidget(b)
+        for b_ in self._mark_btns: bar.addWidget(b_)
+        bar.addSpacing(8)
         self.enter_hint = label('Enter: 다음 블록 · Shift+Enter: 줄바꿈 · 화자 줄에서 이름 입력 후 Enter', 'Muted', False); bar.addWidget(self.enter_hint, 1)
         self.enter_hint.setWordWrap(True); self.enter_hint.setMinimumWidth(120)        # 12-16: 좁은 창에서는 줄바꿈
         from PySide6.QtWidgets import QSizePolicy
@@ -1084,6 +1091,10 @@ class EditorPage(QWidget):
         self.empty = EmptyState('empty_scenes', '씬이 없습니다', '회차·씬 화면에서 회차와 씬을 먼저 만들어 주세요.', app.mode)
         lay.addWidget(self.empty); self.empty.hide()
         self.set_enabled(False)
+
+    def _more_toggled(self, on):
+        self.more_box.setVisible(on)
+        st = self.app.settings; fs = dict(st.get('fold_state') or {}); fs['writemore'] = bool(on); st.set('fold_state', fs); st.save()
 
     def apply_icons(self, mode):
         import ui_icons
@@ -1259,33 +1270,36 @@ class CharactersPage(QWidget):
         from ui_header import PageTitle; left.addWidget(PageTitle('characters', '등장인물'))
         self.search = QLineEdit(); self.search.setPlaceholderText('이름·초성 검색 (Ctrl+F)'); self.search.setClearButtonEnabled(True); self.search.textChanged.connect(self.refresh); left.addWidget(self.search)
         import charsearch       # 3-5 검색 범위·정확히·필터·정렬
-        srow = QHBoxLayout(); left.addLayout(srow)
+        opts = QWidget(); ov = QVBoxLayout(opts); ov.setContentsMargins(0, 0, 0, 0)     # 작가 요청 2026-12-08: 설정 줄 묶음 접기
+        srow = QHBoxLayout(); ov.addLayout(srow)
         self.scope = QComboBox(); [self.scope.addItem(n, k) for k, n in charsearch.SCOPES]; self.scope.setCurrentIndex(max(0, self.scope.findData(app.settings.get('char_search_scope'))))
         self.exact = QCheckBox('정확히'); self.exact.setChecked(app.settings.get('char_search_exact'))
         self.filter_btn = QPushButton('필터…'); self.filter_btn.clicked.connect(self.edit_filters); self.filters = dict(charsearch.EMPTY_FILTERS)
         self.saved_btn = QPushButton('저장'); self.saved_btn.setToolTip('저장 필터'); self.saved_btn.clicked.connect(self.saved_filters_dialog)
         srow.addWidget(self.scope, 1); srow.addWidget(self.exact); srow.addWidget(self.filter_btn); srow.addWidget(self.saved_btn)
-        orow = QHBoxLayout(); left.addLayout(orow)
+        orow = QHBoxLayout(); ov.addLayout(orow)
         self.sort = QComboBox(); [self.sort.addItem(n, k) for k, n in charsearch.SORTS]; self.sort.setCurrentIndex(max(0, self.sort.findData(app.settings.get('char_sort'))))
         self.desc = QCheckBox('내림차순'); self.desc.setChecked(app.settings.get('char_sort_desc'))
         orow.addWidget(QLabel('정렬')); orow.addWidget(self.sort, 1); orow.addWidget(self.desc)
         for wdg, sig in ((self.scope, self.scope.currentIndexChanged), (self.exact, self.exact.toggled), (self.sort, self.sort.currentIndexChanged), (self.desc, self.desc.toggled)):
             sig.connect(self._search_opts)
-        frow = QHBoxLayout(); left.addLayout(frow)
+        frow = QHBoxLayout(); ov.addLayout(frow)
         self.view = QComboBox(); [self.view.addItem(n, k) for k, n in CHAR_VIEWS]; self.view.setCurrentIndex(max(0, self.view.findData(app.settings.get('char_view'))))
         self.view.currentIndexChanged.connect(self._view_filter); frow.addWidget(QLabel('보기')); frow.addWidget(self.view, 1)
         from ui_charimages import RATIO_NAMES, THUMB_NAMES
-        vrow = QHBoxLayout(); left.addLayout(vrow)
+        vrow = QHBoxLayout(); ov.addLayout(vrow)
         self.thumb = QComboBox(); [self.thumb.addItem(n, k) for k, n in THUMB_NAMES.items()]; self.thumb.setCurrentIndex(max(0, self.thumb.findData(app.settings.get('char_thumb_size'))))
         self.ratio = QComboBox(); [self.ratio.addItem(n, k) for k, n in RATIO_NAMES.items()]; self.ratio.setCurrentIndex(max(0, self.ratio.findData(app.settings.get('char_image_ratio'))))
         vrow.addWidget(QLabel('크기')); vrow.addWidget(self.thumb); vrow.addWidget(QLabel('비율')); vrow.addWidget(self.ratio)
         self.thumb.currentIndexChanged.connect(self._view_changed); self.ratio.currentIndexChanged.connect(self._view_changed)
         from ui_charlist import DISPLAYS, GROUPINGS, CharTable
-        drow = QHBoxLayout(); left.addLayout(drow)
+        drow = QHBoxLayout(); ov.addLayout(drow)
         self.display = QComboBox(); [self.display.addItem(n, k) for k, n in DISPLAYS]; self.display.setCurrentIndex(max(0, self.display.findData(app.settings.get('char_display'))))
         self.group = QComboBox(); [self.group.addItem(n, k) for k, n in GROUPINGS]; self.group.setCurrentIndex(max(0, self.group.findData(app.settings.get('char_group'))))
         drow.addWidget(QLabel('표시')); drow.addWidget(self.display, 1); drow.addWidget(QLabel('묶기')); drow.addWidget(self.group, 1)
         self.display.currentIndexChanged.connect(self._display_changed); self.group.currentIndexChanged.connect(self._display_changed)
+        from ui_fold import FoldSection
+        self.opts_fold = FoldSection('검색·보기 설정', opts, 'charopts', app.settings, False); left.addWidget(self.opts_fold)
         self.list = QListWidget(); self.list.setSelectionMode(QAbstractItemView.ExtendedSelection); self.list.currentItemChanged.connect(self.select)
         self.list.itemSelectionChanged.connect(self._sel_count); self.list.setContextMenuPolicy(Qt.CustomContextMenu); self.list.customContextMenuRequested.connect(self.context_menu)
         self.list.itemClicked.connect(self._header_clicked)
@@ -1322,7 +1336,7 @@ class CharactersPage(QWidget):
         self.arch_ac.toggled.connect(self._arch_ac)
         b.setMenu(m); row2.addWidget(b); self.tools_btn = b; row2.addStretch()
         self.show_trash = QCheckBox('휴지통 보기'); self.show_trash.toggled.connect(self.refresh); left.addWidget(self.show_trash)
-        right = QVBoxLayout(); lay.addLayout(right, 3)
+        right = QVBoxLayout(); lay.addLayout(right, 2)
         top = QHBoxLayout(); right.addLayout(top)
         from ui_charimages import ClickLabel, RefImagesPanel
         pcol = QVBoxLayout(); top.addLayout(pcol)
@@ -1331,7 +1345,7 @@ class CharactersPage(QWidget):
         self.photo_btn = QPushButton('대표 이미지…'); self.photo_btn.clicked.connect(self.pick_photo); prow.addWidget(self.photo_btn)
         self.photo_del = QPushButton('지우기'); self.photo_del.clicked.connect(self.delete_photo); prow.addWidget(self.photo_del)
         col = QVBoxLayout(); top.addLayout(col, 1)
-        self.name = QLineEdit(); self.name.setPlaceholderText('이름 (F2)'); col.addWidget(self.name)
+        self.name = QLineEdit(); self.name.setPlaceholderText('이름 (F2)'); self.name.setMaximumWidth(560); col.addWidget(self.name)
         rrow = FlowLayout(); col.addLayout(rrow)       # 12-16
         self.role = QComboBox(); self.role.addItems(ROLES); rrow.addWidget(self.role)
         self.fav_cb = QCheckBox('즐겨찾기'); self.pin_cb = QCheckBox('목록 위 고정'); self.temp_cb = QCheckBox('임시')
@@ -1345,16 +1359,21 @@ class CharactersPage(QWidget):
         self.usage = label('', 'Muted'); col.addWidget(self.usage)
         col.addWidget(label('이미지는 직접 고른 로컬 파일(PNG·JPG·JPEG·WEBP)만 씁니다. 작품 안에 암호화된 사본으로 저장하고 원본 파일은 바꾸지 않습니다. 등록하지 않으면 기본 실루엣을 보여 줍니다.', 'Muted'))
         col.addStretch()
-        self.tabs = QTabWidget(); right.addWidget(self.tabs, 1)
+        from ui_fold import PickTabs      # 작가 요청 2026-12-08: 탭 20칸 → 자주 쓰는 탭만 줄에, 나머지는 '탭 더 보기'
+        self.tabs = PickTabs('chartabs', app.settings, (0, 1, 3, 5, 7, 12, 16, 17)); right.addWidget(self.tabs, 1)
         names = {'A': '기본', 'B': '외형', 'C': '사회', 'D': '성격', 'E': '취향·생활', 'F': '관계·과거', 'G': '말투·행동', 'H': '서사', 'I': '이미지', 'J': '메모'}
         self.field_tab = {}
         for g, s in GROUPS.items():
-            page = QWidget(); f = QFormLayout(page)
+            page = QWidget(); f = QFormLayout(); f.setLabelAlignment(Qt.AlignRight | Qt.AlignVCenter)
+            f.setFieldGrowthPolicy(QFormLayout.AllNonFixedFieldsGrow)
+            ph = QHBoxLayout(page); ph.addLayout(f, 1); ph.addStretch(0)
+            form_box = page; form_box.setMaximumWidth(560)      # 작가 요청: 입력칸이 화면 끝까지 길지 않게
             for k in s.split('|'):
                 key = g + ':' + k
                 if key in ('A:이름', 'A:역할'): continue
                 e = QLineEdit(); self.fields[key] = e; f.addRow(k, e)
-            sc = QScrollArea(); sc.setWidgetResizable(True); sc.setWidget(page); self.field_tab[g] = self.tabs.addTab(sc, names[g])
+            hold = QWidget(); hh = QHBoxLayout(hold); hh.setContentsMargins(0, 0, 0, 0); hh.addWidget(page, 1, Qt.AlignTop); hh.addStretch(0)
+            sc = QScrollArea(); sc.setWidgetResizable(True); sc.setWidget(hold); self.field_tab[g] = self.tabs.addTab(sc, names[g])
         self.refs = RefImagesPanel(self); self.tabs.addTab(self.refs, '참고 이미지')
         self.completion = CompletionTab(self); self.tabs.addTab(self.completion, '작성 현황')
         self.memo = MemoTab(self); self.tabs.addTab(self.memo, '메모·할 일')
