@@ -1303,11 +1303,13 @@ class CharactersPage(QWidget):
         self.list = QListWidget(); self.list.setSelectionMode(QAbstractItemView.ExtendedSelection); self.list.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff); self.list.currentItemChanged.connect(self.select)
         self.list.itemSelectionChanged.connect(self._sel_count); self.list.setContextMenuPolicy(Qt.CustomContextMenu); self.list.customContextMenuRequested.connect(self.context_menu)
         self.list.itemClicked.connect(self._header_clicked)
+        self.list.itemClicked.connect(lambda it: it.data(Qt.UserRole) and self.show_profile(True))
+        self.list.viewport().installEventFilter(self)       # 2026-12-09: 목록 폭이 바뀌면 묶음 제목 줄 폭도 다시 맞춤(아이콘이 제목 옆으로 밀리던 문제)
         import ui_states        # 12-16 (19)(20) 빈 목록·검색 결과 없음 안내
         ui_states.attach(self.list, lambda: '' if not self.app.work else ('휴지통이 비어 있습니다.' if self.show_trash.isChecked() else
                          '검색 결과가 없습니다. 검색어를 지우거나 필터·보기를 바꿔 보세요.' if (self.search.text().strip() or any(self.filters.values()) or self.view.currentData() != 'all') else
                          '아직 등록한 인물이 없습니다. 아래 "인물 추가"를 눌러 주세요.'), lambda: 'search' if self.app.work and (self.search.text().strip() or any(self.filters.values()) or self.view.currentData() != 'all') else 'characters' if self.app.work and not self.show_trash.isChecked() else None)
-        self.table = CharTable(self); self.table.itemSelectionChanged.connect(self._table_sel); self.table.doubleClicked.connect(lambda _: self.open_detail())
+        self.table = CharTable(self); self.table.itemSelectionChanged.connect(self._table_sel); self.table.doubleClicked.connect(lambda _: self.open_detail()); self.table.clicked.connect(lambda _: self.cid and self.show_profile(True))
         self.table.customContextMenuRequested.connect(self.context_menu)
         from PySide6.QtWidgets import QStackedWidget
         self.list_stack = QStackedWidget(); self.list_stack.addWidget(self.list); self.list_stack.addWidget(self.table)
@@ -1336,7 +1338,9 @@ class CharactersPage(QWidget):
         self.arch_ac.toggled.connect(self._arch_ac)
         b.setMenu(m); row2.addWidget(b); self.tools_btn = b; row2.addStretch()
         self.show_trash = QCheckBox('휴지통 보기'); self.show_trash.toggled.connect(self.refresh); left.addWidget(self.show_trash)
-        right = QVBoxLayout(); lay.addLayout(right, 1); self.right_box = right
+        # 작가 제안 2026-12-09: 처음엔 인물 목록이 화면 전체, 인물을 누르면 오른쪽에 자세한 내용(× 로 닫기)
+        self.profile_box = QWidget(); right = QVBoxLayout(self.profile_box); right.setContentsMargins(0, 0, 0, 0); lay.addWidget(self.profile_box, 1); self.right_box = right
+        self._profile_open = False; self.profile_box.hide()
         top = QHBoxLayout(); right.addLayout(top)
         from ui_charimages import ClickLabel, RefImagesPanel
         pcol = QVBoxLayout(); top.addLayout(pcol)
@@ -1348,7 +1352,10 @@ class CharactersPage(QWidget):
             b_.setObjectName('PhotoBtn'); b_.setToolButtonStyle(Qt.ToolButtonIconOnly); b_.setFixedSize(28, 28); b_.setCursor(Qt.PointingHandCursor)
             b_.move(120 - 32 * (i_ + 1), 160 - 32)
         col = QVBoxLayout(); top.addLayout(col, 1)
-        self.name = QLineEdit(); self.name.setPlaceholderText('이름 (F2)'); col.addWidget(self.name)
+        self.name = QLineEdit(); self.name.setPlaceholderText('이름 (F2)')
+        nrow = QHBoxLayout(); nrow.addWidget(self.name, 1); col.addLayout(nrow)
+        self.profile_close = QToolButton(); self.profile_close.setObjectName('Mini'); self.profile_close.setText('×'); self.profile_close.setToolTip('자세한 내용 닫기 (목록 넓게 보기)')
+        self.profile_close.setAccessibleName('자세한 내용 닫기'); self.profile_close.clicked.connect(lambda: self.show_profile(False)); nrow.addWidget(self.profile_close, 0, Qt.AlignTop)
         rrow = FlowLayout(); col.addLayout(rrow)       # 12-16
         self.role = QComboBox(); self.role.addItems(ROLES); rrow.addWidget(self.role)
         self.fav_cb = QCheckBox('즐겨찾기'); self.pin_cb = QCheckBox('목록 위 고정'); self.temp_cb = QCheckBox('임시')
@@ -1419,9 +1426,9 @@ class CharactersPage(QWidget):
 
     def focus_search(self): self.search.setFocus(); self.search.selectAll()
     def rename_focus(self):
-        if self.cid: self.name.setFocus(); self.name.selectAll()
+        if self.cid: self.show_profile(True); self.name.setFocus(); self.name.selectAll()
     def open_detail(self):
-        if self.cid: self.tabs.setCurrentIndex(0); self.name.setFocus()
+        if self.cid: self.show_profile(True); self.tabs.setCurrentIndex(0); self.name.setFocus()
     def clear_filter(self):
         if self.search.text(): self.search.clear()
         else: self.list.clearSelection()
@@ -1429,6 +1436,7 @@ class CharactersPage(QWidget):
     def focus_field(self, key):
         g = key.split(':')[0]
         if key == 'A:역할': self.role.setFocus(); return
+        if self.cid: self.show_profile(True)
         if g in self.field_tab: self.tabs.setCurrentIndex(self.field_tab[g])
         e = self.fields.get(key)
         if e: e.setFocus()
@@ -1658,6 +1666,26 @@ class CharactersPage(QWidget):
     def _display_changed(self, *_):
         s = self.app.settings; s.set('char_display', self.display.currentData()); s.set('char_group', self.group.currentData()); s.save(); self.refresh()
 
+    def show_profile(self, on=True):
+        """오른쪽 자세한 내용 칸 열기/닫기 (화면 표시만, 선택·자료는 그대로)."""
+        on = bool(on and self.cid); self._profile_open = on; self.profile_box.setVisible(on)
+        try:
+            ic = __import__('ui_icons').icon('tool_close', self.palette().color(self.foregroundRole()).name(), 16)
+            if ic is not None: self.profile_close.setIcon(ic); self.profile_close.setText('')
+        except Exception: pass
+        if not on: self.list.clearSelection()
+
+    def eventFilter(self, obj, e):
+        from PySide6.QtCore import QEvent
+        if e.type() == QEvent.Resize and obj is self.list.viewport() and self.list.viewMode() == QListWidget.IconMode:
+            w = max(200, self.list.viewport().width() - 16); changed = False
+            for i in range(self.list.count()):
+                h = self.list.item(i)
+                if h.data(Qt.UserRole + 1) is not None and h.sizeHint().width() != w:
+                    h.setSizeHint(QSize(w, h.sizeHint().height())); changed = True
+            if changed: self.list.doItemsLayout()
+        return super().eventFilter(obj, e)
+
     def _header_clicked(self, it):
         g = it.data(Qt.UserRole + 1) if it else None
         if not g: return
@@ -1705,7 +1733,7 @@ class CharactersPage(QWidget):
         w = self.app.work
         if it is not None and it.data(Qt.UserRole) is None and it.data(Qt.UserRole + 1): return      # 묶음 제목 줄
         if not it or not w:
-            self.cid = None; self.name.clear(); self.period = None; self.refresh_periods()
+            self.cid = None; self.name.clear(); self.period = None; self.refresh_periods(); self.profile_box.hide(); self._profile_open = False
             for e in self.fields.values(): e.clear()
             self.usage.setText(''); self.show_photo(); self.refs.fill(); self._fill_tabs(); return
         self.cid = it.data(Qt.UserRole); p = w.profile(self.cid)
@@ -1832,7 +1860,7 @@ class CharactersPage(QWidget):
         if similar: self.app.toast('비슷한 이름이 있습니다: ' + ', '.join(h['value'] for h in similar[:3]) + (' 외' if len(similar) > 3 else ''))
         self.cid = cid
         if self.view.currentData() not in ('all',) and not self.show_trash.isChecked(): self.view.setCurrentIndex(0)
-        self.app.changed(); self.refresh(); return cid
+        self.app.changed(); self.refresh(); self.show_profile(True); return cid
 
     def add(self, temporary=False):
         w = self.app.work

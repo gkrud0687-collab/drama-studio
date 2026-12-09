@@ -181,7 +181,7 @@ class MainWindow(QMainWindow):
         self.work_label = label('작품 없음', 'Muted'); brow.addWidget(self.work_label, 1)
         brow = self.panel_row
         self.btn_detail = QToolButton(); self.btn_detail.setObjectName('Mini'); self.btn_detail.setCheckable(True); self.btn_detail.setToolTip('왼쪽 회차·씬 패널 접기/펼치기'); self.btn_detail.clicked.connect(lambda: self.toggle_panel('detail')); brow.addWidget(self.btn_detail)
-        self.btn_ref = QToolButton(); self.btn_ref.setObjectName('Mini'); self.btn_ref.setCheckable(True); self.btn_ref.setToolTip('오른쪽 참고 패널 접기/펼치기'); self.btn_ref.clicked.connect(lambda: self.toggle_panel('reference')); brow.addWidget(self.btn_ref)
+        self.btn_ref = QToolButton(); self.btn_ref.setObjectName('Mini'); self.btn_ref.setCheckable(True); self.btn_ref.setToolTip('오른쪽 참고 패널 접기/펼치기'); self.btn_ref.clicked.connect(lambda: self.toggle_panel('reference'))   # 작가 결정 2026-12-09: 오른쪽 패널 단추는 작품 탭 줄 오른쪽 끝
         self.help_btn = QToolButton(); self.help_btn.setObjectName('Mini'); self.help_btn.setToolTip('도움말 (오프라인) · F1')
         self.help_btn.clicked.connect(lambda: self.show_help()); brow.addWidget(self.help_btn); brow.addStretch(1)
         h.addWidget(self.menu_panel)
@@ -207,7 +207,7 @@ class MainWindow(QMainWindow):
         self.tabbar.currentChanged.connect(self._tab_changed); self.tabbar.tabBarClicked.connect(self._tab_changed); self.tabbar.tabCloseRequested.connect(lambda i: self.close_tab(self.tabbar.tabData(i)))
         self.tabbar.tabMoved.connect(self._tab_moved); self.tabbar.customContextMenuRequested.connect(self._tab_menu)
         self.restore_tabs_btn = QPushButton('이전 탭 복원'); self.restore_tabs_btn.clicked.connect(self.restore_tabs); self.restore_tabs_btn.hide()
-        tr.addWidget(self.tabbar, 1); tr.addWidget(self.restore_tabs_btn); cl.addLayout(tr)
+        tr.addWidget(self.tabbar, 1); tr.addStretch(0); tr.addWidget(self.restore_tabs_btn); tr.addWidget(self.btn_ref, 0, Qt.AlignVCenter); cl.addLayout(tr)
         saved = [t for t in worktabs.clean(settings.get('work_tabs'), settings.get('work_tabs_limit')) if self._exists(t[0])]
         if settings.get('work_tabs_restore') == 'always': self.tabs = saved
         elif settings.get('work_tabs_restore') == 'ask' and saved: self._saved_tabs = saved; self.restore_tabs_btn.show()
@@ -351,7 +351,7 @@ class MainWindow(QMainWindow):
 
     def _enter_start(self):
         self._start_mode = True
-        for w in (self.menu_panel, self.detail, self.reference, self.tabbar): w.hide()       # '이전 탭 복원' 단추는 시작 화면에서도 보임
+        for w in (self.menu_panel, self.detail, self.reference, self.tabbar, self.btn_ref): w.hide()       # '이전 탭 복원' 단추는 시작 화면에서도 보임
         self.setProperty('start_mode', True)
 
     def _leave_start(self):
@@ -359,6 +359,7 @@ class MainWindow(QMainWindow):
         self._start_mode = False; self.setProperty('start_mode', False)
         if not self.focus_mode: self.menu_panel.show()
         self.tabbar.setVisible(bool(self.tabs))
+        self.btn_ref.setVisible(not self.focus_mode)
 
     def show_start(self):
         """시작 화면: 왼쪽 메뉴·패널·탭 없이 책장만. 열린 작품은 닫지 않는다(다시 고르면 바로 정보 화면)."""
