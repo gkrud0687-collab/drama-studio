@@ -1266,7 +1266,7 @@ class CharactersPage(QWidget):
         from ui_charextras import MemoTab, ScenesTab, CompletionTab
         from ui_speech import PeriodsTab, SpeechTab, LinesTab
         lay = QHBoxLayout(self)
-        left = QVBoxLayout(); lay.addLayout(left, 5)       # 작가 그림(2026-12-09): 목록 넓게, 프로필 좁게
+        left = QVBoxLayout(); lay.addLayout(left, 2)       # 작가 그림(2026-12-09): 목록 넓게, 프로필 좁게
         from ui_header import PageTitle; left.addWidget(PageTitle('characters', '등장인물'))
         self.search = QLineEdit(); self.search.setPlaceholderText('이름·초성 검색 (Ctrl+F)'); self.search.setClearButtonEnabled(True); self.search.textChanged.connect(self.refresh); left.addWidget(self.search)
         import charsearch       # 3-5 검색 범위·정확히·필터·정렬
@@ -1300,7 +1300,7 @@ class CharactersPage(QWidget):
         self.display.currentIndexChanged.connect(self._display_changed); self.group.currentIndexChanged.connect(self._display_changed)
         from ui_fold import FoldSection
         self.opts_fold = FoldSection('검색·보기 설정', opts, 'charopts', app.settings, False); left.addWidget(self.opts_fold)
-        self.list = QListWidget(); self.list.setSelectionMode(QAbstractItemView.ExtendedSelection); self.list.currentItemChanged.connect(self.select)
+        self.list = QListWidget(); self.list.setSelectionMode(QAbstractItemView.ExtendedSelection); self.list.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff); self.list.currentItemChanged.connect(self.select)
         self.list.itemSelectionChanged.connect(self._sel_count); self.list.setContextMenuPolicy(Qt.CustomContextMenu); self.list.customContextMenuRequested.connect(self.context_menu)
         self.list.itemClicked.connect(self._header_clicked)
         import ui_states        # 12-16 (19)(20) 빈 목록·검색 결과 없음 안내
@@ -1336,32 +1336,45 @@ class CharactersPage(QWidget):
         self.arch_ac.toggled.connect(self._arch_ac)
         b.setMenu(m); row2.addWidget(b); self.tools_btn = b; row2.addStretch()
         self.show_trash = QCheckBox('휴지통 보기'); self.show_trash.toggled.connect(self.refresh); left.addWidget(self.show_trash)
-        right = QVBoxLayout(); lay.addLayout(right, 4)
+        right = QVBoxLayout(); lay.addLayout(right, 1); self.right_box = right
         top = QHBoxLayout(); right.addLayout(top)
         from ui_charimages import ClickLabel, RefImagesPanel
         pcol = QVBoxLayout(); top.addLayout(pcol)
         self.photo = ClickLabel(self.view_photo); self.photo.setFixedSize(120, 160); self.photo.setAlignment(Qt.AlignCenter); pcol.addWidget(self.photo, 0, Qt.AlignHCenter)
-        prow = FlowLayout(); pcol.addLayout(prow)      # v2.0: 단추 높이가 커져 좁은 창에서 줄바꿈되도록
-        self.photo_btn = QPushButton('대표 이미지…'); self.photo_btn.clicked.connect(self.pick_photo); prow.addWidget(self.photo_btn)
-        self.photo_del = QPushButton('지우기'); self.photo_del.clicked.connect(self.delete_photo); prow.addWidget(self.photo_del)
+        # 작가 요청 2026-12-09: 등록·지우기 단추를 사진 안 오른쪽 아래 작은 아이콘으로 (글자는 툴팁·접근성 이름)
+        self.photo_btn = QToolButton(self.photo); self.photo_btn.setText('대표 이미지…'); self.photo_btn.clicked.connect(self.pick_photo)
+        self.photo_del = QToolButton(self.photo); self.photo_del.setText('지우기'); self.photo_del.clicked.connect(self.delete_photo)
+        for i_, b_ in enumerate((self.photo_del, self.photo_btn)):
+            b_.setObjectName('PhotoBtn'); b_.setToolButtonStyle(Qt.ToolButtonIconOnly); b_.setFixedSize(28, 28); b_.setCursor(Qt.PointingHandCursor)
+            b_.move(120 - 32 * (i_ + 1), 160 - 32)
         col = QVBoxLayout(); top.addLayout(col, 1)
-        self.name = QLineEdit(); self.name.setPlaceholderText('이름 (F2)'); self.name.setMaximumWidth(560); col.addWidget(self.name)
+        self.name = QLineEdit(); self.name.setPlaceholderText('이름 (F2)'); col.addWidget(self.name)
         rrow = FlowLayout(); col.addLayout(rrow)       # 12-16
         self.role = QComboBox(); self.role.addItems(ROLES); rrow.addWidget(self.role)
         self.fav_cb = QCheckBox('즐겨찾기'); self.pin_cb = QCheckBox('목록 위 고정'); self.temp_cb = QCheckBox('임시')
         for k, cb in (('favorite', self.fav_cb), ('pinned', self.pin_cb), ('temporary', self.temp_cb)):
-            cb.toggled.connect(lambda v, k=k: self.set_flag(k, v)); rrow.addWidget(cb)
-        rrow.addStretch()
+            cb.toggled.connect(lambda v, k=k: self.set_flag(k, v)); cb.setParent(self); cb.hide()     # 화면에는 아래 별·⋯ 메뉴로 (기능 그대로)
+        # 작가 요청 2026-12-09: 체크 상자 3개가 지저분 → 즐겨찾기는 별 단추, 고정·임시는 '⋯' 메뉴
+        self.star_btn = QToolButton(); self.star_btn.setObjectName('Mini'); self.star_btn.setCheckable(True); self.star_btn.setToolTip('즐겨찾기'); self.star_btn.setText('☆')
+        self.star_btn.toggled.connect(lambda v: self.fav_cb.isChecked() != v and self.fav_cb.setChecked(v)); self.fav_cb.toggled.connect(self._sync_star)
+        rrow.addWidget(self.star_btn)
+        self.flag_btn = QToolButton(); self.flag_btn.setObjectName('Mini'); self.flag_btn.setText('⋯'); self.flag_btn.setToolTip('목록 위 고정 · 임시 인물'); self.flag_btn.setPopupMode(QToolButton.InstantPopup); self.flag_btn.setStyleSheet('QToolButton::menu-indicator{image:none;width:0px;}')
+        fm_ = QMenu(self.flag_btn); self.flag_btn.setMenu(fm_)
+        for cb in (self.pin_cb, self.temp_cb):
+            a_ = fm_.addAction(cb.text()); a_.setCheckable(True); a_.toggled.connect(lambda v, cb=cb: cb.isChecked() != v and cb.setChecked(v))
+            cb.toggled.connect(lambda v, a_=a_: a_.isChecked() != v and a_.setChecked(v))
+        fm_.aboutToShow.connect(lambda: [a_.setChecked(cb.isChecked()) for a_, cb in zip(fm_.actions(), (self.pin_cb, self.temp_cb))])
+        rrow.addWidget(self.flag_btn); rrow.addStretch()
         prow2 = QHBoxLayout(); col.addLayout(prow2)
         self.period_box = QComboBox(); self.period_box.currentIndexChanged.connect(self._period_changed)
         prow2.addWidget(QLabel('시기')); prow2.addWidget(self.period_box, 1)
         self.period_note = label('', 'Muted'); col.addWidget(self.period_note)
         self.usage = label('', 'Muted'); col.addWidget(self.usage)
         img_tip = '이미지는 직접 고른 로컬 파일(PNG·JPG·JPEG·WEBP)만 씁니다. 작품 안에 암호화된 사본으로 저장하고 원본 파일은 바꾸지 않습니다. 등록하지 않으면 기본 실루엣을 보여 줍니다.'
-        for w_ in (self.photo, self.photo_btn, self.photo_del): w_.setToolTip(img_tip)      # 좁은 프로필 칸: 안내 글은 마우스를 올리면 보임
+        self._img_tip = img_tip; self.photo.setToolTip(img_tip)      # 좁은 프로필 칸: 안내 글은 마우스를 올리면 보임
         col.addStretch()
         from ui_fold import PickTabs      # 작가 요청 2026-12-08: 탭 20칸 → 자주 쓰는 탭만 줄에, 나머지는 '탭 더 보기'
-        self.tabs = PickTabs('chartabs', app.settings, (0, 1, 3, 5, 7)); right.addWidget(self.tabs, 1)
+        self.tabs = PickTabs('chartabs', app.settings, (0, 1, 3, 5)); right.addWidget(self.tabs, 1)
         names = {'A': '기본', 'B': '외형', 'C': '사회', 'D': '성격', 'E': '취향·생활', 'F': '관계·과거', 'G': '말투·행동', 'H': '서사', 'I': '이미지', 'J': '메모'}
         self.field_tab = {}
         for g, s in GROUPS.items():
@@ -1372,7 +1385,7 @@ class CharactersPage(QWidget):
             for k in s.split('|'):
                 key = g + ':' + k
                 if key in ('A:이름', 'A:역할'): continue
-                e = QLineEdit(); e.setMaximumWidth(300); self.fields[key] = e; f.addRow(k, e)   # 작가 그림: 입력칸 약 300px
+                e = QLineEdit(); self.fields[key] = e; f.addRow(k, e)   # 작가 그림: 입력칸 약 300px
             hold = QWidget(); hh = QHBoxLayout(hold); hh.setContentsMargins(0, 0, 0, 0); hh.addWidget(page, 1, Qt.AlignTop); hh.addStretch(0)
             sc = QScrollArea(); sc.setWidgetResizable(True); sc.setWidget(hold); self.field_tab[g] = self.tabs.addTab(sc, names[g])
         self.refs = RefImagesPanel(self); self.tabs.addTab(self.refs, '참고 이미지')
@@ -1453,6 +1466,22 @@ class CharactersPage(QWidget):
     def _view_changed(self, *_):
         s = self.app.settings; s.set('char_thumb_size', self.thumb.currentData()); s.set('char_image_ratio', self.ratio.currentData()); s.save(); self.refresh()
 
+    def _sync_star(self, on=None):
+        on = self.fav_cb.isChecked(); self.star_btn.blockSignals(True); self.star_btn.setChecked(on); self.star_btn.blockSignals(False)
+        self.star_btn.setText('★' if on else '☆'); self._star_icon()
+
+    def _star_icon(self):
+        try:
+            import ui_icons
+            from ui_theme import palette
+            pal = palette(self.app.settings.get('theme'), self.app.mode)
+            ic = ui_icons.icon('star', pal['text'], 18)
+            if ic is not None: self.star_btn.setIcon(ic); self.star_btn.setText('')
+            for b_, nm in ((self.photo_btn, 'action_edit'), (self.photo_del, 'action_trash')):
+                ic = ui_icons.icon(nm, pal['text'], 16)
+                if ic is not None: b_.setIcon(ic); b_.setIconSize(QSize(16, 16))
+        except Exception: pass
+
     def show_photo(self):
         from ui_charimages import char_pixmap
         w = self.app.work; period = getattr(self, 'period', None)
@@ -1461,7 +1490,9 @@ class CharactersPage(QWidget):
         self.photo.setPixmap(char_pixmap(png, QSize(120, 160), self.app.settings.get('char_image_ratio')))
         what = '시기 이미지' if period else '대표 이미지'
         self.photo_btn.setText(f'{what} 바꾸기…' if (own if period else png) else f'{what} 등록…'); self.photo_del.setEnabled(own if period else bool(png))
-        self.photo_btn.setEnabled(bool(w and self.cid))
+        self.photo_btn.setEnabled(bool(w and self.cid)); self.photo_del.setVisible(self.photo_del.isEnabled())
+        self.photo_btn.setToolTip(self.photo_btn.text().rstrip('…') + ' — ' + self._img_tip); self.photo_btn.setAccessibleName(self.photo_btn.text())
+        self.photo_del.setToolTip(f'{what} 지우기'); self.photo_del.setAccessibleName(f'{what} 지우기'); self._star_icon()
 
     def view_photo(self):
         from ui_charimages import ImageViewer
@@ -1683,6 +1714,7 @@ class CharactersPage(QWidget):
         f = w.char_flags().get(self.cid, {})
         for k, cb in (('favorite', self.fav_cb), ('pinned', self.pin_cb), ('temporary', self.temp_cb)):
             cb.blockSignals(True); cb.setChecked(bool(f.get(k))); cb.blockSignals(False)
+        self._sync_star()
         n, scenes = w.impact(self.cid); rel = self.cid in w.related_ids()
         self.usage.setText(f"대사 {n}개 · 씬 {scenes}개 · 관계 {'있음' if rel else '미등록'}" + (' · 보관함' if f.get('archived') else ''))
         self.period = None; self.refresh_periods()
