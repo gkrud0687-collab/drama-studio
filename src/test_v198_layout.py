@@ -75,6 +75,7 @@ class Window(unittest.TestCase):
             mw.fit_panels(); self.assertEqual(mw.folded, []); self.assertTrue(mw.reference.isVisible())   # 넓으면 다시 펼침
             mw.resize(1366, 768); app.processEvents(); mw.go('characters'); app.processEvents()
             st.set('panel_auto_fold', False); mw.fit_panels(); self.assertEqual(mw.folded, []); self.assertTrue(mw.reference.isVisible())
+            mw.pages['characters'].profile_box.show(); app.processEvents()             # 2026-12-09: 인물 자세한 내용 칸은 누를 때만 열림 → 연 상태에서 확인
             st.set('panel_auto_fold', True); mw.fit_panels(); self.assertTrue(mw.folded)
             mw.toggle_panel('reference'); self.assertTrue(mw.reference.isVisible()); self.assertEqual(mw.folded, [])   # 직접 펼치면 이 화면에선 접지 않음
             # 화면 가리기: 창 크기를 바꿔도 창 전체를 덮음

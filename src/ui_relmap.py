@@ -470,8 +470,9 @@ class RelationsPage(QWidget):
         from ui_header import PageTitle; lay.addWidget(PageTitle('relations', '관계도'))
         # 작가 요청 2026-12-08: 도구 줄 4줄 → 자주 쓰는 한 줄만, 나머지는 '도구 더 보기'로 접기(기능은 그대로)
         bar = FlowLayout(); lay.addLayout(bar)        # 12-16: 좁은 창에서는 다음 줄로
-        self.maps = QComboBox(); self.maps.currentIndexChanged.connect(self.load_map); bar.addWidget(self.maps, 1)
-        self.add_char = QComboBox(); bar.addWidget(self.add_char, 1)
+        self.maps = QComboBox(); self.maps.setPlaceholderText('관계도 없음 · 먼저 새 관계도를 만드세요'); self.maps.currentIndexChanged.connect(self.load_map); bar.addWidget(self.maps, 1)
+        b = QPushButton('새 관계도'); b.clicked.connect(self.new_map); bar.addWidget(b); self.new_btn = b     # 2026-12-09: 처음 쓸 때 꼭 필요해 위 줄로
+        self.add_char = QComboBox(); self.add_char.setPlaceholderText('배치할 인물 고르기'); bar.addWidget(self.add_char, 1)
         b = QPushButton('인물 배치'); b.setObjectName('Primary'); b.clicked.connect(self.place); bar.addWidget(b)
         for text, fn in (('관계선 추가', self.add_edge), ('선택 항목 제거', self.remove_selected), ('전체 보기', self.fit)):
             b = QPushButton(text); b.clicked.connect(fn); bar.addWidget(b)
@@ -486,7 +487,7 @@ class RelationsPage(QWidget):
         self.tools = QWidget(); tv = QVBoxLayout(self.tools); tv.setContentsMargins(0, 0, 0, 0)   # 12-9 도구 모음 숨김
         bar0 = FlowLayout(); tv.addLayout(bar0)
         bar0.addWidget(QLabel('관계도'))
-        for text, fn in (('새 관계도', self.new_map), ('배경 전환', self.toggle_bg), ('관계도 복제', self.dup_map)):
+        for text, fn in (('배경 전환', self.toggle_bg), ('관계도 복제', self.dup_map)):
             b = QPushButton(text); b.clicked.connect(fn); bar0.addWidget(b)
         mb = QToolButton(); mb.setText('그룹·디자인'); mb.setPopupMode(QToolButton.InstantPopup); dm = QMenu(mb); mb.setMenu(dm); bar0.addWidget(mb); self.design_btn = mb
         gm = dm.addMenu('그룹 영역')
@@ -562,6 +563,7 @@ class RelationsPage(QWidget):
         self.maps.blockSignals(False)
         if self.map_id and w and any(m['id'] == self.map_id for m in w.rel_maps()):
             self.maps.setCurrentIndex(self.maps.findData(self.map_id))
+        elif self.maps.currentIndex() < 0 and self.maps.count(): self.maps.setCurrentIndex(0)      # 안내 글(placeholder)이 있으면 Qt가 자동 선택을 안 함
         self.load_map()
 
     def load_map(self, *_):
@@ -589,6 +591,7 @@ class RelationsPage(QWidget):
                 it = EdgeItem(e, self.nodes[e['a']], self.nodes[e['b']], self.view.pal); self.scene.addItem(it); self.edge_items[e['id']] = it
         for c in w.characters():
             if c['id'] not in self.nodes: self.add_char.addItem(f"{c['name']} · {c['role']}", c['id'])
+        if self.add_char.currentIndex() < 0 and self.add_char.count(): self.add_char.setCurrentIndex(0)
         cur = self.f_ep.currentData(); self.f_ep.blockSignals(True); self.f_ep.clear(); self.f_ep.addItem('모든 회차', '')
         for e in w.episodes(): self.f_ep.addItem(e['title'], e['id'])
         self.f_ep.setCurrentIndex(max(0, self.f_ep.findData(cur))); self.f_ep.blockSignals(False)
@@ -852,8 +855,12 @@ class RelationsPage(QWidget):
         self.app.work.update_rel_map(self.map_id, background=new); self.app.changed(); self.load_map()
 
     def place(self):
+        if not self.map_id and self.app.work:          # 관계도가 없으면 먼저 만들기
+            self.new_map()
+            if not self.map_id: return
         cid = self.add_char.currentData()
-        if not cid or not self.map_id: return
+        if not cid:
+            QMessageBox.information(self, '인물 배치', '배치할 인물을 먼저 고르세요. 이미 모두 배치했으면 목록이 비어 있습니다.' if self.add_char.count() == 0 else '배치할 인물을 고르세요.'); return
         c = self.view.mapToScene(self.view.viewport().rect().center())
         off = 40 * (len(self.nodes) % 5)
         self.app.work.add_node(self.map_id, cid, c.x() + off, c.y() + off, style=self.node_style.currentData(), size=self.node_size.currentData())
