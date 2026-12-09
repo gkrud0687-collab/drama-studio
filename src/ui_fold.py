@@ -107,7 +107,8 @@ class PickTabs(QTabWidget):
         self.more = QToolButton(); self.more.setText('탭 더 보기'); self.more.setObjectName('FoldMore')
         self.more.setPopupMode(QToolButton.InstantPopup); self.more.setToolButtonStyle(Qt.ToolButtonTextOnly)
         self.menu = QMenu(self.more); self.more.setMenu(self.menu); self.menu.aboutToShow.connect(self._fill)
-        self.setCornerWidget(self.more, Qt.TopRightCorner); self.currentChanged.connect(self._on_cur)
+        corner = QWidget(); cl = QVBoxLayout(corner); cl.setContentsMargins(0, 0, 2, 6); cl.addWidget(self.more)   # 작가 지적: 아래 선과 맞닿지 않게
+        self.setCornerWidget(corner, Qt.TopRightCorner); self.currentChanged.connect(self._on_cur)
 
     def _on_cur(self, i):
         t = self._temp
