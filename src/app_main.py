@@ -188,7 +188,13 @@ class MainWindow(QMainWindow):
         # splitter: detail sidebar | centre | reference panel
         self.split = QSplitter(Qt.Horizontal); h.addWidget(self.split, 1)
         self.detail, dl = panel(); self.detail.setMinimumWidth(200)
-        dl.addWidget(label('회차 · 씬', 'Heading'))
+        self.close_btns = []
+        def _head_row(lay_, title, key):      # 작가 요청 2026-12-09: 패널 제목 오른쪽 × 닫기 단추
+            r = QHBoxLayout(); r.setContentsMargins(0, 0, 0, 0); r.addWidget(label(title, 'Heading'), 1)
+            b = QToolButton(); b.setObjectName('Mini'); b.setToolTip(f'{title} 패널 닫기 (메뉴 위 패널 단추로 다시 열기)'); b.setAccessibleName(f'{title} 닫기')
+            b.setText('×'); b.clicked.connect(lambda: self.toggle_panel(key)); r.addWidget(b, 0, Qt.AlignTop | Qt.AlignRight); self.close_btns.append(b)
+            lay_.addLayout(r)
+        _head_row(dl, '회차 · 씬', 'detail')
         self.scene_tree = QTreeWidget(); self.scene_tree.setHeaderHidden(True); self.scene_tree.itemClicked.connect(self._tree_clicked); dl.addWidget(self.scene_tree, 1)
         self.split.addWidget(self.detail)
         self.notifier = Notifier(settings); self.banner = BannerArea(self.notifier)
@@ -209,7 +215,7 @@ class MainWindow(QMainWindow):
         cl.addWidget(self.banner); self.stack = PageStack(); cl.addWidget(self.stack, 1)
         self.split.addWidget(self.center_frame)
         self.reference, rl = panel(); self.reference.setMinimumWidth(240)
-        rl.addWidget(label('참고 · 상세 정보', 'Heading'))
+        _head_row(rl, '참고 · 상세 정보', 'reference')
         from ui_fold import Accordion
         self.ref_tabs = Accordion('ref', settings, (0, 1)); rl.addWidget(self.ref_tabs, 1)     # 작가 요청: 탭 대신 제목 줄로 접고 펼치기(여러 칸 함께 펼침 가능)
         self.ref_chars = QListWidget(); self.ref_scene = QLabel(); self.ref_scene.setWordWrap(True); self.ref_scene.setAlignment(Qt.AlignTop)
@@ -306,6 +312,9 @@ class MainWindow(QMainWindow):
         for b, k in ((self.btn_back, 'back'), (self.btn_fwd, 'fwd'), (self.btn_detail, 'panel_l'), (self.btn_ref, 'panel_r'), (self.help_btn, 'help')):
             nm, mir = _svg_small[k]; si = ui_icons.icon(nm, tc, 20, mirror=mir)            # v2.0 선 아이콘 20px (그릴 수 없으면 기존 그림)
             b.setIcon(si if si is not None else glyph_icon(k, tc)); b.setIconSize(QSize(20, 20) if si is not None else QSize(18, 18))
+        for b in getattr(self, 'close_btns', []):
+            ci = ui_icons.icon('tool_close', tc, 18)
+            if ci is not None: b.setIcon(ci); b.setIconSize(QSize(18, 18)); b.setText('')
         si = ui_icons.icon('chevron_left', tc, 24, on_color=_msel_t)
         if si is not None: self.start_btn.setIcon(si)
         self.refresh_nav_buttons()
