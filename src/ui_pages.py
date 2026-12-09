@@ -1266,7 +1266,7 @@ class CharactersPage(QWidget):
         from ui_charextras import MemoTab, ScenesTab, CompletionTab
         from ui_speech import PeriodsTab, SpeechTab, LinesTab
         lay = QHBoxLayout(self)
-        left = QVBoxLayout(); lay.addLayout(left, 1)
+        left = QVBoxLayout(); lay.addLayout(left, 5)       # 작가 그림(2026-12-09): 목록 넓게, 프로필 좁게
         from ui_header import PageTitle; left.addWidget(PageTitle('characters', '등장인물'))
         self.search = QLineEdit(); self.search.setPlaceholderText('이름·초성 검색 (Ctrl+F)'); self.search.setClearButtonEnabled(True); self.search.textChanged.connect(self.refresh); left.addWidget(self.search)
         import charsearch       # 3-5 검색 범위·정확히·필터·정렬
@@ -1336,7 +1336,7 @@ class CharactersPage(QWidget):
         self.arch_ac.toggled.connect(self._arch_ac)
         b.setMenu(m); row2.addWidget(b); self.tools_btn = b; row2.addStretch()
         self.show_trash = QCheckBox('휴지통 보기'); self.show_trash.toggled.connect(self.refresh); left.addWidget(self.show_trash)
-        right = QVBoxLayout(); lay.addLayout(right, 2)
+        right = QVBoxLayout(); lay.addLayout(right, 4)
         top = QHBoxLayout(); right.addLayout(top)
         from ui_charimages import ClickLabel, RefImagesPanel
         pcol = QVBoxLayout(); top.addLayout(pcol)
@@ -1357,21 +1357,22 @@ class CharactersPage(QWidget):
         prow2.addWidget(QLabel('시기')); prow2.addWidget(self.period_box, 1)
         self.period_note = label('', 'Muted'); col.addWidget(self.period_note)
         self.usage = label('', 'Muted'); col.addWidget(self.usage)
-        col.addWidget(label('이미지는 직접 고른 로컬 파일(PNG·JPG·JPEG·WEBP)만 씁니다. 작품 안에 암호화된 사본으로 저장하고 원본 파일은 바꾸지 않습니다. 등록하지 않으면 기본 실루엣을 보여 줍니다.', 'Muted'))
+        img_tip = '이미지는 직접 고른 로컬 파일(PNG·JPG·JPEG·WEBP)만 씁니다. 작품 안에 암호화된 사본으로 저장하고 원본 파일은 바꾸지 않습니다. 등록하지 않으면 기본 실루엣을 보여 줍니다.'
+        for w_ in (self.photo, self.photo_btn, self.photo_del): w_.setToolTip(img_tip)      # 좁은 프로필 칸: 안내 글은 마우스를 올리면 보임
         col.addStretch()
         from ui_fold import PickTabs      # 작가 요청 2026-12-08: 탭 20칸 → 자주 쓰는 탭만 줄에, 나머지는 '탭 더 보기'
-        self.tabs = PickTabs('chartabs', app.settings, (0, 1, 3, 5, 7, 12, 16, 17)); right.addWidget(self.tabs, 1)
+        self.tabs = PickTabs('chartabs', app.settings, (0, 1, 3, 5, 7)); right.addWidget(self.tabs, 1)
         names = {'A': '기본', 'B': '외형', 'C': '사회', 'D': '성격', 'E': '취향·생활', 'F': '관계·과거', 'G': '말투·행동', 'H': '서사', 'I': '이미지', 'J': '메모'}
         self.field_tab = {}
         for g, s in GROUPS.items():
             page = QWidget(); f = QFormLayout(); f.setLabelAlignment(Qt.AlignRight | Qt.AlignVCenter)
             f.setFieldGrowthPolicy(QFormLayout.AllNonFixedFieldsGrow)
             ph = QHBoxLayout(page); ph.addLayout(f, 1); ph.addStretch(0)
-            form_box = page; form_box.setMaximumWidth(560)      # 작가 요청: 입력칸이 화면 끝까지 길지 않게
+            form_box = page; form_box.setMaximumWidth(400)      # 작가 요청: 입력칸이 화면 끝까지 길지 않게
             for k in s.split('|'):
                 key = g + ':' + k
                 if key in ('A:이름', 'A:역할'): continue
-                e = QLineEdit(); self.fields[key] = e; f.addRow(k, e)
+                e = QLineEdit(); e.setMaximumWidth(300); self.fields[key] = e; f.addRow(k, e)   # 작가 그림: 입력칸 약 300px
             hold = QWidget(); hh = QHBoxLayout(hold); hh.setContentsMargins(0, 0, 0, 0); hh.addWidget(page, 1, Qt.AlignTop); hh.addStretch(0)
             sc = QScrollArea(); sc.setWidgetResizable(True); sc.setWidget(hold); self.field_tab[g] = self.tabs.addTab(sc, names[g])
         self.refs = RefImagesPanel(self); self.tabs.addTab(self.refs, '참고 이미지')
